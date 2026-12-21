@@ -531,8 +531,9 @@ function migrateDatabase(rawData) {
         if (Array.isArray(migrated.stoklar)) {
             migrated.stoklar.forEach(stok => {
                 const match = String(stok?.ebat || '').match(/^\s*([\d.,]+)\s*[xX×]\s*([\d.,]+)\s*$/);
-                if (stok && stok.en === undefined) stok.en = match ? Number(match[1].replace(',', '.')) || 0 : 0;
-                if (stok && stok.boy === undefined) stok.boy = match ? Number(match[2].replace(',', '.')) || 0 : 0;
+                // "1.500x3.000" is 1500 × 3000 mm in Turkish notation, not 1.5 × 3.
+                if (stok && stok.en === undefined) stok.en = match ? parseTRAmount(match[1]) || 0 : 0;
+                if (stok && stok.boy === undefined) stok.boy = match ? parseTRAmount(match[2]) || 0 : 0;
             });
         }
         if (Array.isArray(migrated.cekSenetler)) {
@@ -676,6 +677,19 @@ function showPersistenceBanner(message) {
 function hidePersistenceBanner() {
     if (typeof document === 'undefined' || !document) return;
     document.getElementById('persistence-error-banner')?.remove();
+}
+
+// A toast shown just before a reload vanishes with the page; carry the message over and show it after.
+const PENDING_NOTICE_KEY = 'AkLazerPendingNotice';
+function reloadWithNotice(message) {
+    try { sessionStorage.setItem(PENDING_NOTICE_KEY, String(message)); } catch (_) { alert(message); }
+    location.reload();
+}
+
+function showPendingNotice() {
+    let message = '';
+    try { message = sessionStorage.getItem(PENDING_NOTICE_KEY) || ''; sessionStorage.removeItem(PENDING_NOTICE_KEY); } catch (_) { return; }
+    if (message) showToast({ type: 'success', title: 'İşlem tamamlandı', message, duration: 8000 });
 }
 
 let lastBackupWarningAt = 0;
@@ -4503,9 +4517,32 @@ function invoiceMatchesCari(invoice, cariId, name = '', database = db) {
     return !!invoiceCari && !!candidateCari && String(invoiceCari.id) === String(candidateCari.id);
 }
 
-function getInvoicePaymentMovements(invoice, database = db) {
-    const invoicesForOrder = invoice.orderId == null ? [] : (database.faturalar || []).filter(item => item.tur === invoice.tur && String(item.orderId) === String(invoice.orderId) && invoiceMatchesCari(item, invoice.cariId, invoice.firma, database));
-    return (database.islemler || []).filter(movement => {
+// Built once for a pass over all invoices (save, collections, account check): each invoice then looks up
+// only its own candidate movements instead of scanning every movement and every invoice again.
+function buildInvoicePaymentIndex(database = db) {
+    const add = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
+    const byInvoice = new Map(), byOrder = new Map(), invoicesByOrder = new Map(), position = new Map();
+    (database.islemler || []).forEach((movement, index) => {
+        if (!movement || movement.reversalOf) return;
+        position.set(movement, index);
+        if (movement.paymentInvoiceId != null) add(byInvoice, String(movement.paymentInvoiceId), movement);
+        else if (movement.orderId != null) add(byOrder, String(movement.orderId), movement);
+    });
+    (database.faturalar || []).forEach(invoice => {
+        if (invoice && invoice.orderId != null) add(invoicesByOrder, `${invoice.tur}|${invoice.orderId}`, invoice);
+    });
+    return { database, byInvoice, byOrder, invoicesByOrder, position };
+}
+
+function getInvoicePaymentMovements(invoice, database = db, index = null) {
+    if (index && index.database !== database) index = null;
+    const invoicesForOrder = invoice.orderId == null ? [] : (index ? (index.invoicesByOrder.get(`${invoice.tur}|${invoice.orderId}`) || []) : (database.faturalar || []))
+        .filter(item => item.tur === invoice.tur && String(item.orderId) === String(invoice.orderId) && invoiceMatchesCari(item, invoice.cariId, invoice.firma, database));
+    const candidates = index
+        ? [...(index.byInvoice.get(String(invoice.id)) || []), ...(invoicesForOrder.length === 1 ? (index.byOrder.get(String(invoice.orderId)) || []) : [])]
+            .sort((a, b) => index.position.get(a) - index.position.get(b))
+        : (database.islemler || []);
+    return candidates.filter(movement => {
         if (movement.reversalOf || !invoiceMatchesCari(invoice, movement.cariId, movement.firma, database)) return false;
         const type = getCariMovementFormType(movement);
         if (invoice.tur === 'kesilen' ? type !== 'tahsilat' : type !== 'odeme_yaptik') return false;
@@ -4514,9 +4551,9 @@ function getInvoicePaymentMovements(invoice, database = db) {
     });
 }
 
-function getInvoicePaymentSummary(invoice, excludeMovementId = '', database = db) {
+function getInvoicePaymentSummary(invoice, excludeMovementId = '', database = db, index = null) {
     const total = roundMoney(invoice.tutar || 0);
-    const movements = getInvoicePaymentMovements(invoice, database);
+    const movements = getInvoicePaymentMovements(invoice, database, index);
     const active = movements.filter(item => !item.reversedBy && String(item.id) !== String(excludeMovementId));
     const linkedPaid = roundMoney(active.reduce((sum, item) => sum + (Number(item.tutar) || 0), 0));
     const legacy = invoice.paymentTrackingVersion !== 1 && ['odendi', 'kismi'].includes(invoice.odemeDurumu);
@@ -4535,9 +4572,10 @@ function getInvoicePaymentLabel(invoice) {
 }
 
 function syncInvoicePaymentStates(database) {
+    const index = buildInvoicePaymentIndex(database);
     for (const invoice of database.faturalar || []) {
-        if (invoice.paymentTrackingVersion !== 1 && !['odendi', 'kismi'].includes(invoice.odemeDurumu) && getInvoicePaymentMovements(invoice, database).length) invoice.paymentTrackingVersion = 1;
-        if (invoice.paymentTrackingVersion === 1) invoice.odemeDurumu = getInvoicePaymentSummary(invoice, '', database).status;
+        if (invoice.paymentTrackingVersion !== 1 && !['odendi', 'kismi'].includes(invoice.odemeDurumu) && getInvoicePaymentMovements(invoice, database, index).length) invoice.paymentTrackingVersion = 1;
+        if (invoice.paymentTrackingVersion === 1) invoice.odemeDurumu = getInvoicePaymentSummary(invoice, '', database, index).status;
     }
 }
 
@@ -4951,6 +4989,24 @@ window.editCari = function(id) {
     openModal('modal-cari-duzenle');
 }
 
+// Account name copies kept on linked records (movements, orders, quotes, invoices, cheques, plans, stock owners).
+// Frozen invoice documents (documentSnapshot) keep the name that was printed.
+const CARI_NAME_FIELDS = ['firma', 'customerName', 'sahibi', 'cariAdi', 'musteriAdi'];
+function collectCariNamedRecords(cari, oldName) {
+    const found = [];
+    DB_ARRAY_KEYS.filter(key => key !== 'cariler').forEach(key => {
+        getDBArray(key).forEach(record => {
+            if (!record || typeof record !== 'object') return;
+            const fields = CARI_NAME_FIELDS.filter(field => record[field] === oldName);
+            if (!fields.length) return;
+            const linkedId = [record.cariId, record.customerId].find(value => value != null && String(value).trim() !== '');
+            const linked = linkedId != null ? String(linkedId) === String(cari.id) : cariRecordMatches(record, cari);
+            if (linked) fields.forEach(field => found.push({ record, field }));
+        });
+    });
+    return found;
+}
+
 window.updateCari = function() {
     const unlock = beginModalSubmit('modal-cari-duzenle', 'Güncelleniyor...');
     if (!unlock) return;
@@ -4970,15 +5026,12 @@ window.updateCari = function() {
             }
 
             const oldName = cari.adi;
-            if (oldName !== payload.adi) {
-                (db.islemler || []).forEach(islem => {
-                    if (islem.firma === oldName) {
-                        islem.firma = payload.adi;
-                    }
-                });
-            }
+            // Linked records are found before the rename (by id, or a unique legacy name), so another
+            // account with the same name keeps its own records.
+            const renamedRecords = oldName !== payload.adi ? collectCariNamedRecords(cari, oldName) : [];
 
             Object.assign(cari, payload);
+            renamedRecords.forEach(({ record, field }) => { record[field] = cari.adi; });
             cari.isPasif = isPasif;
             addAuditLog('Güncellendi', 'Cari', cari.id, `${oldName} -> ${cari.adi} / ${isPasif ? 'Pasif' : 'Aktif'}`);
             saveDB();
@@ -5103,7 +5156,8 @@ window.saveStok = function() {
             kritikSeviye: kritikSeviye,
             sahibi: sahibiText,
             sahibiTipi: sahibi,
-            cariId: cariId,
+            // Our own stock carries no customer link, even if a customer was picked before switching back.
+            cariId: sahibi === 'musteri' ? cariId : '',
             tarih: formatTRDate()
         };
         db.stoklar.push(stok);
@@ -5151,8 +5205,8 @@ window.openStokDuzenleModal = function(id) {
     document.getElementById('input-duzenle-stok-mm').value = stok.mm || '';
     document.getElementById('input-duzenle-stok-miktar').value = stok.miktar;
     const legacyEbat = String(stok.ebat || '').match(/^\s*([\d.,]+)\s*[xX×]\s*([\d.,]+)\s*$/);
-    document.getElementById('input-duzenle-stok-en').value = stok.en ?? (legacyEbat ? Number(legacyEbat[1].replace(',', '.')) : '');
-    document.getElementById('input-duzenle-stok-boy').value = stok.boy ?? (legacyEbat ? Number(legacyEbat[2].replace(',', '.')) : '');
+    document.getElementById('input-duzenle-stok-en').value = stok.en ?? (legacyEbat ? (parseTRAmount(legacyEbat[1]) || '') : '');
+    document.getElementById('input-duzenle-stok-boy').value = stok.boy ?? (legacyEbat ? (parseTRAmount(legacyEbat[2]) || '') : '');
     document.getElementById('input-duzenle-stok-kg').value = stok.kg ?? '';
     document.getElementById('input-duzenle-stok-maliyet').value = stok.maliyet || 0;
     document.getElementById('input-duzenle-stok-sahibi').value = stok.sahibiTipi || 'biz';
@@ -5390,7 +5444,7 @@ window.saveFire = function() {
             cinsi, mm, en, boy, miktar, kg, tur, neden,
             sahibi: sahibiText,
             sahibiTipi: sahibi,
-            cariId: cariId,
+            cariId: sahibi === 'musteri' ? cariId : '',
             isEmriId: order?.id || null,
             isEmriNo: order?.orderNo || '',
             ek
@@ -6325,7 +6379,7 @@ window.openStatModal = function(type) {
         if (kicker) kicker.textContent = 'Operasyon dağılımı';
         title.textContent = 'Onaylanan ve Bekleyen İşler';
         thead.innerHTML = '<tr><th>Müşteri</th><th>İş Tanımı</th><th>Tutar</th><th>Durum</th></tr>';
-        window.currentStatData = (db.isEmirleri || []).filter(o => o.durum !== 'Teslim Edildi').reverse();
+        window.currentStatData = (db.isEmirleri || []).filter(o => !['Teslim Edildi', 'İptal'].includes(o.durum)).reverse();
     } else if (type === 'teslimat_hepsi') {
         if (kicker) kicker.textContent = 'Teslimat geçmişi';
         title.textContent = 'Tüm Teslim Edilen İşler';
@@ -6449,17 +6503,19 @@ window.nextStatPage = function() {
 
 
 
-let cariTabFilter = 'tuumu';
+let cariTabFilter = 'tumumu';
 
 window.setCariTab = function(tab) {
-    cariTabFilter = tab;
+    // 'tuumu' was the old spelling of the "Tüm Cariler" tab; its button id is tab-btn-tumumu.
+    cariTabFilter = ['alacakli', 'borclu'].includes(tab) ? tab : 'tumumu';
     window.pageAccounts = 1;
-    // Update button styles
+    // Only the selected state changes; the tab's own colour classes stay.
     ['tumumu', 'alacakli', 'borclu'].forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
-        if (btn) {
-            btn.className = t === tab ? 'btn btn-primary' : 'btn btn-outline';
-        }
+        if (!btn) return;
+        btn.classList.toggle('btn-primary', t === cariTabFilter);
+        btn.classList.toggle('btn-outline', t !== cariTabFilter);
+        btn.setAttribute('aria-pressed', String(t === cariTabFilter));
     });
     renderCariler();
 };
@@ -6692,16 +6748,17 @@ function renderCariler() {
 
     // Populate all customer dropdowns
     const aktifCariler = cariler.filter(c => !c.isPasif && c.systemRole !== 'retail');
-    const options = '<option value="">Seçiniz...</option>' + 
-        '<option value="internal" style="font-weight:bold; color:var(--primary);">--- Kendi İşletmem (Firma İçi Üretim) ---</option>' +
-        aktifCariler.map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu)})</option>`).join('');
-    
+    const cariOptions = aktifCariler.map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu)})</option>`).join('');
+    const internalOption = '<option value="internal" style="font-weight:bold; color:var(--primary);">--- Kendi İşletmem (Firma İçi Üretim) ---</option>';
+    // "Kendi İşletmem" only makes sense for a quote (in-house production); stock owners, invoices,
+    // cheques, plans and expenses need a real account.
     ['quote-customer', 'input-stok-cari', 'input-duzenle-stok-cari', 'input-fire-cari', 'input-fatura-firma', 'input-ceksenet-cari', 'input-plan-cari', 'input-gider-cari'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
+            const allowsInternal = id === 'quote-customer';
             const currentVal = el.value;
-            el.innerHTML = options;
-            if (currentVal && cariler.some(c => c.id == currentVal)) {
+            el.innerHTML = '<option value="">Seçiniz...</option>' + (allowsInternal ? internalOption : '') + cariOptions;
+            if (currentVal && (cariler.some(c => c.id == currentVal) || (allowsInternal && currentVal === 'internal'))) {
                 el.value = currentVal;
             }
         }
@@ -6761,7 +6818,7 @@ window.openCariDetay = function(id) {
     (db.stoklar || []).filter(s => s.sahibiTipi === 'musteri' && s.cariId == id).forEach(stok => {
         history.push({
             tarih: stok.tarih || 'Tarihsiz',
-            tarihObj: stok.tarih ? parseTRDate(stok.tarih) : new Date(0), // Push to top if no date
+            tarihObj: stok.tarih ? parseTRDate(stok.tarih) : new Date(0), // Undated records sort to the end
             tip: 'Malzeme Geldi',
             aciklama: `${stok.miktar} adet ${stok.cinsi} (${stok.ebat})`,
             tutar: 0,
@@ -6791,7 +6848,9 @@ window.openCariDetay = function(id) {
             tarihObj: parseTRDate(quote.tarih),
             tip: `Teklif - ${quote.durum || 'Beklemede'}`,
             aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İskonto %${quote.discountPercent || 0}`,
-            tutar: Number(quote.total) || 0,
+            // A quote never changes the balance: show its amount for reference, not as a (+) debit.
+            tutar: 0,
+            bilgiTutar: Number(quote.total) || 0,
             isGelir: null,
             kaynak: 'fiyat'
         });
@@ -6847,7 +6906,7 @@ window.renderCariHistory = function() {
             <td><span class="badge ${h.tutar === 0 ? 'pending' : (h.tutar > 0 ? 'success' : 'warning')}">${escapeHTML(h.tip)}</span></td>
             <td>${escapeHTML(h.aciklama)}${renderAttachmentBadge(h)}</td>
             <td style="text-align:right; font-weight:600; color:${h.tutar === 0 ? 'var(--text-muted)' : (h.tutar > 0 ? 'var(--success)' : 'var(--alert)')}">
-                ${h.tutar === 0 ? '-' : formatCurrency(Math.abs(h.tutar))} ${h.tutar > 0 ? '(+)' : (h.tutar < 0 ? '(-)' : '')}
+                ${h.tutar === 0 ? (h.bilgiTutar ? `${formatCurrency(h.bilgiTutar)} <small>(teklif)</small>` : '-') : formatCurrency(Math.abs(h.tutar))} ${h.tutar > 0 ? '(+)' : (h.tutar < 0 ? '(-)' : '')}
             </td>
             <td style="text-align:right;">
                 ${h.canReverse
@@ -7534,6 +7593,17 @@ function getPayrollInputs(prefix = 'input-puantaj') {
     };
 }
 
+// Codes are never reused: after P-002 is deleted the next employee gets P-004, not a second P-003.
+function nextPersonelCode() {
+    const highest = getDBArray('personeller').reduce((max, p) => {
+        const match = String(p.kodu || '').match(/^P-(\d+)$/);
+        return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    const used = Math.max(highest, Number(db.ayarlar?.personelKoduSon) || 0);
+    if (db.ayarlar) db.ayarlar.personelKoduSon = used + 1;
+    return `P-${String(used + 1).padStart(3, '0')}`;
+}
+
 function calculatePayroll(personel, data = {}) {
     const maas = roundMoney(personel?.maas || 0);
     const tip = personel?.maasTipi || 'aylik';
@@ -7587,6 +7657,8 @@ function syncPayrollExpense(record, previousRecord = null) {
     if (!record.odendi) {
         if (existingIndex >= 0) db.giderler.splice(existingIndex, 1);
         record.giderId = null;
+        // A later payment is dated on its own day, not on the cancelled payment's day.
+        record.odemeTarihi = '';
     } else {
         const gider = {
             id: record.giderId || createRecordId(),
@@ -7811,7 +7883,7 @@ window.savePersonel = function() {
     } else {
         savedPersonel = {
             id: createRecordId(),
-            kodu: `P-${String(getDBArray('personeller').length + 1).padStart(3, '0')}`,
+            kodu: nextPersonelCode(),
             ...payload
         };
         db.personeller.push(savedPersonel);
@@ -7933,6 +8005,13 @@ window.savePuantaj = function() {
 
     const salaryBasis = getPayrollSalaryBasis(personel, editingRecord);
     const calc = calculatePayroll(salaryBasis, data);
+    // Net pay is never negative, so an advance above the period's earnings would silently disappear.
+    const earned = roundMoney(calc.brut - calc.kesinti + calc.ekOdeme);
+    if (roundMoney(data.avans) > earned) {
+        setFieldError('input-puantaj-avans', `Avans bu dönemin hak edişini (${formatCurrency(Math.max(earned, 0))}) aşamaz. Fazlasını sonraki döneme avans olarak girin.`);
+        document.getElementById('input-puantaj-avans')?.focus();
+        return;
+    }
     // The same rule syncPayrollExpense applies: which cash movements this save will reverse or create.
     const paymentChanged = !!editingRecord && (
         !!editingRecord.odendi !== odendi ||
@@ -8647,14 +8726,28 @@ window.approveQuoteAsOrder = function() {
     const fingerprint = getQuoteFingerprint(quoteData);
     let quote = getDBArray('teklifler').find(item => item.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(item, quoteData))
         || findMatchingPendingQuote(fingerprint, quoteData);
+    // If the work order cannot be opened (stock, customer...), an automatically created quote is taken back
+    // together with its number, so a failed approval leaves no orphan quote behind.
+    let rollbackQuote = null;
     if (!quote) {
+        const numberingBefore = JSON.parse(JSON.stringify(db.ayarlar?.numaralandirma ?? null));
+        const auditCountBefore = getDBArray('denetimKayitlari').length;
         quote = createQuoteRecord(quoteData);
         db.teklifler.push(quote);
         addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / otomatik kayıt`);
+        const created = quote;
+        rollbackQuote = () => {
+            db.teklifler = getDBArray('teklifler').filter(item => item !== created);
+            if (db.ayarlar && numberingBefore !== null) db.ayarlar.numaralandirma = numberingBefore;
+            if (Array.isArray(db.denetimKayitlari)) db.denetimKayitlari.length = auditCountBefore;
+        };
     }
 
     const order = convertQuoteToOrder(quote);
-    if (!order) return;
+    if (!order) {
+        rollbackQuote?.();
+        return;
+    }
 
     activeQuoteId = quote.id;
     activeQuoteFingerprint = fingerprint;
@@ -10874,7 +10967,8 @@ function hydrateDBFromFileIfNeeded() {
         try {
             const response = await window.electronAPI.loadDBFromFile();
             if (response && response.success && response.data) {
-                await backupBeforeReadableCodes(response.data);
+                try { await backupBeforeReadableCodes(response.data); }
+                catch (backupError) { backupError.safetyBackupFailed = true; throw backupError; }
                 db = validateAndNormalizeDB(response.data);
                 try {
                     localStorage.setItem(DB_KEY, JSON.stringify(db));
@@ -10901,7 +10995,10 @@ function hydrateDBFromFileIfNeeded() {
             startupHydrationPending = false;
             startupPersistenceBlocked = true;
             console.error('Dosya verisi yüklenemedi:', error);
-            alert(`DİKKAT: Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı.\n\n${error.message}\n\nAyarlar bölümünden sağlam bir yedek geri yükleyin.`);
+            // The file itself may be fine: only the safety copy before the code migration could not be written.
+            alert(error.safetyBackupFailed
+                ? `DİKKAT: Veri dosyası okundu, ancak düzenleme öncesi güvenlik yedeği alınamadığı için veriler değiştirilmedi ve otomatik kayıt durduruldu.\n\n${error.message}\n\nBelgeler > AkLazerYedek klasörünün yazılabilir olduğunu ve diskte yer bulunduğunu kontrol edip uygulamayı yeniden başlatın. Yedek geri yüklemeniz gerekmez.`
+                : `DİKKAT: Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı.\n\n${error.message}\n\nAyarlar bölümünden sağlam bir yedek geri yükleyin.`);
             return { success: false, error: error.message };
         }
     })();
@@ -11442,7 +11539,8 @@ window.openCekSenetModal = function(id = '') {
     const noEl = document.getElementById('input-ceksenet-no');
     if (noEl && !noEl.value) noEl.placeholder = previewSerialNo('cekSenet');
     const vadeEl = document.getElementById('input-ceksenet-vade');
-    if (vadeEl) vadeEl.value = record ? toDateInputValue(parseTRDate(record.vadeTarihi)) : toDateInputValue(new Date());
+    // parseTRDate('') is 01.01.1970; a record without a due date opens with an empty field instead.
+    if (vadeEl) vadeEl.value = record ? (plainText(record.vadeTarihi) ? toDateInputValue(parseTRDate(record.vadeTarihi)) : '') : toDateInputValue(new Date());
     populateKasaOptions(record?.kasaId || '');
     if (record?.kasaId) document.getElementById('input-ceksenet-kasa').value = record.kasaId;
     refreshDateInputDisplay();
@@ -12239,6 +12337,10 @@ window.saveFatura = function() {
         document.getElementById('input-fatura-seri').value = '';
         document.getElementById('input-fatura-vergi-no').value = '';
         document.getElementById('input-fatura-odeme-durumu').value = 'odenmedi';
+        // The next invoice starts from today and the default rate, not from the previous invoice's values.
+        document.getElementById('input-fatura-tarih').value = '';
+        document.getElementById('input-fatura-vade').value = '';
+        document.getElementById('input-fatura-kdv-orani').value = '20';
         resetAttachmentInputs('input-fatura-ek', 'input-fatura-ek-not');
 
         showImpactSummary('Fatura kaydedildi', [
@@ -12475,25 +12577,36 @@ function lockStartupWorkspace() {
 
 document.addEventListener('DOMContentLoaded', async () => {
     const releaseStartup = startupHydrationPending ? lockStartupWorkspace() : () => {};
+    // Each startup step runs on its own: a layout helper that fails must never stop the data file from
+    // loading, otherwise saving stays locked ("Kayıtlar henüz yükleniyor") for the whole session.
+    // Synchronous steps still run synchronously, as before; only real promises are awaited.
+    const runStartupStep = async (label, step) => {
+        if (typeof document === 'undefined' || !document) return;
+        try {
+            const result = step();
+            if (result && typeof result.then === 'function') await result;
+        } catch (e) {
+            console.error(`Açılış adımı başarısız (${label}):`, e);
+            if (typeof document !== 'undefined' && document) addLog(`Açılış adımı başarısız: ${label} - ${e?.message || e}`);
+        }
+    };
     try {
         addLog("Uygulama başlatıldı.");
-        initializeWorkspace();
-        enhanceCloseButtons();
-        enhanceFilterPanels();
-        enhanceQuoteSections();
-        enhanceInnerPageActions();
-        enhanceContentPageLayouts();
-        await renderAppVersion();
-        await hydrateDBFromFileIfNeeded();
-        applyQuoteTermDefaults();
-        const hash = window.location.hash.substring(1) || 'dashboard';
-        switchView(hash);
-        scheduleAutomaticUpdateCheck();
-        refreshBackupStatus();
-    } catch (e) {
-        console.error("Initialization Error:", e);
+        await runStartupStep('çalışma alanı', initializeWorkspace);
+        await runStartupStep('kapat düğmeleri', enhanceCloseButtons);
+        await runStartupStep('filtre panelleri', enhanceFilterPanels);
+        await runStartupStep('teklif bölümleri', enhanceQuoteSections);
+        await runStartupStep('sayfa işlemleri', enhanceInnerPageActions);
+        await runStartupStep('sayfa düzeni', enhanceContentPageLayouts);
+        await runStartupStep('sürüm', renderAppVersion);
+        await runStartupStep('veri dosyası', hydrateDBFromFileIfNeeded);
+        await runStartupStep('teklif koşulları', applyQuoteTermDefaults);
+        await runStartupStep('açılış sayfası', () => switchView(window.location.hash.substring(1) || 'dashboard'));
+        await runStartupStep('güncelleme kontrolü', scheduleAutomaticUpdateCheck);
+        await runStartupStep('yedek durumu', refreshBackupStatus);
+        await runStartupStep('bekleyen bildirim', showPendingNotice);
     } finally {
-        releaseStartup();
+        if (typeof document !== 'undefined' && document) releaseStartup();
     }
 });
 window.createManualBackup = async function() {
@@ -12568,8 +12681,7 @@ window.restoreBackupFile = async function() {
                 const parsedData = validateAndNormalizeDB(response.data, true);
                 const saveResult = await replaceDatabaseSafely(parsedData);
                 if (!saveResult.success) return alert(`Yedek doğrulandı ancak kalıcı dosyaya yazılamadı. Mevcut veriler değiştirilmedi.\n\n${saveResult.error || ''}`);
-                alert("Veriler başarıyla geri yüklendi! Sistem yeniden başlatılıyor.");
-                location.reload();
+                reloadWithNotice("Veriler başarıyla geri yüklendi.");
             } catch (e) {
                 alert("Geçersiz yedek dosyası! İşlem iptal edildi.\nHata: " + e.message);
             }
@@ -12598,8 +12710,7 @@ window.confirmSafeReset = async function() {
         freshDB.denetimKayitlari.push(createAuditLogRecord('Sıfırlandı', 'Veritabanı', 'all', 'Kullanıcı onayıyla tüm işletme kayıtları temizlendi.'));
         const saveResult = await replaceDatabaseSafely(freshDB);
         if (!saveResult.success) return alert(`Yeni boş veritabanı kalıcı dosyaya yazılamadı. Mevcut veriler değiştirilmedi.\n\n${saveResult.error || ''}`);
-        alert("Tüm veriler sıfırlandı. Uygulama yeniden başlatılıyor.");
-        location.reload();
+        reloadWithNotice("Tüm veriler sıfırlandı.");
     }
 }
 
@@ -12804,8 +12915,9 @@ function financeCariFor(record, database = db) {
 
 function getCollectionRows(database = db, now = new Date()) {
     const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
+    const paymentIndex = buildInvoicePaymentIndex(database);
     const rows = (database.faturalar || []).filter(invoice => invoice.tur === 'kesilen').map(invoice => {
-        const payment = getInvoicePaymentSummary(invoice, '', database);
+        const payment = getInvoicePaymentSummary(invoice, '', database, paymentIndex);
         const due = financeDay(invoice.vadeTarihi);
         const days = due === null ? null : today - due;
         const status = payment.remaining === null ? 'unknown' : days === null ? 'undated' : days > 0 ? 'overdue' : days === 0 ? 'today' : days >= -7 ? 'soon' : 'future';
@@ -13054,10 +13166,11 @@ function buildAccountCheckReport(database = db) {
             if (!movement || movement.reversedBy || !cashMovement || cashMovement.reversedBy) add('error', 'Çek / Senet', label, 'Kapatılmış belgenin cari veya kasa/banka hareketi eksik ya da geri alınmış.', 'cheque', record.id);
         }
     }
+    const paymentIndex = buildInvoicePaymentIndex(database);
     for (const invoice of invoices) {
         const label = invoice.faturaNo || 'Fatura';
         if (!resolveCari(invoice)) add('error','Fatura',label,'Faturanın bağlı olduğu cari bulunamıyor veya isim birden fazla cariye ait.','invoice',invoice.id);
-        const summary = getInvoicePaymentSummary(invoice, '', database);
+        const summary = getInvoicePaymentSummary(invoice, '', database, paymentIndex);
         if (summary.remaining === null) add('review','Fatura',label,'Eski kısmi ödemenin tutarı bilinmiyor. Fatura detayından ödeme geçmişini tamamlayın.','invoice',invoice.id);
         if (summary.paid !== null && summary.paid > Number(invoice.tutar)) add('error','Fatura',label,`Bağlı ödeme toplamı ${formatCurrency(summary.paid)}, fatura tutarı ${formatCurrency(invoice.tutar)}.`, 'invoice',invoice.id);
         if (numeric(invoice.matrah) && numeric(invoice.kdvTutari) && Math.abs(roundMoney(invoice.matrah + invoice.kdvTutari - Number(invoice.tutar))) > .01) add('error','Fatura',label,'Matrah ve KDV toplamı fatura tutarıyla eşleşmiyor.','invoice',invoice.id);
@@ -13989,7 +14102,7 @@ function sheetPurchaseInput() {
 function updateSheetPurchaseSummary(preserveAmountInput=false) {
     const get=n=>document.getElementById('sheet-purchase-'+n).value;
     renderPurchaseCodeHints();
-    const lines=readSheetPurchaseLines(),base=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(Number(line.weight)*Number(line.price)),0)),tax=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(Number(line.weight)*Number(line.price))*Number(line.tax)/100),0)),calculatedTotal=roundMoney(base+tax),manual=get('total-mode')==='document',parsed=manual?parseSheetPurchaseDocumentTotal(get('document-total')):calculatedTotal,total=Number.isFinite(parsed)?parsed:0,mode=get('payment'),paid=mode==='none'?0:mode==='full'?total:roundMoney(get('paid'));
+    const lines=readSheetPurchaseLines(),base=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(line.weight)*roundMoney(line.price)),0)),tax=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(roundMoney(line.weight)*roundMoney(line.price))*Number(line.tax)/100),0)),calculatedTotal=roundMoney(base+tax),manual=get('total-mode')==='document',parsed=manual?parseSheetPurchaseDocumentTotal(get('document-total')):calculatedTotal,total=Number.isFinite(parsed)?parsed:0,mode=get('payment'),paid=mode==='none'?0:mode==='full'?total:roundMoney(get('paid'));
     document.getElementById('sheet-purchase-document-total-label').hidden=true;
     document.getElementById('sheet-purchase-paid-label').hidden=mode!=='partial';document.getElementById('sheet-purchase-cash-label').hidden=mode==='none';
     document.getElementById('sheet-purchase-summary').textContent=`${lines.length} kalem · ${roundMoney(lines.reduce((sum,line)=>sum+Number(line.weight||0),0))} KG · Kalem hesabı (KDV dahil): ${formatCurrency(calculatedTotal)}${manual?' · Belge toplamı: '+(Number.isFinite(parsed)?formatCurrency(total):'Tutar girin')+' · Tutar farkı: '+(Number.isFinite(parsed)?formatCurrency(roundMoney(total-calculatedTotal)):'—'):''} · Ödenecek kalan: ${manual&&!Number.isFinite(parsed)?'—':formatCurrency(total-paid)}`;
