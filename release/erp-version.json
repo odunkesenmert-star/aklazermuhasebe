@@ -1,0 +1,10 @@
+{
+  "version": "1.5.32",
+  "releaseDate": "2026-12-21",
+  "notes": "Kayıt güvenliği, cari ekstre, tahsilat takibi, Türkçe tutar girişi ve hız düzeltmeleri. Ayrıntılar için README.TXT dosyasına bakın.",
+  "downloads": {
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.5.32-x64.exe",
+    "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
+  },
+  "downloadPage": "https://aklazer.com.tr/erp/"
+}
