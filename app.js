@@ -212,6 +212,72 @@ if (!IS_AUTOMATED_UI_TEST) {
     window.alert = message => showToast(String(message ?? ''));
 }
 
+// --- Turkish money input ---
+// A number box reads "30.000" as 30 and "1.500,50" as 1.5005. Money fields are plain text boxes instead,
+// and what is typed is rewritten to a plain number when the field is left, so every reader gets 30000 / 1500.5.
+const MONEY_INPUT_IDS = new Set([
+    'quote-material-price', 'quote-rate', 'quote-kg-price',
+    'input-ceksenet-tutar', 'input-fatura-matrah', 'input-fatura-kdv-tutari', 'input-fatura-tutar',
+    'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
+    'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
+    'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
+    'input-personel-maas', 'input-puantaj-mesai-ucret', 'input-puantaj-avans', 'input-puantaj-prim',
+    'input-profit-cost-material', 'input-profit-machine-rate', 'input-profit-labor-rate', 'input-profit-external',
+    'input-profit-shipping', 'input-profit-other', 'input-profit-scrap'
+]);
+
+// Reads Turkish (47.287,50), plain (47287.5) and grouped (30.000) amounts. Returns NaN for anything else.
+function parseTRAmount(value) {
+    if (typeof value === 'number') return value;
+    let text = String(value ?? '').replace(/[\s\u00a0₺]/g, '').replace(/TL$/i, '');
+    if (!text) return NaN;
+    const negative = text.startsWith('-');
+    if (negative) text = text.slice(1);
+    let normalized;
+    if (/^\d+$/.test(text)) normalized = text;
+    else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) && !/^0\./.test(text)) normalized = text.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(,\d{3}){2,}(\.\d+)?$/.test(text)) normalized = text.replace(/,/g, '');
+    else if (/^\d+,\d+$/.test(text)) normalized = text.replace(',', '.');
+    else if (/^\d+\.\d+$/.test(text)) normalized = text;
+    else return NaN;
+    const number = Number(normalized);
+    return Number.isFinite(number) ? (negative ? -number : number) : NaN;
+}
+
+function isMoneyInput(element) {
+    return element instanceof HTMLInputElement && (MONEY_INPUT_IDS.has(element.id) || element.dataset.money === 'true');
+}
+
+function prepareMoneyInput(element) {
+    if (!isMoneyInput(element)) return;
+    // Some forms switch their amount box back to a number box; turn it into text again on every focus.
+    if (element.type === 'number') element.type = 'text';
+    element.inputMode = 'decimal';
+    element.autocomplete = 'off';
+}
+
+function normalizeMoneyInput(element) {
+    if (!isMoneyInput(element)) return;
+    const raw = element.value.trim();
+    if (!raw) return;
+    const parsed = parseTRAmount(raw);
+    if (!Number.isFinite(parsed)) return;
+    const normalized = String(roundMoney(parsed));
+    if (normalized === raw) return;
+    element.value = normalized;
+    // Live totals listen to "input"; the field's own change handler runs after this capture listener.
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+document.addEventListener('focusin', event => prepareMoneyInput(event.target), true);
+document.addEventListener('change', event => normalizeMoneyInput(event.target), true);
+document.addEventListener('keydown', event => {
+    if (event.key === 'Enter') normalizeMoneyInput(event.target);
+}, true);
+document.addEventListener('DOMContentLoaded', () => {
+    MONEY_INPUT_IDS.forEach(id => prepareMoneyInput(document.getElementById(id)));
+});
+
 const defaultNumberingSettings = {
     sacKesim: { prefix: 'KES', next: 1, pad: 4, useYear: true },
     hizliSatis: { prefix: 'SAT', next: 1, pad: 4, useYear: true },
@@ -1506,12 +1572,15 @@ function hasDuplicateInvoiceNo(value, options = {}) {
     });
 }
 
-function hasDuplicateCekSenetNo(value, excludeId = null) {
+// Cheque serial numbers are only unique within one bank: two banks can issue the same number.
+function hasDuplicateCekSenetNo(value, excludeId = null, bank = '') {
     const normalized = normalizeDocumentNo(value);
     if (!normalized) return false;
+    const bankKey = normalizeLookupText(bank);
     return getDBArray('cekSenetler').some(item =>
         (excludeId === null || String(item.id) !== String(excludeId)) &&
-        normalizeDocumentNo(item.belgeNo) === normalized
+        normalizeDocumentNo(item.belgeNo) === normalized &&
+        normalizeLookupText(item.banka) === bankKey
     );
 }
 
@@ -2212,12 +2281,15 @@ function getReportDateSlug() {
     return formatLocalISODate();
 }
 
+function matchesCariSearch(cari, search) {
+    if (!search) return true;
+    return normalizeSearchText(cari.adi).includes(search) || normalizeSearchText(codeSearchText(cari)).includes(search);
+}
+
 function getFilteredCarilerForReport() {
-    const search = document.getElementById('cari-search')?.value.toLowerCase() || '';
-    let cariler = getDBArray('cariler').filter(c =>
-        (c.adi || '').toLowerCase().includes(search) ||
-        codeSearchText(c).toLowerCase().includes(search)
-    );
+    // Turkish-aware: "istanbul" finds "İSTANBUL", "isik" finds "IŞIK". The screen list uses the same match.
+    const search = normalizeSearchText(document.getElementById('cari-search')?.value || '');
+    let cariler = getDBArray('cariler').filter(c => matchesCariSearch(c, search));
 
     if (cariTabFilter === 'alacakli') {
         cariler = cariler.filter(c => c.bakiye > 0);
@@ -2229,10 +2301,10 @@ function getFilteredCarilerForReport() {
 }
 
 function getFilteredStoklarForReport() {
-    const searchVal = (document.getElementById('stok-search')?.value || '').toLowerCase();
+    const searchVal = normalizeSearchText(document.getElementById('stok-search')?.value || '');
     const filtered = getDBArray('stoklar').filter(s => !s.cutVoided && !(Number(s.miktar || 0) === 0 && Number(s.kg || 0) === 0)).filter(s =>
-        (s.cinsi || '').toLowerCase().includes(searchVal) ||
-        codeSearchText(s).toLowerCase().includes(searchVal)
+        normalizeSearchText(s.cinsi).includes(searchVal) ||
+        normalizeSearchText(codeSearchText(s)).includes(searchVal)
     );
     return filterByReportDate('inventory', filtered);
 }
@@ -6517,12 +6589,9 @@ function renderCariler() {
     if (!tbody) return;
     
     const cariler = getDBArray('cariler');
-    const search = document.getElementById('cari-search')?.value.toLowerCase() || '';
+    const search = normalizeSearchText(document.getElementById('cari-search')?.value || '');
     
-    let filtered = cariler.filter(c => 
-        c.adi.toLowerCase().includes(search) || 
-        c.kodu.toLowerCase().includes(search)
-    );
+    let filtered = cariler.filter(c => matchesCariSearch(c, search));
 
     // Tab filtresi
     if (cariTabFilter === 'alacakli') {
@@ -7655,9 +7724,10 @@ window.updatePayrollPreview = updatePayrollPreview;
 function populatePayrollPersonelOptions(selectedId = '') {
     const select = document.getElementById('input-puantaj-personel');
     if (!select) return;
-    const active = getDBArray('personeller').filter(p => p.durum !== 'Ayrıldı');
+    // A departed employee stays selectable for their own existing record, so it can still be edited or paid.
+    const active = getDBArray('personeller').filter(p => p.durum !== 'Ayrıldı' || (selectedId && String(p.id) === String(selectedId)));
     select.innerHTML = active.length
-        ? active.map(p => `<option value="${p.id}">${escapeHTML(p.ad || '-')} ${p.gorev ? `- ${escapeHTML(p.gorev)}` : ''}</option>`).join('')
+        ? active.map(p => `<option value="${p.id}">${escapeHTML(p.ad || '-')} ${p.gorev ? `- ${escapeHTML(p.gorev)}` : ''}${p.durum === 'Ayrıldı' ? ' (Ayrıldı)' : ''}</option>`).join('')
         : '<option value="">Önce personel ekleyin</option>';
     if (selectedId) select.value = String(selectedId);
 }
@@ -8240,7 +8310,8 @@ function renderExpenses() {
             return d.getMonth() === thisMonth && d.getFullYear() === thisYear;
         }).reduce((acc, g) => acc + (g.tutar || 0), 0);
 
-        const personelGider = giderler.filter(g => g.kategori === 'Personel').reduce((acc, g) => acc + (g.tutar || 0), 0);
+        // Payroll writes its expenses as 'Personel Maaşı'; older manual entries may say just 'Personel'.
+        const personelGider = giderler.filter(g => ['Personel', 'Personel Maaşı'].includes(g.kategori)).reduce((acc, g) => acc + (g.tutar || 0), 0);
         const toplamGider = giderler.reduce((acc, g) => acc + (g.tutar || 0), 0);
 
         const statMonth = document.getElementById('expense-stat-month');
@@ -11414,7 +11485,9 @@ window.saveCekSenet = function() {
     const tip = document.getElementById('input-ceksenet-tip')?.value || 'alinan_cek';
     const cariId = document.getElementById('input-ceksenet-cari')?.value || '';
     const cari = findCariByReference(cariId);
-    const belgeNo = plainText(document.getElementById('input-ceksenet-no')?.value || '') || generateSerialNo('cekSenet');
+    const enteredBelgeNo = plainText(document.getElementById('input-ceksenet-no')?.value || '');
+    // The series number is taken only when the record is saved; a failed check leaves no gap.
+    let belgeNo = enteredBelgeNo || previewSerialNo('cekSenet');
     const banka = plainText(document.getElementById('input-ceksenet-banka')?.value || '');
     const vadeValue = document.getElementById('input-ceksenet-vade')?.value || '';
     const tutar = roundMoney(parseFloat(document.getElementById('input-ceksenet-tutar')?.value || '0') || 0);
@@ -11439,8 +11512,8 @@ window.saveCekSenet = function() {
         { id: 'input-ceksenet-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük geçerli bir tutar girin.' }
     ])) return;
     if (!cari) return;
-    if (hasDuplicateCekSenetNo(belgeNo, existing?.id || null)) {
-        setFieldError('input-ceksenet-no', 'Bu çek/senet numarası daha önce kullanılmış. Farklı bir numara girin.');
+    if (hasDuplicateCekSenetNo(belgeNo, existing?.id || null, banka)) {
+        setFieldError('input-ceksenet-no', 'Bu çek/senet numarası aynı banka için daha önce kullanılmış. Farklı bir numara girin.');
         document.getElementById('input-ceksenet-no')?.focus();
         return;
     }
@@ -11456,6 +11529,7 @@ window.saveCekSenet = function() {
         return;
     }
     const recordBefore = existing ? JSON.parse(JSON.stringify(existing)) : null;
+    if (!enteredBelgeNo) belgeNo = generateSerialNo('cekSenet');
 
     const oldStatus = existing?.durum || '';
     const record = existing || {
@@ -12020,7 +12094,7 @@ window.openFaturaModal = function() {
         title.textContent = invoiceTabFilter === 'kesilen' ? 'Yeni Kesilen Fatura Ekle' : 'Yeni Alınan Fatura Ekle';
     }
     const noEl = document.getElementById('input-fatura-no');
-    if (noEl && !noEl.value) noEl.placeholder = previewSerialNo('fatura');
+    if (noEl && !noEl.value) noEl.placeholder = invoiceTabFilter === 'kesilen' ? previewSerialNo('fatura') : 'Tedarikçinin fatura numarası';
     const invoiceDate = document.getElementById('input-fatura-tarih');
     const dueDate = document.getElementById('input-fatura-vade');
     if (invoiceDate && !invoiceDate.value) invoiceDate.value = toDateInputValue(new Date());
@@ -12035,7 +12109,10 @@ window.saveFatura = function() {
     if (!unlock) return;
     try {
         const tur = document.getElementById('input-fatura-tur').value;
-        const faturaNo = document.getElementById('input-fatura-no').value.trim() || generateSerialNo('fatura');
+        const enteredFaturaNo = document.getElementById('input-fatura-no').value.trim();
+        // The series number is only taken once the invoice is really saved, so a failed check leaves no gap.
+        // A received invoice carries the supplier's own number and never uses our sales series.
+        let faturaNo = enteredFaturaNo || (tur === 'kesilen' ? previewSerialNo('fatura') : '');
         const firmaSelect = document.getElementById('input-fatura-firma');
         const firmaId = firmaSelect.value;
         const firma = firmaSelect.options[firmaSelect.selectedIndex]?.text || '';
@@ -12059,6 +12136,11 @@ window.saveFatura = function() {
             { id: 'input-fatura-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
         ])) return;
         if (!firmaId) return;
+        if (tur !== 'kesilen' && !enteredFaturaNo) {
+            setFieldError('input-fatura-no', 'Tedarikçinin fatura numarasını girin.');
+            document.getElementById('input-fatura-no')?.focus();
+            return;
+        }
         if (firmaId === 'internal') return alert('Fatura için gerçek bir cari seçin. Firma içi üretim faturalandırılamaz.');
         if (!Number.isFinite(tutar) || tutar <= 0) return alert('Geçerli bir tutar girin!');
 
@@ -12077,6 +12159,7 @@ window.saveFatura = function() {
         }
 
         if (!db.faturalar) db.faturalar = [];
+        if (!enteredFaturaNo) faturaNo = generateSerialNo('fatura');
         const faturaId = createRecordId();
         const bakiyeDegisimi = tur === 'kesilen'
             ? (linkedOrder && linkedOrder.bakiyeCariyeYansitildi === true ? 0 : tutar)
@@ -12721,13 +12804,56 @@ function financeCariFor(record, database = db) {
 
 function getCollectionRows(database = db, now = new Date()) {
     const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
-    return (database.faturalar || []).filter(invoice => invoice.tur === 'kesilen').map(invoice => {
+    const rows = (database.faturalar || []).filter(invoice => invoice.tur === 'kesilen').map(invoice => {
         const payment = getInvoicePaymentSummary(invoice, '', database);
         const due = financeDay(invoice.vadeTarihi);
         const days = due === null ? null : today - due;
         const status = payment.remaining === null ? 'unknown' : days === null ? 'undated' : days > 0 ? 'overdue' : days === 0 ? 'today' : days >= -7 ? 'soon' : 'future';
         return { invoice, payment, cari: financeCariFor(invoice, database), due, days, status };
-    }).filter(row => row.payment.remaining === null || row.payment.remaining > 0);
+    });
+    applyUnlinkedCollections(rows, database);
+    return rows.filter(row => row.payment.remaining === null || row.payment.remaining > 0);
+}
+
+// Cheque collections and collections saved without choosing an invoice still pay the customer's invoices.
+// They are applied to the oldest due invoices, but never beyond what the account balance shows as paid,
+// because an unlinked collection may also be for work that was charged without an invoice.
+function applyUnlinkedCollections(rows, database = db) {
+    const countedIds = new Set(rows.flatMap(row => (row.payment.movements || []).map(movement => String(movement.id))));
+    const byCari = new Map();
+    rows.forEach(row => {
+        if (!row.cari || row.payment.remaining === null || row.payment.remaining <= 0) return;
+        const key = String(row.cari.id);
+        if (!byCari.has(key)) byCari.set(key, []);
+        byCari.get(key).push(row);
+    });
+    if (!byCari.size) return;
+    const collections = (database.islemler || [])
+        .filter(movement => getCariMovementFormType(movement) === 'tahsilat' || movement.isGelir === true)
+        .map(movement => ({ movement, cariId: String(financeCariFor(movement, database)?.id ?? '') }));
+    for (const [cariId, cariRows] of byCari) {
+        const cari = cariRows[0].cari;
+        const unlinked = roundMoney(collections
+            .filter(item => item.cariId === cariId)
+            .map(item => item.movement)
+            .filter(movement => !movement.reversedBy && !movement.reversalOf && !movement.quickSaleId && movement.paymentInvoiceId == null)
+            .filter(movement => Number(movement.bakiyeDegisimi) < 0 && !countedIds.has(String(movement.id)))
+            .reduce((sum, movement) => sum + Math.abs(Number(movement.bakiyeDegisimi) || 0), 0));
+        if (unlinked <= 0) continue;
+        const open = roundMoney(cariRows.reduce((sum, row) => sum + row.payment.remaining, 0));
+        let credit = roundMoney(Math.min(unlinked, open - Math.max(roundMoney(Number(cari.bakiye) || 0), 0)));
+        if (credit <= 0) continue;
+        const ordered = [...cariRows].sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) ||
+            parseTRDate(a.invoice.tarih) - parseTRDate(b.invoice.tarih));
+        for (const row of ordered) {
+            if (credit <= 0) break;
+            const applied = roundMoney(Math.min(credit, row.payment.remaining));
+            const remaining = roundMoney(row.payment.remaining - applied);
+            row.payment = { ...row.payment, remaining, paid: roundMoney((row.payment.paid || 0) + applied), unlinkedCredit: applied,
+                status: remaining === 0 ? 'odendi' : 'kismi' };
+            credit = roundMoney(credit - applied);
+        }
+    }
 }
 
 function collectionStatusLabel(row) {
@@ -12797,7 +12923,11 @@ function openCollectionReminder(id) {
     if (!row || row.payment.remaining === null || !row.cari) return alert('Hatırlatma için cari ve kalan fatura tutarı belirli olmalıdır.');
     const company = db.ayarlar?.firmaAdi || 'AK LAZER';
     const due = row.due !== null ? ` Vade tarihi: ${row.invoice.vadeTarihi}.` : '';
-    document.getElementById('collection-reminder-text').value = `Merhaba ${row.cari.adi},\n\n${row.invoice.faturaNo || 'Faturanız'} için kayıtlarımızdaki kalan tutar ${formatCurrency(row.payment.remaining)}.${due}\nÖdeme planınız hakkında bilgi paylaşabilir misiniz? Ödemenizi yaptıysanız dekontunuzu iletmenizi rica ederiz.\n\nZİRAAT BANKASI · MERT ODUNKESEN\nIBAN: TR04 0001 0090 1065 8664 4050 01\n\nTeşekkür ederiz.\n${company}`;
+    // Bank details come from Ayarlar > Belge Ayarları, like every printed document.
+    const bank = getDocumentSettings();
+    const bankHeader = [bank.bankaAdi, bank.hesapSahibi].filter(Boolean).join(' · ');
+    const bankBlock = bank.iban ? `\n\n${bankHeader ? `${bankHeader}\n` : ''}IBAN: ${bank.iban}` : '';
+    document.getElementById('collection-reminder-text').value = `Merhaba ${row.cari.adi},\n\n${row.invoice.faturaNo || 'Faturanız'} için kayıtlarımızdaki kalan tutar ${formatCurrency(row.payment.remaining)}.${due}\nÖdeme planınız hakkında bilgi paylaşabilir misiniz? Ödemenizi yaptıysanız dekontunuzu iletmenizi rica ederiz.${bankBlock}\n\nTeşekkür ederiz.\n${company}`;
     openModal('modal-collection-reminder');
 }
 
@@ -13682,10 +13812,12 @@ function sheetDensity(material, selected='') {
         if(![7850,7900,2700].includes(value)) throw new Error('Geçerli malzeme grubu seçin.');
         return value;
     }
-    const name=String(material||'').toLocaleLowerCase('tr-TR');
-    if(/alüminyum|aluminyum|aluminium|aluminum/.test(name))return 2700;
-    if(/paslanmaz|inox|stainless|\b(?:304|316|430)\b/.test(name))return 7900;
-    if(/\bst\s*(?:37|44|52)\b|\bs(?:235|275|355)\b|dkp|hrp|siyah sac|galvaniz|karbon|çelik/.test(name))return 7850;
+    // Folded text: "INOX", "GALVANIZ" and "ALÜMİNYUM" match however they are typed; grades keep their
+    // suffixes (S235JR, S355J2, 304L, 316Ti).
+    const name=normalizeSearchText(material);
+    if(/aluminyum|aluminium|aluminum/.test(name))return 2700;
+    if(/paslanmaz|inox|stainless|(?<![0-9])(?:304|316|430)(?:l|ln|ti|h)?(?![0-9a-z])/.test(name))return 7900;
+    if(/\bst\s*-?\s*(?:37|44|52)(?![0-9])|(?<![a-z0-9])s\s*(?:235|275|355)(?![0-9])|dkp|hrp|siyah sac|galvaniz|karbon|celik/.test(name))return 7850;
     throw new Error('Malzeme cinsi tanınmadı. Hesap için malzeme grubunu seçin.');
 }
 function sheetWeightBasis(stock, selected='') {

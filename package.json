@@ -27,7 +27,7 @@
     "test:quick-sales": "node test/quick_sales_test.js && node test/quick_sale_cut_test.js",
     "test:sheet-cut": "node test/sheet_cut_test.js && node test/sheet_weight_test.js && node test/kg_cost_test.js && node test/stock_identity_test.js && node test/readable_codes_test.js && node test/stock_consistency_test.js && node test/stock_ledger_test.js",
     "test:sheet-purchase": "node test/sheet_purchase_test.js",
-    "test:audit": "node test/audit_fixes_test.js && node test/audit_fixes_2_test.js && node test/audit_fixes_3_test.js && node test/critical_fixes_test.js",
+    "test:audit": "node test/audit_fixes_test.js && node test/audit_fixes_2_test.js && node test/audit_fixes_3_test.js && node test/critical_fixes_test.js && node test/batch2_fixes_test.js",
     "test:pricing": "node test/material_price_test.js && node test/machine_quote_test.js && node test/quote_terms_test.js"
   },
   "author": "Mert",
