@@ -4613,6 +4613,96 @@ body.print-preview-open .toast-region {
     background: rgba(230, 57, 70, 0.08);
 }
 
+/* Layout classes such as .form-row set display, which would otherwise override the hidden attribute. */
+.quote-form-section [hidden] {
+    display: none !important;
+}
+
+.quote-machine-fields,
+.quote-machine-lines {
+    display: grid;
+    gap: 12px;
+}
+
+.quote-machine-fields {
+    margin-bottom: 18px;
+}
+
+.quote-machine-line {
+    padding: 14px 16px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-panel);
+}
+
+.quote-form-section .quote-machine-line .form-group {
+    margin-bottom: 0;
+}
+
+.quote-machine-line-head {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) 84px 176px 42px;
+    gap: 12px;
+    align-items: end;
+}
+
+.quote-machine-line-index {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    margin-bottom: 7px;
+    place-items: center;
+    border: 1px solid rgba(50, 195, 255, 0.32);
+    border-radius: 50%;
+    color: var(--info);
+    background: rgba(50, 195, 255, 0.1);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.quote-machine-remove {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    background: transparent;
+    cursor: pointer;
+}
+
+.quote-machine-remove:hover,
+.quote-machine-remove:focus-visible {
+    border-color: rgba(var(--danger-rgb), 0.4);
+    color: var(--alert);
+    background: rgba(var(--danger-rgb), 0.08);
+    outline: none;
+}
+
+.quote-machine-prices {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+    padding-left: 40px;
+}
+
+.quote-machine-prices.is-cost {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.quote-machine-line-total {
+    margin: 10px 0 0 40px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.quote-machine-add {
+    justify-self: start;
+}
+
 .quote-pricing-helper.is-warning::before {
     content: '!';
     color: var(--alert);
@@ -4764,6 +4854,29 @@ body.print-preview-open .toast-region {
 
     .quote-actions .quote-approve-btn {
         grid-column: auto;
+    }
+
+    .quote-machine-line-head {
+        grid-template-columns: 28px minmax(0, 1fr) 42px;
+    }
+
+    .quote-machine-line-head > .form-group:not(.quote-machine-name) {
+        grid-column: 2 / 3;
+    }
+
+    .quote-machine-remove {
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    .quote-machine-prices.is-cost {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quote-machine-prices,
+    .quote-machine-line-total {
+        margin-left: 0;
+        padding-left: 0;
     }
 }
 

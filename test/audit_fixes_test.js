@@ -44,7 +44,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
  let move=db().islemler.at(-1);assert(move.tarih.startsWith('15.09.2026'),move.tarih);assert(db().kasaHareketleri.find(m=>m.id===move.kasaHareketId).tarih.startsWith('15.09.2026'));
  // Corrections stay on the day they are made, so printed periods do not change retroactively.
  w.openEditCariMovement(move.id);assert(d.getElementById('islem-tarih-container').hidden);set('input-islem-tutar',350);w.saveIslem();
- const today=w.eval("new Date().toLocaleDateString('tr-TR')");move=db().islemler.find(m=>m.correctionOf===move.id);assert(move.tarih.startsWith(today),move.tarih);
+ const today=w.eval("formatTRDate()");move=db().islemler.find(m=>m.correctionOf===move.id);assert(move.tarih.startsWith(today),move.tarih);
  w.openIslemModal(10,'Müşteri A');assert(!d.getElementById('islem-tarih-container').hidden,'New entries show the date field again');
  w.openIslemModal(10,'Müşteri A');set('input-islem-tipi','fatura_kes');w.updateIslemTipiInfo();set('input-islem-tutar',100);set('input-islem-fatura-no','IF-1');set('input-islem-tarih','2026-09-01');w.saveIslem();
  assert.equal(db().faturalar.find(x=>x.faturaNo==='IF-1').tarih,'01.09.2026');

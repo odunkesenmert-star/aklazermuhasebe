@@ -213,17 +213,34 @@ function makeSafeFileName(value) {
         .replace(/[\\/:*?"<>|]/g, '-')
         .replace(/\s+/g, ' ')
         .trim()
+        // Leading or trailing dots would let ".." walk out of the archive folder or create hidden files.
+        .replace(/^[.\s]+|[.\s]+$/g, '')
         .slice(0, 80) || 'belge';
 }
 
+function padDatePart(value) {
+    return String(value).padStart(2, '0');
+}
+
+// File names use the local date; toISOString would give yesterday's date before 03:00 in Türkiye.
+function localDateStamp(date = new Date()) {
+    return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+}
+
+function localTimeStamp(date = new Date()) {
+    return `${localDateStamp(date)}-${padDatePart(date.getHours())}-${padDatePart(date.getMinutes())}-${padDatePart(date.getSeconds())}`;
+}
+
 function makeArchivePath(payload = {}) {
-    const docsPath = app.getPath('documents');
+    const archiveRoot = path.join(app.getPath('documents'), 'AkLazerBelgeler');
     const category = makeSafeFileName(payload.category || 'Belgeler');
     const ownerName = makeSafeFileName(payload.ownerName || 'Genel');
     const sourceExtension = path.extname(payload.sourcePath || '').toLowerCase();
     const requestedName = payload.fileName || path.basename(payload.sourcePath || 'belge');
     const fileName = `${makeSafeFileName(path.basename(requestedName, path.extname(requestedName)))}${sourceExtension}`;
-    return path.join(docsPath, 'AkLazerBelgeler', category, ownerName, `${new Date().toISOString().slice(0, 10)}-${Date.now()}-${fileName}`);
+    const archivePath = path.join(archiveRoot, category, ownerName, `${localDateStamp()}-${Date.now()}-${fileName}`);
+    if (!archivePath.startsWith(archiveRoot + path.sep)) throw new Error('Belge arşiv yolu geçersiz.');
+    return archivePath;
 }
 
 function preparePDFHTML(html) {
@@ -293,8 +310,7 @@ function getWhatsAppShareURL(phone, message) {
 
 function getWhatsAppPDFPath(title) {
     const shareDirectory = path.join(app.getPath('documents'), 'AkLazerBelgeler', 'WhatsApp');
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    return path.join(shareDirectory, `${title}-${timestamp}.pdf`);
+    return path.join(shareDirectory, `${title}-${localTimeStamp()}.pdf`);
 }
 
 function createWindow() {
@@ -468,7 +484,7 @@ app.whenReady().then(() => {
             const validatedData = validateDatabasePayload(data);
             const { filePath } = await dialog.showSaveDialog({
                 title: 'Yedek Dosyasını Kaydet',
-                defaultPath: `prolazer-yedek-${new Date().toISOString().split('T')[0]}.json`,
+                defaultPath: `prolazer-yedek-${localDateStamp()}.json`,
                 filters: [{ name: 'JSON Dosyası', extensions: ['json'] }]
             });
 
@@ -515,7 +531,7 @@ app.whenReady().then(() => {
 
             const { filePath, canceled } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
                 title: 'PDF Olarak Kaydet',
-                defaultPath: `${title}-${new Date().toISOString().slice(0, 10)}.pdf`,
+                defaultPath: `${title}-${localDateStamp()}.pdf`,
                 filters: [{ name: 'PDF Dosyası', extensions: ['pdf'] }]
             });
 

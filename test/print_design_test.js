@@ -46,7 +46,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  assert(text.includes('Teslim süresi')&&text.includes('5 iş günü')&&text.includes('Atölyeden teslim')&&text.includes('Mert Odunkesen'));
  const rows=[...doc.querySelectorAll('.doc-lines tbody tr')];assert.equal(rows.length,2,'Operation and material are separate lines');
  assert(rows[0].textContent.includes('Lazer Kesim')&&rows[0].textContent.includes('95')&&rows[0].textContent.includes('30,00'));
- assert(rows[1].textContent.includes('Sac Malzeme')&&rows[1].textContent.includes('1500 × 3000 mm')&&rows[1].textContent.includes('plaka'));
+ assert(rows[1].textContent.includes('Sac Malzeme')&&rows[1].querySelector('.line-qty').textContent.includes('KG'));
+ assert.deepEqual([...rows[1].querySelectorAll('.chip')].map(c=>c.textContent),['3 mm'],'Material line shows only the thickness');
  assert.equal([...doc.querySelectorAll('.doc-lines .line-amount')].map(c=>c.textContent).join('|'),`${w.formatCurrency(quote.operationCost)}|${w.formatCurrency(quote.materialCost)}`);
  assert(text.includes('Birinci koşul')&&text.includes('İkinci koşul'));assert(doc.querySelector('.pay-box').textContent.includes('TR04 0001 0090 1065 8664 4050 01'));
  assert(doc.querySelector('.amount-words').textContent.includes(w.formatAmountInWords(quote.total)));assert(text.includes('Müşteri Onayı'));

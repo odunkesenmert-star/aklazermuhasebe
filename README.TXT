@@ -246,3 +246,32 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Teklifte "Kullanılacak Plaka (Stoktan)" yalnızca stok ayırır; malzeme bedeli "Satılan Malzeme (KG)" × "Malzeme Satış Fiyatı (₺/KG)" ile hesaplanır.
 - KG alanı seçilen plakaların tam ağırlığıyla dolu gelir; parça ağırlığı yazıldığında o kullanılır ve plaka adedi değişse de korunur. Malzeme değişince tam ağırlığa döner.
 - Bilgi satırı KG × fiyat hesabını ve plaka ağırlığını gösterir; yazdırılan teklifte malzeme satırı KG ve KG fiyatıyla basılır. Eski teklifler aynı tutarla yüklenir.
+
+1.5.27 — Makine imalatı teklifi
+- Teklif formunda yeni işlem tipi "Makine İmalatı": bir teklife birden çok makine satırı (ad, adet, fiyat) eklenir; malzeme, plaka, süre ve KG alanları gizlenir.
+- Her satırda fiyat modu seçilir: "Sabit fiyat" ya da "Maliyetten hesapla" (malzeme ve parça + işçilik saati × saat ücreti, üzerine kâr %). Saat ücreti Ayarlar'daki işçilik saat maliyetinden gelir.
+- Teklif, iş emri dökümü ve fatura belgesinde her makine ayrı kalemdir; maliyet ve kâr oranı müşteri belgesinde görünmez. İş açıklaması boşsa makine adlarıyla dolar, yazılırsa belgede "Konu" olarak basılır.
+- Makine iş emirleri stok ayırmaz; maliyetten hesaplanan satırların malzeme ve işçilik maliyeti iş emrinin tahmini kârlılığına aktarılır.
+- Müşteri belgelerindeki malzeme satırında yalnızca sac kalınlığı gösterilir; kalite, ebat ve plaka adedi basılmaz.
+- Teklif formunda gizlenmesi gereken alanlar (ör. işletme stoğu seçilmediğinde malzeme satış fiyatı) artık gerçekten gizlenir.
+
+1.5.28 — Makine teklifi koşulları
+- Ayarlar > Belge Ayarları'nda yeni "Makine Teklifi Koşulları" alanı (her satıra bir koşul, en fazla 8).
+- Makine İmalatı tekliflerinde lazer kesime özgü koşullar basılmaz; geçerlilik maddesinin altında yalnızca bu alandaki koşullar yer alır. Alan boşsa yalnızca geçerlilik maddesi basılır.
+- Lazer, plazma, büküm ve hammadde teklifleri genel "Teklif Koşulları" alanını kullanmaya devam eder.
+
+1.5.29 — Teklife özel koşullar
+- Teklif formunun "Teslim ve Ödeme" bölümünde "Teklife Özel Koşullar" alanı: nakliye, kurulum gibi tekliften teklife değişen maddeler her satıra bir koşul olarak yazılır (en fazla 8).
+- Yazdırılan teklifte bu maddeler Ayarlar'daki koşulların altında yer alır; teklifle kaydedilir, forma yüklenince geri gelir ve teklif detayında görünür.
+- Yalnızca teslim süresi, ödeme şekli, geçerlilik veya özel koşullar değiştiğinde de "Teklifi Kaydet" değişikliği yeni teklif olarak kaydeder; değişiklik yoksa çift kayıt açılmaz.
+
+1.5.30 — Denetim düzeltmeleri
+- Tarihler her ortamda gg.aa.yyyy biçiminde kaydedilir; yeni yerel ayar verisi (ICU 79) "1.12.2026" gibi sıfırsız tarih yazdırmaz. Bu bilgisayardaki güncel Node ile kırılan testler yeniden geçer.
+- Hammadde satışı teklifinde ve hızlı satış fişinde malzeme cinsi (ör. ST37) yeniden basılır; sac ebadı ve plaka adedi müşteri satırında yer almaz.
+- Uzun makine listelerinde otomatik açıklama ad ortasında kesilmez ("… ve 3 makine daha"); yanlış "Konu" basılmaz, değişmemiş teklif ikinci kez kaydedilmez.
+- Malzeme KG'si veya KG fiyatı değişip toplam aynı kalsa da teklif yeni kayıt olarak kaydedilir.
+- Başka bir teklif yüklendiğinde önceki makine satırları formda kalmaz.
+- Makine satırlarında üst sınırlar (adet 10.000, birim fiyat 100 milyon ₺, kâr %1.000) ve tüm tekliflerde 100 milyar ₺ toplam sınırı; yazım hataları kaydedilmez.
+- İşçilik saati üç ondalıkla hesaplanır (0,333 saat); farklı saat ücretli satırlarda tahmini işçilik maliyeti kuruşu kuruşuna tutar.
+- Yedekten gelen makine satırları ve özel koşullar doğrulanır; bozuk metinler ekranı ve baskıyı bozmaz. Lazer teklifine karışmış makine satırları yok sayılır.
+- Belge arşivinde ".." gibi adlar klasör dışına çıkamaz; rapor, PDF, yedek ve WhatsApp dosya adları yerel tarihi kullanır.

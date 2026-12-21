@@ -230,7 +230,8 @@ const DEFAULT_DOCUMENT_SETTINGS = Object.freeze({
         'Kesim, onaylanan DXF / teknik çizime göre yapılır; çizim değişikliği yeni teklif gerektirir.',
         'Teslim süresi sipariş onayı ve çizimlerin tamamlanmasından sonra başlar.',
         'Müşteri malzemesiyle yapılan işlerde fire ve kalan parçalar müşteriye teslim edilir.'
-    ].join('\n')
+    ].join('\n'),
+    makineTeklifKosullari: ''
 });
 
 const defaultDB = {
@@ -328,6 +329,19 @@ function normalizeDBRecord(key, item) {
         ['miktar', 'kg', 'maliyet', 'kritikSeviye'].forEach(field => {
             record[field] = Math.max(0, roundMoney(record[field]));
         });
+    }
+    if (key === 'teklifler' || key === 'isEmirleri') {
+        // Imported quotes and orders: machine lines must be a list of line objects, special terms plain text.
+        if (record.machineLines !== undefined) {
+            record.machineLines = Array.isArray(record.machineLines)
+                ? record.machineLines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map(calculateMachineLine)
+                : [];
+        }
+        if (record.ozelKosullar !== undefined) {
+            record.ozelKosullar = typeof record.ozelKosullar === 'string'
+                ? record.ozelKosullar.split(/\r?\n/).map(plainText).filter(Boolean).slice(0, 8).join('\n')
+                : '';
+        }
     }
     return record;
 }
@@ -439,7 +453,7 @@ function migrateDatabase(rawData) {
                 if (record && !Array.isArray(record.durumGecmisi)) {
                     record.durumGecmisi = [{
                         durum: record.durum || 'beklemede',
-                        tarih: record.tarih || new Date().toLocaleString('tr-TR'),
+                        tarih: record.tarih || formatTRDateTime(),
                         aciklama: 'Eski kayıttan aktarılan durum'
                     }];
                 }
@@ -672,6 +686,9 @@ function getDBArray(key) {
 function getDocumentSettings(settings = db?.ayarlar) {
     const saved = settings?.belge && typeof settings.belge === 'object' && !Array.isArray(settings.belge) ? settings.belge : {};
     const text = (value, fallback = '') => typeof value === 'string' ? plainText(value) : fallback;
+    const conditions = (value, fallback) => typeof value === 'string'
+        ? value.split(/\r?\n/).map(plainText).filter(Boolean).slice(0, 8).join('\n')
+        : fallback;
     const days = Number(saved.teklifGecerlilikGun);
     return {
         bankaAdi: text(saved.bankaAdi, DEFAULT_DOCUMENT_SETTINGS.bankaAdi),
@@ -682,9 +699,8 @@ function getDocumentSettings(settings = db?.ayarlar) {
         teslimSekli: text(saved.teslimSekli),
         odemeSekli: text(saved.odemeSekli),
         hazirlayan: text(saved.hazirlayan),
-        teklifKosullari: typeof saved.teklifKosullari === 'string'
-            ? saved.teklifKosullari.split(/\r?\n/).map(plainText).filter(Boolean).slice(0, 8).join('\n')
-            : DEFAULT_DOCUMENT_SETTINGS.teklifKosullari
+        teklifKosullari: conditions(saved.teklifKosullari, DEFAULT_DOCUMENT_SETTINGS.teklifKosullari),
+        makineTeklifKosullari: conditions(saved.makineTeklifKosullari, DEFAULT_DOCUMENT_SETTINGS.makineTeklifKosullari)
     };
 }
 
@@ -698,6 +714,30 @@ function roundMoney(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return 0;
     return Math.round(number * 100) / 100;
+}
+
+function padDatePart(value) {
+    return String(value).padStart(2, '0');
+}
+
+// Dates are stored as Turkish text (dd.mm.yyyy). They are built explicitly because newer locale data
+// (e.g. ICU 79) writes "22.6.2026" for toLocaleDateString('tr-TR') and would mix formats in saved records.
+function formatTRDate(value = new Date()) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Invalid Date';
+    return `${padDatePart(date.getDate())}.${padDatePart(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
+function formatTRDateTime(value = new Date()) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Invalid Date';
+    return `${formatTRDate(date)} ${padDatePart(date.getHours())}:${padDatePart(date.getMinutes())}:${padDatePart(date.getSeconds())}`;
+}
+
+// yyyy-mm-dd in local time, for file names (toISOString would give yesterday's date before 03:00 in Türkiye).
+function formatLocalISODate(value = new Date()) {
+    const date = value instanceof Date ? value : new Date(value);
+    return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
 }
 
 const QUOTE_OPERATION_TYPES = Object.freeze({
@@ -739,8 +779,89 @@ const QUOTE_OPERATION_TYPES = Object.freeze({
         helperText: 'Hammadde satış bedeli, satılan ağırlık ile kilogram satış fiyatının çarpımıdır.',
         descriptionHidden: true,
         operationSummaryHidden: true
+    }),
+    makine: Object.freeze({
+        label: 'Makine İmalatı',
+        shortLabel: 'Makine',
+        badgeClass: 'info',
+        pricing: 'lines',
+        summaryLabel: 'Makine Bedeli:',
+        helperText: 'Her makine için sabit fiyat yazın ya da malzeme, işçilik ve kâr oranından fiyat hesaplatın. Maliyetler teklif belgesinde gösterilmez.',
+        descriptionPlaceholder: 'Örn: Paketleme hattı (boş bırakılırsa makine adları yazılır)',
+        materialHidden: true
     })
 });
+
+// Upper bounds keep a typing slip (an extra zero, 1e306) from saving an absurd or overflowing price.
+const MACHINE_LINE_LIMITS = Object.freeze({ quantity: 10000, unitPrice: 100000000, partsCost: 100000000, laborHours: 100000, laborRate: 1000000, marginPercent: 1000 });
+const MACHINE_LINE_LABELS = Object.freeze({ quantity: 'adet', unitPrice: 'birim fiyat', partsCost: 'malzeme ve parça maliyeti', laborHours: 'işçilik saati', laborRate: 'saat ücreti', marginPercent: 'kâr oranı' });
+
+// A machine line is priced by a typed unit price, or by parts plus labour marked up by the margin.
+function calculateMachineLine(line = {}) {
+    const amount = value => Math.max(0, roundMoney(value));
+    const mode = line.mode === 'cost' ? 'cost' : 'fixed';
+    const byCost = mode === 'cost';
+    const quantity = amount(line.quantity);
+    const partsCost = byCost ? amount(line.partsCost) : 0;
+    // Hours keep three decimals: 20 minutes is 0,333 h, and rounding it to 0,33 would undercharge.
+    const hours = Number(line.laborHours);
+    const laborHours = byCost && Number.isFinite(hours) ? Math.max(0, Math.round(hours * 1000) / 1000) : 0;
+    const laborRate = byCost ? amount(line.laborRate) : 0;
+    const marginPercent = byCost ? amount(line.marginPercent) : 0;
+    const unitCost = byCost ? roundMoney(partsCost + laborHours * laborRate) : null;
+    const unitPrice = byCost ? roundMoney(unitCost * (1 + marginPercent / 100)) : amount(line.unitPrice);
+    return { name: plainText(line.name).slice(0, 120), quantity, mode, unitPrice, partsCost, laborHours, laborRate, marginPercent, unitCost, amount: roundMoney(unitPrice * quantity) };
+}
+
+// Machine lines belong to machine quotes only; stray lines on another type (e.g. a hand-edited backup) are ignored.
+function getMachineLines(record) {
+    if (getQuoteOperationMeta(record?.islemTipi).pricing !== 'lines' || !Array.isArray(record?.machineLines)) return [];
+    return record.machineLines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map(calculateMachineLine);
+}
+
+function getMachineSummaryParts(lines) {
+    return lines.filter(line => line.name).map(line => line.quantity > 1 ? `${line.name} (${formatPrintQuantity(line.quantity)} adet)` : line.name);
+}
+
+// Machine names for lists and the auto description; a long list ends with "ve N makine daha" instead of a cut name.
+function getMachineLinesSummary(lines) {
+    const parts = getMachineSummaryParts(lines);
+    const all = parts.join(', ');
+    if (all.length <= 200) return all;
+    for (let count = parts.length - 1; count >= 1; count -= 1) {
+        const text = `${parts.slice(0, count).join(', ')} ve ${parts.length - count} makine daha`;
+        if (text.length <= 200) return text;
+    }
+    return all.slice(0, 200).trim();
+}
+
+// The description is filled from the machine names when left empty; only a typed one is a subject of its own.
+function getMachineQuoteSubject(record) {
+    const lines = getMachineLines(record);
+    if (!lines.length) return '';
+    const description = printableText(record?.description);
+    // v1.5.27–v1.5.29 cut long summaries at 200 characters; those are auto descriptions as well.
+    const legacySummary = printableText(getMachineSummaryParts(lines).join(', ').slice(0, 200));
+    return description === printableText(getMachineLinesSummary(lines)) || description === legacySummary ? '' : description;
+}
+
+// Known costs of cost-priced lines feed the order's estimated profitability; fixed-price lines carry no cost.
+function getMachineCostInputs(lines) {
+    const costLines = lines.filter(line => line.mode === 'cost');
+    const laborHours = roundMoney(costLines.reduce((sum, line) => sum + line.laborHours * line.quantity, 0));
+    const laborCost = roundMoney(costLines.reduce((sum, line) => sum + line.laborHours * line.laborRate * line.quantity, 0));
+    // Profitability multiplies the hours by one rate rounded to kuruş, which drifts when line rates differ.
+    // The rate is rounded down and the remainder is carried as other cost, so the labour total stays exact.
+    const laborRate = laborHours > 0 ? Math.floor((laborCost / laborHours) * 100 + 1e-9) / 100 : getProfitabilitySettings().iscilikSaatMaliyeti;
+    const remainder = laborHours > 0 ? roundMoney(laborCost - roundMoney(laborHours * laborRate)) : laborCost;
+    return {
+        costMaterial: roundMoney(costLines.reduce((sum, line) => sum + line.partsCost * line.quantity, 0)),
+        costMachineMinutes: 0,
+        costLaborHours: laborHours,
+        costLaborRate: laborRate,
+        costOther: Math.max(0, remainder)
+    };
+}
 
 function getQuoteOperationMeta(type) {
     return QUOTE_OPERATION_TYPES[type] || QUOTE_OPERATION_TYPES.lazer;
@@ -759,6 +880,7 @@ function calculateQuoteAmounts({
     materialCostPerUnit = 0,
     stokQty = 0,
     materialAmount = null,
+    machineLines = [],
     discountPercent = 0,
     taxRate = 0
 } = {}) {
@@ -775,6 +897,8 @@ function calculateQuoteAmounts({
         rawMaterialCost = plateMaterialCost;
     } else if (islemTipi === 'hammadde') {
         rawMaterialCost = kgAmount * kgPrice;
+    } else if (getQuoteOperationMeta(islemTipi).pricing === 'lines') {
+        rawOperationCost = machineLines.reduce((sum, line) => sum + calculateMachineLine(line).amount, 0);
     }
 
     const operationCost = roundMoney(rawOperationCost);
@@ -886,7 +1010,7 @@ function applyOrderProfitability(order, overrides = {}, status = '') {
     const result = calculateOrderProfitability(order, overrides);
     Object.assign(order, result);
     order.costStatus = status || order.costStatus || 'Tahmini';
-    if (!order.costInitializedAt) order.costInitializedAt = new Date().toLocaleString('tr-TR');
+    if (!order.costInitializedAt) order.costInitializedAt = formatTRDateTime();
     return result;
 }
 
@@ -1033,14 +1157,14 @@ window.renderAuditTrail = function() {
     window.pageAudit = Math.min(Math.max(Number(window.pageAudit) || 1, 1), totalPages);
     const startIndex = (window.pageAudit - 1) * pageSize;
     const paginated = rows.slice(startIndex, startIndex + pageSize);
-    const today = new Date().toLocaleDateString('tr-TR');
+    const today = formatTRDate();
 
     const setText = (id, value) => {
         const element = document.getElementById(id);
         if (element) element.textContent = String(value);
     };
     setText('audit-stat-total', allRecords.length);
-    setText('audit-stat-today', allRecords.filter(record => parseTRDate(record.tarih || '').toLocaleDateString('tr-TR') === today).length);
+    setText('audit-stat-today', allRecords.filter(record => formatTRDate(parseTRDate(record.tarih || '')) === today).length);
     setText('audit-stat-reversed', allRecords.filter(record => normalizeLookupText(record.action).includes('geri alındı')).length);
     setText('audit-stat-modules', new Set(allRecords.map(record => record.entityType).filter(Boolean)).size);
     setText('audit-page-info', formatListPagination(window.pageAudit, totalPages, rows.length, pageSize));
@@ -1263,7 +1387,10 @@ function getInvoiceableOrdersForCari(cariId) {
 }
 
 function plainText(value) {
-    return String(value ?? '').replace(/\s+/g, ' ').trim();
+    let text = '';
+    // An object without a usable toString (e.g. from a crafted backup) must not break rendering.
+    try { text = String(value ?? ''); } catch (_) { text = ''; }
+    return text.replace(/\s+/g, ' ').trim();
 }
 
 function normalizeDocumentNo(value) {
@@ -1479,6 +1606,12 @@ function getPrintLineItemsHTML(items, className = '') {
     </table>`;
 }
 
+// Line items show only the sheet thickness; sheet size and plate count stay off customer lines.
+// Where the material itself is the product (raw material and quick sales) its grade is shown as well.
+function getLinePrintChips(stock) {
+    return stock && Number(stock.mm) > 0 ? [`${formatPrintQuantity(stock.mm)} mm`] : [];
+}
+
 function getStockPrintChips(stock) {
     if (!stock) return [];
     return [printableText(stock.cinsi), Number(stock.mm) > 0 ? `${formatPrintQuantity(stock.mm)} mm` : '', Number(stock.en) > 0 && Number(stock.boy) > 0 ? `${Number(stock.en)} × ${Number(stock.boy)} mm` : ''].filter(Boolean);
@@ -1492,13 +1625,17 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
     const description = printableText(record.description);
     const operationCost = roundMoney(record.operationCost || 0), materialCost = roundMoney(record.materialCost || 0);
     const items = [];
-    if (record.islemTipi === 'hammadde') {
-        if (materialCost > 0) items.push({ title: 'Hammadde Satışı', description, chips: getStockPrintChips(stock), quantity: record.kgAmount, unit: 'KG', unitPrice: record.kgPrice, amount: materialCost });
+    const machineLines = getMachineLines(record);
+    if (machineLines.length) {
+        // Each machine is its own line; costs and margins stay internal.
+        items.push(...machineLines.map(line => ({ title: line.name || meta.label, description: '', chips: [], quantity: line.quantity, unit: 'adet', unitPrice: line.unitPrice, amount: line.amount })));
+    } else if (record.islemTipi === 'hammadde') {
+        if (materialCost > 0) items.push({ title: 'Hammadde Satışı', description, chips: [printableText(stock?.cinsi), ...getLinePrintChips(stock)].filter(Boolean), quantity: record.kgAmount, unit: 'KG', unitPrice: record.kgPrice, amount: materialCost });
     } else if (operationCost > 0) {
         const byMinute = record.islemTipi === 'lazer';
         items.push({
             title: meta.label, description,
-            chips: customerMaterial ? [stock ? `Müşteri malzemesi: ${getStockPrintChips(stock).join(' · ')}` : 'Malzeme müşteriden'] : [],
+            chips: customerMaterial ? [stock ? ['Müşteri malzemesi', ...getLinePrintChips(stock)].join(' · ') : 'Malzeme müşteriden'] : [],
             quantity: byMinute ? record.minutes : record.kgAmount, unit: byMinute ? 'dk' : 'KG',
             unitPrice: byMinute ? record.rate : record.kgPrice, amount: operationCost
         });
@@ -1509,10 +1646,10 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
         const billedKg = Number(record.materialKg);
         if (kgPrice > 0 && billedKg > 0) {
             // Weight-priced material: quantity is the billed KG, the plate count is only context.
-            items.push({ title: 'Sac Malzeme', description: 'İşletme stoğundan temin edilir', chips: [...getStockPrintChips(stock), quantity ? `${formatPrintQuantity(quantity)} plakadan` : ''].filter(Boolean), quantity: billedKg, unit: 'KG', unitPrice: kgPrice, amount: materialCost });
+            items.push({ title: 'Sac Malzeme', description: 'İşletme stoğundan temin edilir', chips: getLinePrintChips(stock), quantity: billedKg, unit: 'KG', unitPrice: kgPrice, amount: materialCost });
         } else {
             const weightChips = kgPrice > 0 ? [`${formatPrintQuantity(roundMoney(materialCost / kgPrice))} KG`, `${formatCurrency(kgPrice)}/KG`] : [];
-            items.push({ title: 'Sac Malzeme', description: 'İşletme stoğundan temin edilir', chips: [...getStockPrintChips(stock), ...weightChips], quantity: quantity || null, unit: 'plaka', unitPrice: quantity ? roundMoney(materialCost / quantity) : null, amount: materialCost });
+            items.push({ title: 'Sac Malzeme', description: 'İşletme stoğundan temin edilir', chips: [...getLinePrintChips(stock), ...weightChips], quantity: quantity || null, unit: 'plaka', unitPrice: quantity ? roundMoney(materialCost / quantity) : null, amount: materialCost });
         }
     }
     const gross = roundMoney(record.subTotalBeforeDiscount ?? (Number(record.subTotal || 0) + Number(record.discountAmount || 0)));
@@ -1976,7 +2113,7 @@ function openPrintPreview(title, contentHTML, extraStyles = '', options = {}) {
 }
 
 function getReportDateSlug() {
-    return new Date().toISOString().slice(0, 10);
+    return formatLocalISODate();
 }
 
 function getFilteredCarilerForReport() {
@@ -2816,7 +2953,7 @@ function exportReportToExcel(type, selectedOnly = false) {
         <tr>${reportRowValues(row).map(getExcelCellHTML).join('')}</tr>
     `).join('');
     const firmaAdi = getCompanyName();
-    const exportDate = new Date().toLocaleDateString('tr-TR');
+    const exportDate = formatTRDate();
     const html = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -2908,8 +3045,8 @@ function getAccountPrintDateRange() {
 
 function formatDateRangeLabel(range) {
     if (!range?.startValue && !range?.endValue) return 'Tüm tarihler';
-    const startLabel = range.startValue ? parseTRDate(range.startValue.split('-').reverse().join('.')).toLocaleDateString('tr-TR') : 'Başlangıç yok';
-    const endLabel = range.endValue ? parseTRDate(range.endValue.split('-').reverse().join('.')).toLocaleDateString('tr-TR') : 'Bitiş yok';
+    const startLabel = range.startValue ? formatTRDate(parseTRDate(range.startValue.split('-').reverse().join('.'))) : 'Başlangıç yok';
+    const endLabel = range.endValue ? formatTRDate(parseTRDate(range.endValue.split('-').reverse().join('.'))) : 'Bitiş yok';
     return `${startLabel} - ${endLabel}`;
 }
 
@@ -2917,7 +3054,7 @@ function formatDateInputDisplay(value) {
     if (!value) return '';
     const date = parseDateInputValue(value);
     if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString('tr-TR');
+    return formatTRDate(date);
 }
 
 function refreshDateInputDisplay(root = document) {
@@ -3936,7 +4073,7 @@ function printAccountStatement(cariId) {
         .reduce((total, line) => total + roundMoney(line.credit || 0), 0));
     const totalDebt = roundMoney(ledgerLines
         .reduce((total, line) => total + roundMoney(line.debit || 0), 0));
-    const statementDate = new Date().toLocaleDateString('tr-TR');
+    const statementDate = formatTRDate();
     // Positive balances are the customer's debt to us; negative ones are our debt to them.
     const balanceSide = periodClosingBalance > 0 ? 'borç' : periodClosingBalance < 0 ? 'alacak' : '';
     const emptyRow = `
@@ -4056,16 +4193,18 @@ function printOrderStatement(orderId) {
     if (!order) return alert('Yazdırılacak iş emri bulunamadı.');
 
     const amounts = getOrderStatementAmounts(order);
-    const orderDate = order.tarih || new Date().toLocaleDateString('tr-TR');
+    const orderDate = order.tarih || formatTRDate();
     const customerCari = findCariByReference(order.customerId, order.customerName);
     const customerName = order.customerName || customerCari?.adi || '-';
     const description = order.description || (order.islemTipi === 'hammadde' ? `${order.kgAmount || 0} KG hammadde satışı` : 'Teslim edilen iş');
     const stock = order.stokId && String(order.stokId) !== '0' ? getDBArray('stoklar').find(item => String(item.id) === String(order.stokId)) : null;
     const quote = getDBArray('teklifler').find(item => String(item.id) === String(order.quoteId));
-    const material = stock ? `${getStockPrintChips(stock).join(' · ')}${stock.sahibiTipi === 'musteri' ? ' (müşteri malzemesi)' : ''}` : (order.islemTipi === 'hammadde' ? '' : 'Müşteriden');
+    const operationMeta = getQuoteOperationMeta(order.islemTipi);
+    const material = stock ? `${getStockPrintChips(stock).join(' · ')}${stock.sahibiTipi === 'musteri' ? ' (müşteri malzemesi)' : ''}` : (order.islemTipi === 'hammadde' || operationMeta.materialHidden ? '' : 'Müşteriden');
     const usage = getOrderStockUsage(order);
     const lineItems = getWorkLineItems(order, description).map(item => ({ ...item }));
-    if (lineItems.length === 1 && !lineItems[0].description && lineItems[0].title !== description) lineItems[0].description = description;
+    const machineOrder = getMachineLines(order).length > 0;
+    if (!machineOrder && lineItems.length === 1 && !lineItems[0].description && lineItems[0].title !== description) lineItems[0].description = description;
     const deliveredOn = order.teslimTarihi || '';
 
     const contentHTML = `
@@ -4073,7 +4212,8 @@ function printOrderStatement(orderId) {
             ['İş Emri No', order.orderNo], ['Tarih', orderDate], ['Durum', order.durum, true], ['Teslim', deliveredOn]
         ]), db.ayarlar, 'Üretim ve teslim')}
         ${getPrintPartyHTML('Müşteri', customerName, customerCari, getPrintFactsHTML('İş Bilgileri', [
-            ['İşlem türü', getQuoteOperationMeta(order.islemTipi).label],
+            ['İşlem türü', operationMeta.label],
+            ['Konu', machineOrder ? getMachineQuoteSubject(order) : ''],
             ['Malzeme', material],
             ['Kullanım', usage ? `${formatPrintQuantity(usage.quantity)} ${usage.unit}` : ''],
             ['Kesim süresi', order.islemTipi === 'lazer' && Number(order.minutes) > 0 ? `${formatPrintQuantity(order.minutes)} dk` : ''],
@@ -4299,7 +4439,7 @@ window.printInvoiceDocument = function(faturaId) {
     const contentHTML = `
         ${getPrintBrandHTML(title, getPrintMetaHTML([
             ['Fatura No', fatura.faturaNo],
-            ['Tarih', fatura.faturaTarihi || fatura.tarih || new Date().toLocaleDateString('tr-TR')],
+            ['Tarih', fatura.faturaTarihi || fatura.tarih || formatTRDate()],
             ['Vade', fatura.vadeTarihi, true],
             ['Ödeme', getInvoicePaymentLabel(fatura)]
         ]), fatura.documentSnapshot?.issuer, outgoing ? 'Fatura bilgi dökümü' : 'Alış kaydı')}
@@ -4408,7 +4548,7 @@ window.printList = function(type, selectedOnly = false) {
     const scopeLabel = effectiveSelectedOnly ? 'Seçilen kayıtlar' : 'Mevcut liste';
     const contentHTML = `
         ${getPrintBrandHTML(report.title, getPrintMetaHTML([
-            ['Düzenleme', new Date().toLocaleDateString('tr-TR')],
+            ['Düzenleme', formatTRDate()],
             ['Kapsam', scopeLabel],
             ...(report.dateRangeLabel ? [['Aralık', report.dateRangeLabel]] : [])
         ]))}
@@ -4752,7 +4892,7 @@ window.saveStok = function() {
             sahibi: sahibiText,
             sahibiTipi: sahibi,
             cariId: cariId,
-            tarih: new Date().toLocaleDateString('tr-TR')
+            tarih: formatTRDate()
         };
         db.stoklar.push(stok);
         addStokMovement(stok, {
@@ -5032,7 +5172,7 @@ window.saveFire = function() {
         const order = isEmriId ? getDBArray('isEmirleri').find(item => item.id == isEmriId) : null;
         const record = existing || {
             id: createRecordId(),
-            tarih: new Date().toLocaleDateString('tr-TR')
+            tarih: formatTRDate()
         };
         Object.assign(record, {
             cinsi, mm, en, boy, miktar, kg, tur, neden,
@@ -5161,7 +5301,8 @@ window.openAyarlarModal = function() {
         ['input-belge-iban', documentSettings.iban], ['input-belge-gecerlilik', documentSettings.teklifGecerlilikGun],
         ['input-belge-hazirlayan', documentSettings.hazirlayan], ['input-belge-teslim-suresi', documentSettings.teslimSuresi],
         ['input-belge-odeme', documentSettings.odemeSekli], ['input-belge-teslim-sekli', documentSettings.teslimSekli],
-        ['input-belge-kosullar', documentSettings.teklifKosullari]
+        ['input-belge-kosullar', documentSettings.teklifKosullari],
+        ['input-belge-makine-kosullar', documentSettings.makineTeklifKosullari]
     ].forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; });
     const numbering = mergeNumberingSettings(db.ayarlar.numaralandirma);
     [
@@ -5242,6 +5383,8 @@ window.saveAyarlar = function() {
     if (!Number.isSafeInteger(gecerlilikGun) || gecerlilikGun < 1 || gecerlilikGun > 365) { setSettingsTab('documents'); return alert('Teklif geçerlilik süresi 1 ile 365 gün arasında olmalıdır.'); }
     const kosullar = String(document.getElementById('input-belge-kosullar')?.value || '').split(/\r?\n/).map(plainText).filter(Boolean);
     if (kosullar.length > 8 || kosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 teklif koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
+    const makineKosullar = String(document.getElementById('input-belge-makine-kosullar')?.value || '').split(/\r?\n/).map(plainText).filter(Boolean);
+    if (makineKosullar.length > 8 || makineKosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 makine teklifi koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
     const currentNumbering = mergeNumberingSettings(db.ayarlar?.numaralandirma);
     [
         ['input-num-hareket-prefix', 'hareket'],
@@ -5278,7 +5421,8 @@ window.saveAyarlar = function() {
             teslimSekli: fieldValue('input-belge-teslim-sekli'),
             odemeSekli: fieldValue('input-belge-odeme'),
             hazirlayan: fieldValue('input-belge-hazirlayan'),
-            teklifKosullari: kosullar.join('\n')
+            teklifKosullari: kosullar.join('\n'),
+            makineTeklifKosullari: makineKosullar.join('\n')
         },
         numaralandirma: currentNumbering,
         karlilik: {
@@ -6738,7 +6882,12 @@ function getQuoteReservationOrderId() {
     if (!quote?.orderId) return null;
 
     const readNumber = id => Number(document.getElementById(id)?.value || 0);
+    const terms = readQuoteTermFields();
     const formState = {
+        teslimSuresi: terms.teslimSuresi,
+        odemeSekli: terms.odemeSekli,
+        gecerlilikGun: terms.gecerlilikGun,
+        ozelKosullar: terms.ozelKosullar.join('\n'),
         islemTipi: document.getElementById('quote-type')?.value || 'lazer',
         customerId: document.getElementById('quote-customer')?.value || '',
         description: plainText(document.getElementById('quote-description')?.value || ''),
@@ -7232,7 +7381,7 @@ function syncPayrollExpense(record, previousRecord = null) {
     } else {
         const gider = {
             id: record.giderId || createRecordId(),
-            tarih: record.odemeTarihi || new Date().toLocaleDateString('tr-TR'),
+            tarih: record.odemeTarihi || formatTRDate(),
             kategori: 'Personel Maaşı',
             aciklama: `${getPersonelDisplayName(record.personelId)} - ${formatMonthLabel(record.donem)} maaş ödemesi`,
             tutar: roundMoney(record.netMaas || 0),
@@ -7824,7 +7973,7 @@ function printPayrollStatement(rowId) {
     const contentHTML = `
         ${getPrintBrandHTML('Maaş Bordrosu', getPrintMetaHTML([
             ['Dönem', formatMonthLabel(record.donem)],
-            ['Düzenleme', new Date().toLocaleDateString('tr-TR')],
+            ['Düzenleme', formatTRDate()],
             ['Durum', record.odendi ? 'Ödendi' : 'Bekliyor', true],
             ['Ödeme Tarihi', record.odendi ? record.odemeTarihi : '']
         ]), db.ayarlar, 'Personel')}
@@ -8153,6 +8302,8 @@ let activeQuoteId = null;
 let activeQuoteFingerprint = '';
 
 function getQuoteFingerprint(quoteData) {
+    // Older quotes have no saved terms; the form shows the current defaults for them, so compare against those.
+    const termDefaults = getDocumentSettings();
     return JSON.stringify([
         quoteData.islemTipi,
         String(quoteData.customerId || ''),
@@ -8165,16 +8316,30 @@ function getQuoteFingerprint(quoteData) {
         Number(quoteData.stokQty || 0),
         Number(quoteData.discountPercent || 0),
         Number(quoteData.taxRate ?? 20),
-        Number(quoteData.total || 0)
+        Number(quoteData.total || 0),
+        plainText(quoteData.teslimSuresi ?? termDefaults.teslimSuresi).slice(0, 80),
+        plainText(quoteData.odemeSekli ?? termDefaults.odemeSekli).slice(0, 80),
+        Number(quoteData.gecerlilikGun ?? termDefaults.teklifGecerlilikGun),
+        String(quoteData.ozelKosullar || ''),
+        // Machine lines exist only on machine quotes.
+        ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
+            [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : [])
     ]);
 }
 
-function findMatchingPendingQuote(fingerprint) {
+// The fingerprint predates material KG pricing; it is compared only where the saved quote has it, so older quotes still match.
+function hasSameMaterialPricing(savedQuote, quoteData) {
+    return ['materialKg', 'materialKgPrice'].every(field => savedQuote?.[field] === null || savedQuote?.[field] === undefined
+        || roundMoney(savedQuote[field]) === roundMoney(quoteData?.[field]));
+}
+
+function findMatchingPendingQuote(fingerprint, quoteData = null) {
     return [...getDBArray('teklifler')].reverse().find(quote =>
         !quote.orderId &&
         quote.durum !== 'Onaylandı' &&
         quote.durum !== 'Reddedildi' &&
-        getQuoteFingerprint(quote) === fingerprint
+        getQuoteFingerprint(quote) === fingerprint &&
+        (!quoteData || hasSameMaterialPricing(quote, quoteData))
     ) || null;
 }
 
@@ -8182,7 +8347,7 @@ function createQuoteRecord(quoteData) {
     return {
         id: createRecordId(),
         teklifNo: generateSerialNo('teklif'),
-        tarih: new Date().toLocaleDateString('tr-TR'),
+        tarih: formatTRDate(),
         durum: 'Beklemede',
         ...quoteData
     };
@@ -8221,13 +8386,13 @@ function convertQuoteToOrder(quote) {
         ...quote,
         id: createRecordId(),
         orderNo,
-        tarih: new Date().toLocaleDateString('tr-TR'),
+        tarih: formatTRDate(),
         quoteId: quote.id,
         durum: 'Beklemede',
         stokRezerveMiktar: stockUsage?.quantity || 0,
         stokRezerveAlan: stockUsage?.field || '',
-        stokRezervasyonTarihi: stockUsage ? new Date().toLocaleString('tr-TR') : '',
-        statusHistory: [{ status: 'Beklemede', date: new Date().toLocaleString('tr-TR') }]
+        stokRezervasyonTarihi: stockUsage ? formatTRDateTime() : '',
+        statusHistory: [{ status: 'Beklemede', date: formatTRDateTime() }]
     };
     delete order.teklifNo;
     applyOrderProfitability(order, {}, 'Tahmini');
@@ -8236,7 +8401,7 @@ function convertQuoteToOrder(quote) {
     quote.durum = 'Onaylandı';
     quote.orderId = order.id;
     quote.orderNo = orderNo;
-    quote.onayTarihi = new Date().toLocaleString('tr-TR');
+    quote.onayTarihi = formatTRDateTime();
     return order;
 }
 
@@ -8245,8 +8410,8 @@ window.saveQuote = function() {
     if (!quoteData) return;
 
     const fingerprint = getQuoteFingerprint(quoteData);
-    const activeQuote = getDBArray('teklifler').find(quote => quote.id === activeQuoteId && activeQuoteFingerprint === fingerprint)
-        || findMatchingPendingQuote(fingerprint);
+    const activeQuote = getDBArray('teklifler').find(quote => quote.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(quote, quoteData))
+        || findMatchingPendingQuote(fingerprint, quoteData);
     if (activeQuote) {
         activeQuoteId = activeQuote.id;
         activeQuoteFingerprint = fingerprint;
@@ -8269,8 +8434,8 @@ window.approveQuoteAsOrder = function() {
     if (!quoteData) return;
 
     const fingerprint = getQuoteFingerprint(quoteData);
-    let quote = getDBArray('teklifler').find(item => item.id === activeQuoteId && activeQuoteFingerprint === fingerprint)
-        || findMatchingPendingQuote(fingerprint);
+    let quote = getDBArray('teklifler').find(item => item.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(item, quoteData))
+        || findMatchingPendingQuote(fingerprint, quoteData);
     if (!quote) {
         quote = createQuoteRecord(quoteData);
         db.teklifler.push(quote);
@@ -8309,7 +8474,7 @@ window.setQuoteStatus = function(id, status) {
     if (!['Revize Edildi', 'Reddedildi'].includes(status)) return;
     if (quote.orderId) return alert(`Bu teklif ${quote.orderNo || 'bir iş emrine'} dönüştürüldü. Durumunu değiştirmek yerine iş emrini yönetin.`);
     quote.durum = status;
-    quote.durumTarihi = new Date().toLocaleString('tr-TR');
+    quote.durumTarihi = formatTRDateTime();
     saveDB();
     closeModal('modal-quote-detail');
 };
@@ -8342,7 +8507,8 @@ function getMaterialPriceSuggestion(customerId, stock, excludeQuoteId = null) {
 
 function getQuoteFormStock() {
     const stokId = document.getElementById('quote-material')?.value || '0';
-    return stokId === '0' ? null : getDBArray('stoklar').find(item => String(item.id) === String(stokId)) || null;
+    if (stokId === '0' || getQuoteOperationMeta(document.getElementById('quote-type')?.value).materialHidden) return null;
+    return getDBArray('stoklar').find(item => String(item.id) === String(stokId)) || null;
 }
 
 function getQuoteMaterialPriceInput(type) {
@@ -8453,8 +8619,23 @@ function applyQuoteTermDefaults(force = false) {
         .forEach(([id, value]) => { const el = document.getElementById(id); if (el && (force || !plainText(el.value))) el.value = value ?? ''; });
 }
 
+// Per-quote terms as entered on the form; a missing field falls back to the document settings.
+function readQuoteTermFields() {
+    const defaults = getDocumentSettings();
+    const value = id => document.getElementById(id)?.value;
+    const days = value('quote-gecerlilik-gun');
+    return {
+        teslimSuresi: plainText(value('quote-teslim-suresi') ?? defaults.teslimSuresi).slice(0, 80),
+        odemeSekli: plainText(value('quote-odeme-sekli') ?? defaults.odemeSekli).slice(0, 80),
+        gecerlilikGun: days === undefined || days === null || plainText(days) === '' ? defaults.teklifGecerlilikGun : Number(days),
+        ozelKosullar: String(value('quote-ozel-kosullar') ?? '').split(/\r?\n/).map(plainText).filter(Boolean)
+    };
+}
+
 function getQuoteData() {
     const islemTipi = document.getElementById('quote-type') ? document.getElementById('quote-type').value : 'lazer';
+    const operationMeta = getQuoteOperationMeta(islemTipi);
+    const byMachineLines = operationMeta.pricing === 'lines';
     const customerId = document.getElementById('quote-customer').value;
     const description = plainText(document.getElementById('quote-description').value);
     const readNumber = (id, fallback = 0) => {
@@ -8462,20 +8643,18 @@ function getQuoteData() {
         if (raw === undefined || raw === null || plainText(raw) === '') return fallback;
         return Number(raw);
     };
-    const minutes = readNumber('quote-minutes');
-    const rate = readNumber('quote-rate');
-    const kgAmount = readNumber('quote-kg-amount');
-    const kgPrice = readNumber('quote-kg-price');
-    
+    // Hidden fields of other operation types must not leak into a machine quote.
+    const minutes = byMachineLines ? 0 : readNumber('quote-minutes');
+    const rate = byMachineLines ? 0 : readNumber('quote-rate');
+    const kgAmount = byMachineLines ? 0 : readNumber('quote-kg-amount');
+    const kgPrice = byMachineLines ? 0 : readNumber('quote-kg-price');
+
     const materialSelect = document.getElementById('quote-material');
-    const stokId = materialSelect ? materialSelect.value : "0";
-    const stokQty = readNumber('quote-material-qty');
+    const stokId = materialSelect && !operationMeta.materialHidden ? materialSelect.value : "0";
+    const stokQty = operationMeta.materialHidden ? 0 : readNumber('quote-material-qty');
     const discountPercent = readNumber('quote-discount');
     const taxRate = readNumber('quote-tax-rate', 20);
-    const termDefaults = getDocumentSettings();
-    const teslimSuresi = plainText(document.getElementById('quote-teslim-suresi')?.value ?? termDefaults.teslimSuresi).slice(0, 80);
-    const odemeSekli = plainText(document.getElementById('quote-odeme-sekli')?.value ?? termDefaults.odemeSekli).slice(0, 80);
-    const gecerlilikGun = readNumber('quote-gecerlilik-gun', termDefaults.teklifGecerlilikGun);
+    const { teslimSuresi, odemeSekli, gecerlilikGun, ozelKosullar } = readQuoteTermFields();
 
     if (!customerId) {
         alert("Lütfen müşteri seçin!");
@@ -8509,6 +8688,50 @@ function getQuoteData() {
         alert('Teklif geçerlilik süresi 1 ile 365 gün arasında olmalıdır.');
         return null;
     }
+    if (ozelKosullar.length > 8 || ozelKosullar.some(item => item.length > 220)) {
+        alert('Teklife özel en fazla 8 koşul girin; her koşul en fazla 220 karakter olabilir.');
+        return null;
+    }
+
+    const machineLines = byMachineLines ? readQuoteMachineLines() : [];
+    if (byMachineLines && !machineLines.length) {
+        alert('En az bir makine satırı ekleyin.');
+        return null;
+    }
+    for (const [index, line] of machineLines.entries()) {
+        const label = `${index + 1}. makine`;
+        const prices = line.mode === 'cost' ? [line.partsCost, line.laborHours, line.laborRate, line.marginPercent] : [line.unitPrice];
+        if (!plainText(line.name)) {
+            alert(`${label} için makine adını yazın.`);
+            return null;
+        }
+        if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
+            alert(`${label}: adet 1 veya daha büyük bir tam sayı olmalıdır.`);
+            return null;
+        }
+        if (!prices.every(Number.isFinite) || prices.some(value => value < 0)) {
+            alert(`${label}: fiyat ve maliyet alanlarına sıfır veya daha büyük sayılar girin.`);
+            return null;
+        }
+        const overLimit = (line.mode === 'cost' ? ['quantity', 'partsCost', 'laborHours', 'laborRate', 'marginPercent'] : ['quantity', 'unitPrice'])
+            .find(field => line[field] > MACHINE_LINE_LIMITS[field]);
+        if (overLimit) {
+            const max = MACHINE_LINE_LIMITS[overLimit];
+            const maxText = ['unitPrice', 'partsCost', 'laborRate'].includes(overLimit) ? formatCurrency(max) : (overLimit === 'marginPercent' ? `%${formatPrintQuantity(max)}` : formatPrintQuantity(max));
+            alert(`${label}: ${MACHINE_LINE_LABELS[overLimit]} en fazla ${maxText} olabilir.`);
+            return null;
+        }
+        const priced = calculateMachineLine(line);
+        if (priced.unitPrice <= 0) {
+            alert(`${label}: birim fiyat sıfırdan büyük olmalıdır.`);
+            return null;
+        }
+        if (priced.unitPrice > MACHINE_LINE_LIMITS.unitPrice) {
+            alert(`${label}: hesaplanan birim fiyat en fazla ${formatCurrency(MACHINE_LINE_LIMITS.unitPrice)} olabilir; maliyet ve kâr oranını kontrol edin.`);
+            return null;
+        }
+    }
+    const pricedMachineLines = machineLines.map(calculateMachineLine);
 
     const stok = db.stoklar.find(s => s.id == stokId);
     if (stokId !== '0' && !stok) {
@@ -8556,6 +8779,7 @@ function getQuoteData() {
         materialCostPerUnit,
         stokQty,
         materialAmount: manualMaterialKg !== null && materialKgPrice !== null ? roundMoney(manualMaterialKg * materialKgPrice) : null,
+        machineLines: pricedMachineLines,
         discountPercent,
         taxRate
     });
@@ -8576,6 +8800,11 @@ function getQuoteData() {
         alert('İskonto sonrası teklif toplamı sıfırdan büyük olmalıdır.');
         return null;
     }
+    // Beyond this kuruş precision is no longer reliable; a total this large is a typing slip.
+    if (total > 100000000000) {
+        alert('Teklif toplamı 100 milyar ₺ sınırını aşıyor. Süre, miktar ve fiyatları kontrol edin.');
+        return null;
+    }
 
     const customerName = customerId === 'internal'
         ? "Kendi İşletmem (Firma İçi Üretim)"
@@ -8585,7 +8814,7 @@ function getQuoteData() {
         islemTipi,
         customerId,
         customerName: customerName,
-        description,
+        description: byMachineLines ? description || getMachineLinesSummary(pricedMachineLines) : description,
         minutes,
         rate,
         kgAmount,
@@ -8604,10 +8833,12 @@ function getQuoteData() {
         teslimSuresi,
         odemeSekli,
         gecerlilikGun,
+        ozelKosullar: ozelKosullar.join('\n'),
         materialKgPrice: quotedKgPrice === null ? null : roundMoney(quotedKgPrice),
         materialKg: materialKg === null ? null : roundMoney(materialKg),
         materialCostKg: ownMaterial ? getStockCostPerKg(stok) : null,
-        materialKey: ownMaterial ? getMaterialPriceKey(stok) : ''
+        materialKey: ownMaterial ? getMaterialPriceKey(stok) : '',
+        ...(byMachineLines ? { machineLines: pricedMachineLines, ...getMachineCostInputs(pricedMachineLines) } : {})
     };
 }
 
@@ -8615,7 +8846,7 @@ function addDaysToTRDate(dateText, days) {
     const date = parseTRDate(dateText);
     if (!(date instanceof Date) || Number.isNaN(date.getTime()) || date.getTime() === 0) return '';
     date.setDate(date.getDate() + days);
-    return date.toLocaleDateString('tr-TR');
+    return formatTRDate(date);
 }
 
 function printQuoteDocument(quoteData) {
@@ -8626,16 +8857,19 @@ function printQuoteDocument(quoteData) {
     const tipLabel = getQuoteOperationMeta(quoteData.islemTipi).label;
     const taxRate = quoteData.taxRate ?? 20;
     const subTotal = quoteData.subTotal ?? Math.max(0, (quoteData.total || 0) - (quoteData.tax || 0));
-    const documentDate = quoteData.tarih || new Date().toLocaleDateString('tr-TR');
+    const documentDate = quoteData.tarih || formatTRDate();
     const validityDays = Number.isSafeInteger(Number(quoteData.gecerlilikGun)) && Number(quoteData.gecerlilikGun) > 0 ? Number(quoteData.gecerlilikGun) : settings.teklifGecerlilikGun;
     const validUntil = addDaysToTRDate(documentDate, validityDays);
     const fallbackDescription = quoteData.islemTipi === 'hammadde' ? `${quoteData.kgAmount || 0} KG hammadde satışı` : tipLabel;
     const lineItems = getWorkLineItems(quoteData, fallbackDescription);
     const deliveryTime = printableText(quoteData.teslimSuresi ?? settings.teslimSuresi);
     const paymentTerms = printableText(quoteData.odemeSekli ?? settings.odemeSekli);
+    // Machine quotes print their own conditions; the general ones are written for cutting jobs.
+    const conditions = getQuoteOperationMeta(quoteData.islemTipi).pricing === 'lines' ? settings.makineTeklifKosullari : settings.teklifKosullari;
     const terms = [
         `Fiyatlar teklif tarihinden itibaren ${validityDays} gün geçerlidir${validUntil ? `; son geçerlilik tarihi ${validUntil}` : ''}.`,
-        ...settings.teklifKosullari.split('\n')
+        ...conditions.split('\n'),
+        ...String(quoteData.ozelKosullar || '').split('\n')
     ];
     const phone = printableText(db.ayarlar?.telefon);
 
@@ -8647,6 +8881,7 @@ function printQuoteDocument(quoteData) {
             ['Hazırlayan', settings.hazirlayan]
         ]), db.ayarlar, 'Müşteri teklifi')}
         ${getPrintPartyHTML('Teklif Verilen', quoteData.customerName || quoteCari?.adi, quoteCari, getPrintFactsHTML('Teklif Bilgileri', [
+            ['Konu', getMachineQuoteSubject(quoteData)],
             ['Teslim süresi', deliveryTime],
             ['Teslim şekli', settings.teslimSekli],
             ['Ödeme', paymentTerms],
@@ -8699,7 +8934,11 @@ window.loadQuote = function(id) {
     document.getElementById('quote-type').value = quote.islemTipi || 'lazer';
     updateQuoteTypeUI();
     document.getElementById('quote-customer').value = quote.customerId;
-    document.getElementById('quote-description').value = quote.description || '';
+    const machineLines = getMachineLines(quote);
+    // Always replaced, so machine rows of a previously loaded quote cannot reappear on this one.
+    setQuoteMachineLines(machineLines);
+    // An auto-filled description is left empty so it follows later changes to the machine names.
+    document.getElementById('quote-description').value = machineLines.length ? getMachineQuoteSubject(quote) : (quote.description || '');
     document.getElementById('quote-minutes').value = quote.minutes || 0;
     document.getElementById('quote-rate').value = quote.rate || 120;
     document.getElementById('quote-kg-amount').value = quote.kgAmount || 0;
@@ -8731,6 +8970,8 @@ window.loadQuote = function(id) {
     document.getElementById('quote-teslim-suresi').value = quote.teslimSuresi ?? termDefaults.teslimSuresi;
     document.getElementById('quote-odeme-sekli').value = quote.odemeSekli ?? termDefaults.odemeSekli;
     document.getElementById('quote-gecerlilik-gun').value = quote.gecerlilikGun ?? termDefaults.teklifGecerlilikGun;
+    const specialTermsInput = document.getElementById('quote-ozel-kosullar');
+    if (specialTermsInput) specialTermsInput.value = quote.ozelKosullar || '';
 
     activeQuoteId = quote.id;
     activeQuoteFingerprint = getQuoteFingerprint(quote);
@@ -8803,7 +9044,16 @@ window.showQuoteDetail = function(id) {
         { label: 'KDV oranı', value: `%${q.taxRate ?? 20}` }
     ];
 
-    if (q.islemTipi === 'lazer') {
+    const machineLines = getMachineLines(q);
+    if (machineLines.length) {
+        // Machine lines replace the material amount; values are escaped because they render as HTML.
+        detailItems.splice(1, 1, ...machineLines.map(line => ({
+            label: line.name || 'Makine',
+            value: escapeHTML(`${formatPrintQuantity(line.quantity)} adet × ${formatCurrency(line.unitPrice)} = ${formatCurrency(line.amount)}${line.mode === 'cost' ? ` · maliyet ${formatCurrency(line.unitCost)}` : ''}`)
+        })));
+    } else if (getQuoteOperationMeta(q.islemTipi).pricing === 'lines') {
+        detailItems.splice(1, 1, { label: 'Makine kalemleri', value: 'Kayıtlı makine satırı yok' });
+    } else if (q.islemTipi === 'lazer') {
         detailItems.splice(1, 0,
             { label: 'Kesim süresi', value: `${q.minutes || 0} dakika` },
             { label: 'Dakika ücreti', value: formatCurrency(q.rate || 0) }
@@ -8827,6 +9077,9 @@ window.showQuoteDetail = function(id) {
 
     if (q.discountPercent > 0) {
         detailItems.push({ label: 'İndirim', value: `%${q.discountPercent} · ${formatCurrency(q.discountAmount || 0)}` });
+    }
+    if (plainText(q.ozelKosullar)) {
+        detailItems.push({ label: 'Özel koşullar', value: escapeHTML(String(q.ozelKosullar).split('\n').join(' · ')) });
     }
 
     const detailCards = detailItems.map(item => `
@@ -8857,7 +9110,7 @@ window.showQuoteDetail = function(id) {
                     <button class="btn-close" type="button" aria-label="Teklif detayını kapat" onclick="closeModal('modal-quote-detail')"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-            ${q.description ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(q.description)}</p></div>` : ''}
+            ${(machineLines.length ? getMachineQuoteSubject(q) : q.description) ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(machineLines.length ? getMachineQuoteSubject(q) : q.description)}</p></div>` : ''}
             <div class="quote-detail-facts">${detailCards}</div>
             <div class="quote-detail-total">
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
@@ -9166,7 +9419,7 @@ window.saveOrderProfitability = function() {
     }
 
     applyOrderProfitability(order, values, 'Kesin');
-    order.costUpdatedAt = new Date().toLocaleString('tr-TR');
+    order.costUpdatedAt = formatTRDateTime();
     order.costConfirmedAt = order.costUpdatedAt;
     addAuditLog('Kesinleştirildi', 'İş Emri Maliyeti', order.id, `${order.orderNo || '-'} / Maliyet: ${formatCurrency(order.costTotal)} / Kâr: ${formatCurrency(order.grossProfit)}`);
     saveDB();
@@ -9319,6 +9572,12 @@ window.openOrderHistory = function(id) {
     if (isKgPricedOperation(order.islemTipi)) {
         infoText += `<span style="display:inline-block; margin-bottom:6px; color:var(--success);">İşlem Hacmi: <strong>${order.kgAmount || 0} KG</strong> (Birim: ${formatCurrency(order.kgPrice || 0)})</span><br>`;
     }
+    const orderMachineLines = getMachineLines(order);
+    orderMachineLines.forEach(line => {
+        infoText += `<span style="display:inline-block; margin-bottom:6px;">${escapeHTML(line.name || 'Makine')}: <strong>${escapeHTML(formatPrintQuantity(line.quantity))} adet</strong> × ${escapeHTML(formatCurrency(line.unitPrice))}</span><br>`;
+    });
+    const materialTitle = document.getElementById('history-material-title');
+    if (materialTitle) materialTitle.textContent = orderMachineLines.length ? 'Makine Kalemleri' : 'Malzeme Bilgisi';
     
     if (order.stokId && order.stokId !== "0") {
         const stok = db.stoklar.find(s => s.id == order.stokId);
@@ -9354,7 +9613,7 @@ window.openOrderHistory = function(id) {
                 <td><span class="badge warning">Oluşturuldu (Beklemede)</span></td>
             </tr>
             <tr>
-                <td style="color:var(--text-muted);">${new Date().toLocaleDateString('tr-TR')}</td>
+                <td style="color:var(--text-muted);">${formatTRDate()}</td>
                 <td><span class="badge ${order.durum === 'Beklemede' ? 'warning' : (order.durum === 'Üretimde' ? 'primary' : (order.durum === 'Teslim Edildi' ? 'success' : 'alert'))}">${escapeHTML(order.durum || 'Beklemede')} (Güncel)</span></td>
             </tr>
         `;
@@ -9435,13 +9694,13 @@ window.updateOrderStatus = function() {
         if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
         order.statusHistory.push({
             status: newStatus,
-            date: `${new Date().toLocaleDateString('tr-TR')} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
+            date: `${formatTRDate()} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
         });
 
         if (movingToDelivered) {
             applyOrderProfitability(order, {}, getProfitabilityStatus(order));
-            order.teslimTarihi = new Date().toLocaleDateString('tr-TR');
-            order.stokRezervasyonKapatmaTarihi = new Date().toLocaleString('tr-TR');
+            order.teslimTarihi = formatTRDate();
+            order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
         }
 
         if (cariYansitilacak) {
@@ -9452,7 +9711,7 @@ window.updateOrderStatus = function() {
             });
             order.bakiyeCariyeYansitildi = true;
             order.cariIslemId = hareket?.id || null;
-            order.cariYansimaTarihi = new Date().toLocaleString('tr-TR');
+            order.cariYansimaTarihi = formatTRDateTime();
             impacts.push({ label: 'Cari', value: tutar });
         }
 
@@ -9509,7 +9768,7 @@ window.updateOrderStatus = function() {
             order.stokDusulenMiktar = 0;
             order.stokDusulenAlan = '';
         }
-        if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = new Date().toLocaleString('tr-TR');
+        if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
 
         addAuditLog('Durum Değişti', 'İş Emri', order.id, `${order.orderNo || '-'} / ${oldStatus} -> ${newStatus}`);
         saveDB();
@@ -9974,7 +10233,7 @@ window.savePaymentPlan = function() {
         id: createRecordId(),
         planNo: generateSerialNo('odemePlani'),
         durum: 'beklemede',
-        tarih: new Date().toLocaleDateString('tr-TR')
+        tarih: formatTRDate()
     };
     Object.assign(plan, {
         cariId: cari.id,
@@ -10032,7 +10291,7 @@ window.markPaymentPlanPaid = function(id, kasaId = '') {
         refId: plan.id
     });
     plan.durum = 'odendi';
-    plan.kapanisTarihi = new Date().toLocaleString('tr-TR');
+    plan.kapanisTarihi = formatTRDateTime();
     plan.cariIslemId = hareket?.id || null;
     plan.kasaId = kasa.id;
     plan.kasaHareketId = cashMovement?.id || null;
@@ -10075,7 +10334,7 @@ window.undoPaymentPlanSettlement = function(id) {
         });
         if (originalCariMovement && cariReversal) originalCariMovement.reversedBy = cariReversal.id;
         if (cariReversal && cashReversal) cariReversal.kasaHareketId = cashReversal.id;
-        plan.sonGeriAlmaTarihi = new Date().toLocaleString('tr-TR');
+        plan.sonGeriAlmaTarihi = formatTRDateTime();
         plan.durum = 'beklemede';
         plan.kapanisTarihi = null;
         plan.cariIslemId = null;
@@ -10206,7 +10465,7 @@ window.saveKasaHesap = function() {
         const oldName = existing.ad;
         existing.ad = ad;
         existing.tip = tip;
-        existing.guncellemeTarihi = new Date().toLocaleString('tr-TR');
+        existing.guncellemeTarihi = formatTRDateTime();
         getDBArray('kasaHareketleri')
             .filter(item => String(item.kasaId) === String(existing.id))
             .forEach(item => { item.kasaAdi = ad; });
@@ -10218,10 +10477,10 @@ window.saveKasaHesap = function() {
         return;
     }
 
-    const account = { id: createRecordId(), kodu: generateSerialNo('kasa'), ad, tip, bakiye, ledgerOpeningBalance: 0, isPasif: false, tarih: new Date().toLocaleDateString('tr-TR') };
+    const account = { id: createRecordId(), kodu: generateSerialNo('kasa'), ad, tip, bakiye, ledgerOpeningBalance: 0, isPasif: false, tarih: formatTRDate() };
     db.kasaHesaplari.push(account);
     if (bakiye !== 0) {
-        db.kasaHareketleri.push({ id: createRecordId(), kasaId: account.id, kasaAdi: account.ad, tip: bakiye >= 0 ? 'giris' : 'cikis', tutar: Math.abs(bakiye), aciklama: 'Açılış bakiyesi', kaynak: 'kasa-acilis', tarih: new Date().toLocaleString('tr-TR') });
+        db.kasaHareketleri.push({ id: createRecordId(), kasaId: account.id, kasaAdi: account.ad, tip: bakiye >= 0 ? 'giris' : 'cikis', tutar: Math.abs(bakiye), aciklama: 'Açılış bakiyesi', kaynak: 'kasa-acilis', tarih: formatTRDateTime() });
     }
     addAuditLog('Oluşturuldu', 'Kasa / Banka Hesabı', account.id, `${account.kodu} / ${account.ad} / ${formatCurrency(account.bakiye)}`);
     saveDB();
@@ -10238,7 +10497,7 @@ window.toggleKasaHesapStatus = function(id) {
     if (!account) return alert('Kasa/banka hesabı bulunamadı.');
     if (!isCashAccountActive(account)) {
         account.isPasif = false;
-        account.aktiflestirmeTarihi = new Date().toLocaleString('tr-TR');
+        account.aktiflestirmeTarihi = formatTRDateTime();
         addAuditLog('Aktifleştirildi', 'Kasa / Banka Hesabı', account.id, `${account.kodu} / ${account.ad}`);
         saveDB();
         renderCashBank();
@@ -10251,7 +10510,7 @@ window.toggleKasaHesapStatus = function(id) {
     if (activeCount <= 1) return alert('En az bir aktif kasa/banka hesabı kalmalıdır.');
     confirmAction(`${account.ad} pasife alınsın mı?\n\nGeçmiş hareketler korunacak; hesap yeni işlemlerde seçilemeyecek.`, () => {
         account.isPasif = true;
-        account.pasifTarihi = new Date().toLocaleString('tr-TR');
+        account.pasifTarihi = formatTRDateTime();
         addAuditLog('Pasife Alındı', 'Kasa / Banka Hesabı', account.id, `${account.kodu} / ${account.ad}`);
         saveDB();
         renderCashBank();
@@ -10616,6 +10875,97 @@ window.openNotifications = function() {
     openModal('modal-notifications');
 };;
 
+let quoteMachineLineSeq = 0;
+
+function getQuoteMachineLineHTML(line = {}) {
+    const id = `quote-machine-${++quoteMachineLineSeq}`;
+    const byCost = line.mode === 'cost';
+    const value = field => line[field] === undefined || line[field] === null ? '' : escapeHTML(line[field]);
+    // A fixed-price line keeps no costs; switching it to cost mode starts from the default labour rate.
+    const costValue = field => byCost ? value(field) : '';
+    const laborRate = byCost ? value('laborRate') : escapeHTML(getProfitabilitySettings().iscilikSaatMaliyeti);
+    const numberInput = (field, label, attributes, current) => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="number" id="${id}-${field}" class="form-control" data-field="${field}" ${attributes} value="${current}" oninput="calculateQuote()"></div>`;
+    return `<div class="quote-machine-line" data-machine-line>
+        <div class="quote-machine-line-head">
+            <span class="quote-machine-line-index" aria-hidden="true"></span>
+            <div class="form-group quote-machine-name"><label for="${id}-name">Makine adı</label><input type="text" id="${id}-name" class="form-control" data-field="name" maxlength="120" placeholder="Örn: Paketleme makinesi" value="${value('name')}" oninput="calculateQuote()"></div>
+            ${numberInput('quantity', 'Adet', 'min="1" step="1"', line.quantity === undefined ? '1' : value('quantity'))}
+            <div class="form-group"><label for="${id}-mode">Fiyat modu</label><select id="${id}-mode" class="form-control" data-field="mode" onchange="updateQuoteMachineMode(this)"><option value="fixed"${byCost ? '' : ' selected'}>Sabit fiyat</option><option value="cost"${byCost ? ' selected' : ''}>Maliyetten hesapla</option></select></div>
+            <button type="button" class="quote-machine-remove" onclick="removeQuoteMachineLine(this)" aria-label="Makine satırını sil" title="Satırı sil"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+        </div>
+        <div class="quote-machine-prices" data-mode-panel="fixed"${byCost ? ' hidden' : ''}>
+            ${numberInput('unitPrice', 'Birim fiyat (₺, KDV hariç)', 'min="0" step="0.01" placeholder="Örn: 250000"', value('unitPrice'))}
+        </div>
+        <div class="quote-machine-prices is-cost" data-mode-panel="cost"${byCost ? '' : ' hidden'}>
+            ${numberInput('partsCost', 'Malzeme ve parça (₺)', 'min="0" step="0.01"', costValue('partsCost'))}
+            ${numberInput('laborHours', 'İşçilik (saat)', 'min="0" step="0.25"', costValue('laborHours'))}
+            ${numberInput('laborRate', 'Saat ücreti (₺)', 'min="0" step="0.01"', laborRate)}
+            ${numberInput('marginPercent', 'Kâr (%)', 'min="0" step="0.01"', byCost ? value('marginPercent') : '0')}
+        </div>
+        <p class="quote-machine-line-total" data-line-output aria-live="polite"></p>
+    </div>`;
+}
+
+function readQuoteMachineLines() {
+    return [...document.querySelectorAll('#quote-machine-lines [data-machine-line]')].map(row => {
+        const field = name => row.querySelector(`[data-field="${name}"]`)?.value ?? '';
+        const number = name => plainText(field(name)) === '' ? 0 : Number(field(name));
+        return {
+            name: plainText(field('name')),
+            quantity: number('quantity'),
+            mode: field('mode') === 'cost' ? 'cost' : 'fixed',
+            unitPrice: number('unitPrice'),
+            partsCost: number('partsCost'),
+            laborHours: number('laborHours'),
+            laborRate: number('laborRate'),
+            marginPercent: number('marginPercent')
+        };
+    });
+}
+
+function setQuoteMachineLines(lines = []) {
+    const container = document.getElementById('quote-machine-lines');
+    if (!container) return;
+    container.innerHTML = (lines.length ? lines : [{}]).map(line => getQuoteMachineLineHTML(line)).join('');
+    updateQuoteMachineLinePreview();
+}
+
+function updateQuoteMachineLinePreview() {
+    const lines = readQuoteMachineLines();
+    document.querySelectorAll('#quote-machine-lines [data-machine-line]').forEach((row, index) => {
+        const indexLabel = row.querySelector('.quote-machine-line-index');
+        if (indexLabel) indexLabel.textContent = String(index + 1);
+        const output = row.querySelector('[data-line-output]');
+        if (!output) return;
+        const line = calculateMachineLine(lines[index]);
+        const total = `${formatPrintQuantity(line.quantity)} adet × ${formatCurrency(line.unitPrice)} = ${formatCurrency(line.amount)}`;
+        output.textContent = line.mode === 'cost'
+            ? `Birim maliyet ${formatCurrency(line.unitCost)} + %${line.marginPercent.toLocaleString('tr-TR')} kâr → ${total}`
+            : total;
+    });
+}
+
+window.addQuoteMachineLine = function() {
+    const container = document.getElementById('quote-machine-lines');
+    if (!container) return;
+    container.insertAdjacentHTML('beforeend', getQuoteMachineLineHTML());
+    calculateQuote();
+    container.querySelector('[data-machine-line]:last-child [data-field="name"]')?.focus();
+};
+
+window.removeQuoteMachineLine = function(button) {
+    button?.closest('[data-machine-line]')?.remove();
+    if (!document.querySelector('#quote-machine-lines [data-machine-line]')) setQuoteMachineLines([]);
+    calculateQuote();
+};
+
+window.updateQuoteMachineMode = function(select) {
+    select?.closest('[data-machine-line]')?.querySelectorAll('[data-mode-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.modePanel !== select.value;
+    });
+    calculateQuote();
+};
+
 window.updateQuoteTypeUI = function() {
     const type = document.getElementById('quote-type').value;
     const operationMeta = getQuoteOperationMeta(type);
@@ -10625,8 +10975,20 @@ window.updateQuoteTypeUI = function() {
     const cutLabel = document.getElementById('summary-cut-label');
 
     const usesKgPricing = operationMeta.pricing === 'kg';
-    lazerFields.style.display = usesKgPricing ? 'none' : 'flex';
+    const usesMachineLines = operationMeta.pricing === 'lines';
+    lazerFields.style.display = usesKgPricing || usesMachineLines ? 'none' : 'flex';
     kgFields.style.display = usesKgPricing ? 'flex' : 'none';
+    const machineFields = document.getElementById('quote-machine-fields');
+    if (machineFields) machineFields.hidden = !usesMachineLines;
+    if (usesMachineLines && !document.querySelector('#quote-machine-lines [data-machine-line]')) setQuoteMachineLines([]);
+    ['quote-material-group', 'quote-material-qty-row'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.hidden = !!operationMeta.materialHidden;
+    });
+    const materialSummary = document.getElementById('summary-mat-container');
+    if (materialSummary) materialSummary.style.display = operationMeta.materialHidden ? 'none' : 'flex';
+    const descriptionInput = document.getElementById('quote-description');
+    if (descriptionInput) descriptionInput.placeholder = operationMeta.descriptionPlaceholder || 'Örn: 50 adet flanş kesimi';
     descContainer.style.display = operationMeta.descriptionHidden ? 'none' : 'block';
     cutLabel.textContent = operationMeta.summaryLabel;
     document.getElementById('summary-cut-container').style.display = operationMeta.operationSummaryHidden ? 'none' : 'flex';
@@ -10659,8 +11021,9 @@ window.calculateQuote = function() {
     const inputMaterialQty = document.getElementById('quote-material-qty');
     const inputDiscount = document.getElementById('quote-discount');
     const selectTax = document.getElementById('quote-tax-rate');
+    const operationMeta = getQuoteOperationMeta(type);
 
-    const stokId = selectMaterial ? selectMaterial.value : "0";
+    const stokId = selectMaterial && !operationMeta.materialHidden ? selectMaterial.value : "0";
     const stok = db.stoklar.find(s => s.id == stokId);
     
     const readPreviewNumber = (input, fallback = 0) => {
@@ -10673,7 +11036,7 @@ window.calculateQuote = function() {
     const materialCostPerUnit = previewKgPrice === null || !Number.isFinite(previewKgPrice)
         ? getStockPlateCost(stok)
         : roundMoney(Math.max(0, previewKgPrice) * getStockPlateWeight(stok));
-    const materialQty = readPreviewNumber(inputMaterialQty);
+    const materialQty = operationMeta.materialHidden ? 0 : readPreviewNumber(inputMaterialQty);
     const discountPercent = readPreviewNumber(inputDiscount);
     const taxRatePercent = readPreviewNumber(selectTax, 20);
     const previewManualKg = getQuoteManualMaterialKg(type, stok);
@@ -10686,9 +11049,11 @@ window.calculateQuote = function() {
         materialCostPerUnit,
         stokQty: materialQty,
         materialAmount: previewManualKg !== null && Number.isFinite(previewManualKg) && Number.isFinite(previewKgPrice) && previewKgPrice !== null ? roundMoney(Math.max(0, previewManualKg) * Math.max(0, previewKgPrice)) : null,
+        machineLines: operationMeta.pricing === 'lines' ? readQuoteMachineLines() : [],
         discountPercent,
         taxRate: taxRatePercent
     });
+    if (operationMeta.pricing === 'lines') updateQuoteMachineLinePreview();
     const {
         operationCost,
         materialCost,
@@ -10756,9 +11121,9 @@ function getCekSenetCariDelta(record) {
 }
 
 function toTRDateFromInput(value) {
-    if (!value) return new Date().toLocaleDateString('tr-TR');
+    if (!value) return formatTRDate();
     const parsed = parseDateInputValue(value);
-    return parsed ? parsed.toLocaleDateString('tr-TR') : value;
+    return parsed ? formatTRDate(parsed) : value;
 }
 
 function populateCekSenetCariOptions(selectedId = '') {
@@ -10953,7 +11318,7 @@ window.saveCekSenet = function() {
     const oldStatus = existing?.durum || '';
     const record = existing || {
         id: createRecordId(),
-        tarih: new Date().toLocaleDateString('tr-TR'),
+        tarih: formatTRDate(),
         durumGecmisi: [],
         cariYansitildi: false,
         cariBakiyeDegisimi: 0
@@ -10979,7 +11344,7 @@ window.saveCekSenet = function() {
     });
     if (!Array.isArray(record.durumGecmisi)) record.durumGecmisi = [];
     if (!existing || oldStatus !== durum) {
-        record.durumGecmisi.push({ durum, tarih: new Date().toLocaleString('tr-TR'), aciklama: existing ? 'Belge düzenlenirken durum güncellendi' : 'Belge oluşturuldu' });
+        record.durumGecmisi.push({ durum, tarih: formatTRDateTime(), aciklama: existing ? 'Belge düzenlenirken durum güncellendi' : 'Belge oluşturuldu' });
     }
 
     if (!existing) db.cekSenetler.push(record);
@@ -11040,7 +11405,7 @@ window.updateCekSenetStatus = function(id, status) {
                 }
                 addAuditLog('Durum Değişti', 'Çek / Senet', record.id, `${getCekSenetStatusLabel(oldStatus)} -> ${getCekSenetStatusLabel(status)}`);
                 if (!Array.isArray(record.durumGecmisi)) record.durumGecmisi = [];
-                record.durumGecmisi.push({ durum: status, tarih: new Date().toLocaleString('tr-TR'), aciklama: `${getCekSenetStatusLabel(oldStatus)} durumundan değiştirildi` });
+                record.durumGecmisi.push({ durum: status, tarih: formatTRDateTime(), aciklama: `${getCekSenetStatusLabel(oldStatus)} durumundan değiştirildi` });
                 saveDB();
                 showImpactSummary(getCekSenetDirection(record) === 'incoming' ? 'Çek / senet tahsil edildi' : 'Çek / senet ödendi', [
                     { label: 'Cari', value: record.cariBakiyeDegisimi },
@@ -11064,7 +11429,7 @@ window.updateCekSenetStatus = function(id, status) {
     }
     addAuditLog('Durum Değişti', 'Çek / Senet', record.id, `${getCekSenetStatusLabel(oldStatus)} -> ${getCekSenetStatusLabel(status)}`);
     if (!Array.isArray(record.durumGecmisi)) record.durumGecmisi = [];
-    record.durumGecmisi.push({ durum: status, tarih: new Date().toLocaleString('tr-TR'), aciklama: `${getCekSenetStatusLabel(oldStatus)} durumundan değiştirildi` });
+    record.durumGecmisi.push({ durum: status, tarih: formatTRDateTime(), aciklama: `${getCekSenetStatusLabel(oldStatus)} durumundan değiştirildi` });
     saveDB();
     if (wasReflected && !record.cariYansitildi) {
         showImpactSummary('Çek / senet etkisi geri alındı', [
@@ -12478,7 +12843,7 @@ function renderAccountChecks() {
     currentAccountCheckFindings = report.findings.filter(f => filter === 'all' || f.severity === filter).sort((a,b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
     document.getElementById('account-check-results').innerHTML = currentAccountCheckFindings.slice(0,accountCheckLimit).map((f,index) => `<article class="finance-check-item"><div><span class="finance-status ${f.severity}">${f.severity === 'error' ? 'Tutarsızlık' : 'İncelenecek'} · ${escapeHTML(f.category)}</span><h4>${escapeHTML(f.title)}</h4><p>${escapeHTML(f.detail)}</p></div><button type="button" class="btn btn-outline" onclick="openAccountCheckFinding(${index})">Kaydı İncele</button></article>`).join('') || `<div class="finance-empty"><strong>${report.records ? 'Bu görünümde bulgu yok.' : 'Henüz kontrol edilecek kayıt yok.'}</strong>${report.records ? 'Kontrol mevcut kayıtların tutar ve bağlantılarıyla sınırlıdır.' : 'Kayıtlar eklendikçe burada kontrol edebilirsiniz.'}</div>`;
     document.getElementById('account-check-more').hidden = currentAccountCheckFindings.length <= accountCheckLimit;
-    document.getElementById('account-check-time').textContent = `Son kontrol: ${new Date().toLocaleString('tr-TR')}`;
+    document.getElementById('account-check-time').textContent = `Son kontrol: ${formatTRDateTime()}`;
 }
 
 function openAccountCheckFinding(index) {
@@ -12527,8 +12892,8 @@ function renderBackupStatus() {
     if (!window.electronAPI?.sendBackup) { title = 'Yedekleme masaüstü uygulamasında kullanılabilir'; detail = 'Bu görünümde dosya yedeği oluşturulmaz.'; }
     else if (status?.error || status?.success === false) { state = 'error'; title = 'Yedekleme kontrol edilmeli'; detail = status.error || 'Son yedekleme tamamlanamadı.'; }
     else if (dateValid && status.available === false) { title = 'Son yedek dosyası bulunamıyor'; detail = 'Yeni bir yedek oluşturun.'; }
-    else if (dateValid) { state = age > 86400000 ? 'warning' : 'success'; title = age > 86400000 ? 'Son yedek 24 saatten eski' : 'Yedekleme güncel'; detail = `Son başarılı yedek: ${date.toLocaleString('tr-TR')}${status.kind === 'manual' ? ' · Manuel' : status.kind === 'safety' ? ' · Güvenlik yedeği' : ' · Otomatik'}`; }
-    if ((status?.error || status?.success === false) && dateValid) detail += ` Son başarılı yedek: ${date.toLocaleString('tr-TR')}.`;
+    else if (dateValid) { state = age > 86400000 ? 'warning' : 'success'; title = age > 86400000 ? 'Son yedek 24 saatten eski' : 'Yedekleme güncel'; detail = `Son başarılı yedek: ${formatTRDateTime(date)}${status.kind === 'manual' ? ' · Manuel' : status.kind === 'safety' ? ' · Güvenlik yedeği' : ' · Otomatik'}`; }
+    if ((status?.error || status?.success === false) && dateValid) detail += ` Son başarılı yedek: ${formatTRDateTime(date)}.`;
     for (const id of ['dashboard-backup-status','settings-backup-status']) {
         const el = document.getElementById(id); if (!el) continue;
         el.dataset.state = state;
@@ -12826,7 +13191,7 @@ function getQuickSalePrintHTML(sale) {
     const quantity = sale.stokId && Number(sale.stokMiktar) > 0 ? Number(sale.stokMiktar) : null;
     const unit = sale.stokAlan === 'kg' ? 'KG' : (sale.sheetCutId ? 'plaka' : 'adet');
     const stock = sale.stokId ? getDBArray('stoklar').find(item => String(item.id) === String(sale.stokId)) : null;
-    const chips = sale.stokId ? [printableText(sale.stokAdi), ...getStockPrintChips(stock).slice(1), sale.sheetCutId && sale.cut ? `Kesilen ${sale.cut.en} × ${sale.cut.boy} mm` : ''].filter(Boolean) : [];
+    const chips = sale.stokId ? [printableText(sale.stokAdi), ...getLinePrintChips(stock), sale.sheetCutId && sale.cut ? `Kesilen ${sale.cut.en} × ${sale.cut.boy} mm` : ''].filter(Boolean) : [];
     const items = [{ title: sale.aciklama, description: '', chips, quantity, unit: quantity ? unit : '', unitPrice: quantity ? roundMoney(sale.matrah / quantity) : null, amount: sale.matrah }];
     const account = printableText(sale.kasaAdi);
     return getPrintBrandHTML('Satış Özeti', getPrintMetaHTML([['Satış No', sale.satisNo], ['Tarih', sale.tarih], ['Durum', quickSaleStatusLabel(sale), true]]), sale.issuer, 'Tahsilat makbuzu') +
@@ -12934,7 +13299,7 @@ function prepareSheetCutCandidate(input, undoId = '') {
             }
         }
         const v=validateSheetCutInput(input), {stock,order}=v;
-        const cut = { id:createRecordId(), kesimNo:generateSerialNo('sacKesim'), submitToken:input.token, status:'active', tarih:new Date().toLocaleDateString('tr-TR'),
+        const cut = { id:createRecordId(), kesimNo:generateSerialNo('sacKesim'), submitToken:input.token, status:'active', tarih:formatTRDate(),
             stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
             orderId:order?.id || null, orderNo:order?.orderNo || '', alreadyDeducted:v.alreadyDeducted, weightAlreadyDeducted:v.weightAlreadyDeducted, note:plainText(input.note), pieces:[], scrapKg:v.scrapKg, movements:[],
             orderStockBefore:order ? { stokDusuldu:!!order.stokDusuldu, stokDusulenMiktar:order.stokDusulenMiktar || 0, stokDusulenAlan:order.stokDusulenAlan || '', stokDusulenKg:order.stokDusulenKg || 0 } : null };

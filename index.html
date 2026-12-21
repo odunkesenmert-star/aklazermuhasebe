@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.5.26">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.5.26">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.5.26"></script>
-    <script src="app.js?v=1.5.26" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.5.30">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.5.30">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.5.30"></script>
+    <script src="app.js?v=1.5.30" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -119,7 +119,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.5.26</strong>
+                <strong id="app-version">v1.5.30</strong>
             </div>
         </aside>
 
@@ -390,6 +390,7 @@
                                     <option value="cnc_plazma">CNC Plazma</option>
                                     <option value="bukum">Büküm</option>
                                     <option value="hammadde">Hammadde Satışı</option>
+                                    <option value="makine">Makine İmalatı</option>
                                 </select>
                             </div>
                             <div class="form-group">
@@ -398,13 +399,13 @@
                                     <option value="">Seçiniz...</option>
                                 </select>
                             </div>
-                            <div class="form-group">
+                            <div class="form-group" id="quote-material-group">
                                 <label>Kullanılacak Malzeme Seçimi</label>
                                 <select id="quote-material" class="form-control" onchange="updateQuoteMaterialPrice(true); calculateQuote()">
                                     <option value="0">Malzeme Yok / Bilinmiyor</option>
                                 </select>
                             </div>
-                            <div class="form-row">
+                            <div class="form-row" id="quote-material-qty-row">
                                 <div class="form-group">
                                     <label for="quote-material-qty">Kullanılacak Plaka (Stoktan)</label>
                                     <input type="number" id="quote-material-qty" class="form-control" value="1" oninput="syncQuoteMaterialKg(); calculateQuote()">
@@ -455,6 +456,10 @@
                                 </div>
                             </div>
                             <p id="quote-kg-price-hint" class="quote-pricing-helper quote-material-price-hint" aria-live="polite" hidden></p>
+                            <div id="quote-machine-fields" class="quote-machine-fields" hidden>
+                                <div id="quote-machine-lines" class="quote-machine-lines"></div>
+                                <button type="button" class="btn btn-outline quote-machine-add" onclick="addQuoteMachineLine()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Makine ekle</button>
+                            </div>
                             <p id="quote-pricing-helper" class="quote-pricing-helper" hidden></p>
                             <div class="form-row">
                                 <div class="form-group">
@@ -494,6 +499,11 @@
                                 <label for="quote-odeme-sekli">Ödeme Şekli</label>
                                 <input type="text" id="quote-odeme-sekli" class="form-control" maxlength="80" placeholder="Örn: Teslimatta nakit / havale">
                             </div>
+                            <div class="form-group">
+                                <label for="quote-ozel-kosullar">Teklife Özel Koşullar</label>
+                                <textarea id="quote-ozel-kosullar" class="form-control" rows="3" placeholder="Örn: Nakliye ve kurulum fiyata dahildir.&#10;Şehir dışı montajda konaklama alıcıya aittir."></textarea>
+                                <span class="field-help">Her satıra bir koşul (en fazla 8). Belgede Ayarlar'daki koşulların altına eklenir; yalnızca bu teklifte geçerlidir.</span>
+                            </div>
                             </div>
                         </div>
 
@@ -510,7 +520,7 @@
                                     <span id="summary-cut-label">Kesim Bedeli:</span>
                                     <span id="summary-cut">₺0,00</span>
                                 </div>
-                                <div class="summary-item">
+                                <div class="summary-item" id="summary-mat-container">
                                     <span>Malzeme Bedeli:</span>
                                     <span id="summary-mat">₺0,00</span>
                                 </div>
@@ -2557,7 +2567,12 @@
                         <div class="form-group">
                             <label for="input-belge-kosullar">Teklif Koşulları</label>
                             <textarea id="input-belge-kosullar" class="form-control" rows="4" placeholder="Her satıra bir koşul yazın (en fazla 8)"></textarea>
-                            <span class="field-help">Geçerlilik koşulu tekliften otomatik eklenir; buraya yalnızca ek koşulları yazın.</span>
+                            <span class="field-help">Lazer, plazma, büküm ve hammadde tekliflerinde basılır. Geçerlilik koşulu tekliften otomatik eklenir; buraya yalnızca ek koşulları yazın.</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="input-belge-makine-kosullar">Makine Teklifi Koşulları</label>
+                            <textarea id="input-belge-makine-kosullar" class="form-control" rows="4" placeholder="Örn: Kurulum ve devreye alma fiyata dahildir.&#10;Garanti süresi teslimden itibaren 2 yıldır."></textarea>
+                            <span class="field-help">Makine İmalatı tekliflerinde yukarıdaki koşulların yerine yalnızca bunlar basılır (en fazla 8 satır). Boş bırakılırsa yalnızca geçerlilik koşulu basılır.</span>
                         </div>
                     </section>
 
@@ -2620,7 +2635,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.5.26</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.5.30</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER sürüm adresine bağlanılır.</small>
                             </div>
@@ -2903,7 +2918,7 @@
             </div>
             
             <div id="history-material-info" style="margin-bottom: 20px; padding: 12px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid var(--border); display: none;">
-                <h5 style="color:var(--text-muted); margin-bottom:8px; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Malzeme Bilgisi</h5>
+                <h5 id="history-material-title" style="color:var(--text-muted); margin-bottom:8px; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Malzeme Bilgisi</h5>
                 <div id="history-material-details" style="font-size:14px; font-weight:500;"></div>
             </div>
 
