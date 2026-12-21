@@ -275,3 +275,18 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - İşçilik saati üç ondalıkla hesaplanır (0,333 saat); farklı saat ücretli satırlarda tahmini işçilik maliyeti kuruşu kuruşuna tutar.
 - Yedekten gelen makine satırları ve özel koşullar doğrulanır; bozuk metinler ekranı ve baskıyı bozmaz. Lazer teklifine karışmış makine satırları yok sayılır.
 - Belge arşivinde ".." gibi adlar klasör dışına çıkamaz; rapor, PDF, yedek ve WhatsApp dosya adları yerel tarihi kullanır.
+
+1.5.31 — Kayıt güvenliği, cari ekstre ve tahsilat düzeltmeleri
+- Veriler diske kaydedilemezse ekranın üstünde kırmızı uyarı şeridi kalır; "Tekrar Kaydet" ve "Acil Yedek Al" düğmeleri vardır. Yalnızca otomatik yedek alınamazsa ayrı bir uyarı gösterilir. Hatalı bir kayıt varsa uyarı o kaydı kod ve kimliğiyle gösterir; hatalı kayıt varken de ham acil yedek alınabilir.
+- İş emri teslim edilirken çıkan soruda Vazgeç, Esc ve Enter iş emrini değiştirmez. Cariye borç yazmadan teslim için "Yansıtmadan Teslim Et" düğmesine ayrıca basılır.
+- Cari ekstre yalnızca cariye gerçekten borç yazılmış iş emirlerini satış olarak gösterir; yansıtılmadan teslim edilen ve iptal edilen işler sahte devir veya tahsilat oluşturmaz. Satış tarihi cariye borç yazıldığı gündür.
+- Ekstre satırları hareketin türünü yazar (Tahsilat, Ödeme, Alım, İptal / Düzeltme). Tedarikçi ekstresi BORÇ / ALACAK sütunlarını kullanır. Tarih aralığıyla basılan ekstrede mutabakat metni aralığın son gününü yazar.
+- Excel cari listesinde bakiye durumu "Borçlu (tahsil edilecek)" / "Alacaklı (ödenecek)" olarak doğru yazılır.
+- Tahsilat hatırlatması banka ve IBAN bilgisini Ayarlar > Belge Ayarları'ndan alır.
+- Çekle veya fatura seçilmeden yapılan tahsilatlar en eski vadeli faturalardan düşülür; tahsilat takibinde açık fatura toplamı cari bakiyesini aşmaz.
+- Fatura ve çek/senet numarası yalnızca kayıt tamamlanınca verilir; hatalı form seride boşluk bırakmaz. Alınan faturada tedarikçinin fatura numarası girilir.
+- Aynı çek numarası farklı bankalarda kullanılabilir.
+- Giderlerdeki Personel kartı maaş ödemelerini de toplar. İşten ayrılan personelin mevcut maaş kaydı düzenlenebilir ve ödenebilir.
+- Tutar alanlarında 30.000 ve 1.500,50 gibi Türkçe yazım doğru okunur (önceden 30 ve 1,5 okunabiliyordu). Alandan çıkınca tutar 30000 / 1500.5 biçiminde gösterilir.
+- Cari ve stok aramasında İ/ı/ş gibi harfler doğru eşleşir ("istanbul" İSTANBUL'u, "isik" IŞIK'ı bulur).
+- Sac ağırlığında INOX, GALVANIZ, S235JR, S355J2, 304L, 316Ti gibi malzeme adları tanınır.
