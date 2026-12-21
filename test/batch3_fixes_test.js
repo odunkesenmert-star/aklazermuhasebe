@@ -161,6 +161,31 @@ const { JSDOM } = require('jsdom');
     assert(d.getElementById('toast-region').textContent.includes('Veriler başarıyla geri yüklendi.'));
     assert.equal(w.sessionStorage.getItem('AkLazerPendingNotice'), null);
 
+    // --- A NaN amount stops the save and names its record instead of becoming an empty field ---
+    w.eval(`db=createEmptyDatabase();db.cariler=[{id:7,kodu:'CAR-0007',adi:'Bozuk Tutar',bakiye:0}];db.islemler=[{id:70,cariId:7,firma:'Bozuk Tutar',tip:'Tahsilat (Gelen)',tutar:NaN,bakiyeDegisimi:-5}]`);
+    const nanSave = await w.saveDB(true);
+    assert.equal(nanSave.success, false);
+    assert.match(nanSave.error, /islemler kaydında \(kimlik 70[^)]*\) "tutar"/);
+    assert.match(d.getElementById('persistence-error-banner')?.textContent || '', /kimlik 70/);
+    w.eval('db.islemler[0].tutar=5');
+    assert.equal((await w.saveDB(true)).success, true);
+    assert.equal(d.getElementById('persistence-error-banner'), null);
+
+    // --- An older save that finishes late does not hide a newer failure ---
+    let releaseSlowSave;
+    w.electronAPI = { saveDBToFile: () => new Promise(resolve => { releaseSlowSave = () => resolve({ success: true }); }) };
+    const slow = w.saveDB(true);
+    w.electronAPI = { saveDBToFile: async () => ({ success: false, error: 'Disk dolu' }) };
+    await w.saveDB(true);
+    assert(d.getElementById('persistence-error-banner'), 'The newer failure shows the banner');
+    releaseSlowSave();
+    await slow;
+    assert(d.getElementById('persistence-error-banner'), 'The older save finishing late keeps the banner');
+    w.electronAPI = { saveDBToFile: async () => ({ success: true }) };
+    await w.saveDB(true);
+    assert.equal(d.getElementById('persistence-error-banner'), null, 'A newer successful save clears it');
+    delete w.electronAPI;
+
     // --- The payment index finds exactly what a full scan finds ---
     w.eval(`db=createEmptyDatabase();
         for(let c=1;c<=20;c++)db.cariler.push({id:c,kodu:'CAR-'+c,adi:'Cari '+c,bakiye:0});

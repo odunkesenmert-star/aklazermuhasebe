@@ -556,11 +556,28 @@ function migrateDatabase(rawData) {
     return migrated;
 }
 
+// The migration step copies the data through JSON, which silently turns NaN and Infinity into null.
+// A broken amount must stop the save and name its record instead of being written as an empty field.
+function assertNoBrokenNumbers(source) {
+    DB_ARRAY_KEYS.forEach(key => {
+        if (!Array.isArray(source[key])) return;
+        source[key].forEach(record => {
+            if (!record || typeof record !== 'object') return;
+            (DB_NUMERIC_FIELDS[key] || []).forEach(field => {
+                if (typeof record[field] === 'number' && !Number.isFinite(record[field])) {
+                    throw new Error(`${key} kaydında${describeRecordForError(record)} "${field}" alanı geçerli bir sayı değil.`);
+                }
+            });
+        });
+    });
+}
+
 function validateAndNormalizeDB(rawData, requireRecords = false) {
     const source = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
     if (!source || typeof source !== 'object' || Array.isArray(source)) {
         throw new Error('Yedek dosyası geçerli bir veri objesi değil.');
     }
+    assertNoBrokenNumbers(source);
     const parsed = migrateDatabase(source);
 
     const normalized = JSON.parse(JSON.stringify(defaultDB));
@@ -730,7 +747,14 @@ async function triggerAutoBackup(data = '', options = {}) {
     }
 }
 
+// Saves can finish out of order (the disk write is asynchronous). Only a save that started after the
+// latest failure may clear the warning; an older save finishing late must not hide a newer failure.
+let saveSequence = 0;
+let lastFailedSaveSequence = 0;
+
 function saveDB(skipRender = false) {
+    const sequence = ++saveSequence;
+    const markFailed = () => { lastFailedSaveSequence = Math.max(lastFailedSaveSequence, sequence); };
     let data = '';
     let persistencePromise = Promise.resolve({ success: true, localOnly: true });
     try {
@@ -760,8 +784,10 @@ function saveDB(skipRender = false) {
         const diskTask = hasDiskPersistence ? window.electronAPI.saveDBToFile(data) : Promise.resolve({ success: true, localOnly: true });
         persistencePromise = Promise.all([diskTask, backupTask]).then(([diskResult, backupResult]) => {
             if (diskResult && diskResult.success === false && !diskResult.skipped) throw new Error(diskResult.error || 'Dosya yazma işlemi başarısız.');
-            persistenceErrorShown = false;
-            hidePersistenceBanner();
+            if (sequence > lastFailedSaveSequence) {
+                persistenceErrorShown = false;
+                hidePersistenceBanner();
+            }
             const backupFailed = backupResult && backupResult.success === false && !backupResult.skipped;
             if (backupFailed) reportBackupWarning(`Veriler kaydedildi ancak otomatik yedek alınamadı: ${backupResult.error || 'Bilinmeyen hata'}`);
             if (cacheWarning) {
@@ -770,10 +796,12 @@ function saveDB(skipRender = false) {
             }
             return backupFailed ? { success: true, backupWarning: true } : { success: true };
         }).catch(error => {
+            markFailed();
             reportPersistenceError(error?.message || String(error));
             return { success: false, error: error?.message || String(error) };
         });
     } catch(e) {
+        markFailed();
         reportPersistenceError(e?.message || String(e));
         persistencePromise = Promise.resolve({ success: false, error: e?.message || String(e) });
     }

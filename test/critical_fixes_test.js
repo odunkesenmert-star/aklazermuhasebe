@@ -57,6 +57,7 @@ const { JSDOM } = require('jsdom');
 
     // A broken record names itself, and an emergency backup is still possible.
     w.eval(`db.cariler.push({id:11,kodu:'CAR-0011',adi:'Bozuk Cari',bakiye:'on beş bin'})`);
+    // (NaN is checked separately below.)
     result = await w.saveDB(true);
     assert.equal(result.success, false);
     assert.match(banner().textContent, /kimlik 11/, 'The banner names the broken record');
