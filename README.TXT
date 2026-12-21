@@ -313,3 +313,8 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Vadesi boş çek/senet 01.01.1970 tarihiyle açılmaz.
 - Sac alımı önizlemesindeki toplam kaydedilen toplamla aynıdır.
 - Eski yedeklerdeki "1.500x3.000" gibi ebatlar 1500 × 3000 mm olarak okunur.
+
+1.5.33 — Kayıt güvenliği ve kod düzeni
+- Bir tutar alanı bozulmuşsa (geçersiz sayı) kayıt artık sessizce boş değer yazmaz; kayıt durur ve uyarı şeridi hangi kaydın bozuk olduğunu kodu ve kimliğiyle gösterir.
+- Önce başlayıp geç biten bir kayıt, sonradan başarısız olan bir kaydın kırmızı uyarısını artık kapatmaz; uyarı yalnızca daha yeni bir başarılı kayıtla kalkar.
+- Programın kaynak kodu konulara göre ayrı dosyalara bölündü (cari, stok, teklif/iş emri, fatura, kasa/çek, personel ...). Kullanıcı açısından davranış değişmedi.

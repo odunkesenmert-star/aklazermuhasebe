@@ -1,6 +1,6 @@
 {
   "name": "prolazer-erp",
-  "version": "1.5.32",
+  "version": "1.5.33",
   "description": "Profesyonel Lazer Kesim Muhasebe ve Yönetim Sistemi",
   "main": "main.js",
   "scripts": {
