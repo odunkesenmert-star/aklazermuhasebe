@@ -143,6 +143,7 @@ function runNextConfirmation() {
     const modal = document.getElementById('modal-confirm');
     if (!modal) {
         if (SYSTEM_CONFIRM(request.message)) request.onConfirm?.();
+        else if (typeof request.onAlternate === 'function') request.onAlternate();
         else request.onCancel?.();
         runNextConfirmation();
         return;
@@ -153,8 +154,14 @@ function runNextConfirmation() {
     document.getElementById('confirm-message').textContent = request.message;
     const acceptButton = document.getElementById('confirm-accept');
     const cancelButton = document.getElementById('confirm-cancel');
+    const alternateButton = document.getElementById('confirm-alternate');
     acceptButton.textContent = request.confirmLabel || 'Onayla';
     cancelButton.textContent = request.cancelLabel || 'Vazgeç';
+    // A second action that changes data gets its own button, so Vazgeç and Escape can always mean "do nothing".
+    if (alternateButton) {
+        alternateButton.hidden = typeof request.onAlternate !== 'function';
+        alternateButton.textContent = request.alternateLabel || 'Diğer Seçenek';
+    }
     acceptButton.className = request.danger === false ? 'btn btn-primary' : 'btn btn-danger';
     request.returnFocus = document.activeElement;
     modal.classList.add('active');
@@ -162,8 +169,10 @@ function runNextConfirmation() {
 }
 
 function confirmAction(message, onConfirm, options = {}) {
-    if (IS_AUTOMATED_UI_TEST) {
+    // Automated tests answer through window.confirm unless they opt into the real dialog.
+    if (IS_AUTOMATED_UI_TEST && window.__AKLAZER_REAL_CONFIRM__ !== true) {
         if (SYSTEM_CONFIRM(String(message))) onConfirm?.();
+        else if (typeof options.onAlternate === 'function') options.onAlternate();
         else options.onCancel?.();
         return;
     }
@@ -177,7 +186,8 @@ window.resolveConfirmation = function(accepted) {
     activeConfirmation = null;
     document.getElementById('modal-confirm')?.classList.remove('active');
     if (request.returnFocus && typeof request.returnFocus.focus === 'function') request.returnFocus.focus();
-    if (accepted) request.onConfirm?.();
+    if (accepted === 'alternate') request.onAlternate?.();
+    else if (accepted === true) request.onConfirm?.();
     else request.onCancel?.();
     setTimeout(runNextConfirmation, 0);
 };
@@ -306,13 +316,24 @@ const DB_NUMERIC_FIELDS = {
     kasaHareketleri: ['tutar']
 };
 
+// Names the record a validation error is about, so the one bad entry can be found and fixed.
+function describeRecordForError(record = {}) {
+    const label = ['kodu', 'orderNo', 'teklifNo', 'faturaNo', 'satisNo', 'kesimNo', 'movementNo', 'adi', 'aciklama']
+        .map(field => plainText(record[field]))
+        .find(Boolean);
+    const parts = [];
+    if (record.id !== undefined && record.id !== null && record.id !== '') parts.push(`kimlik ${plainText(record.id)}`);
+    if (label) parts.push(label.slice(0, 60));
+    return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 function normalizeDBRecord(key, item) {
     const record = { ...item };
     (DB_NUMERIC_FIELDS[key] || []).forEach(field => {
         if (record[field] === undefined || record[field] === null || plainText(record[field]) === '') return;
         const parsed = Number(record[field]);
         if (!Number.isFinite(parsed)) {
-            throw new Error(`${key} kaydında "${field}" alanı geçerli bir sayı değil.`);
+            throw new Error(`${key} kaydında${describeRecordForError(record)} "${field}" alanı geçerli bir sayı değil.`);
         }
         record[field] = roundMoney(parsed);
     });
@@ -322,7 +343,7 @@ function normalizeDBRecord(key, item) {
         if (Number.isSafeInteger(numericId) && numericId > 0) {
             record.id = numericId;
         } else {
-            throw new Error(`${key} kaydında geçersiz kimlik bulundu.`);
+            throw new Error(`${key} kaydında${describeRecordForError(record)} geçersiz kimlik bulundu.`);
         }
     }
     if (key === 'stoklar') {
@@ -543,12 +564,76 @@ try {
 
 let persistenceErrorShown = false;
 
+// A failed save must stay on screen until a later save succeeds: a 5-second toast is easy to miss,
+// and every following save fails the same way while the user keeps working.
+function showPersistenceBanner(message) {
+    if (typeof document === 'undefined' || !document?.body) return null;
+    let banner = document.getElementById('persistence-error-banner');
+    if (!banner) {
+        banner = document.createElement('section');
+        banner.id = 'persistence-error-banner';
+        banner.className = 'persistence-banner';
+        banner.setAttribute('role', 'alert');
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-triangle-exclamation';
+        icon.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('div');
+        text.className = 'persistence-banner-text';
+        const actions = document.createElement('div');
+        actions.className = 'persistence-banner-actions';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-secondary';
+        retry.dataset.action = 'retry';
+        retry.textContent = 'Tekrar Kaydet';
+        retry.addEventListener('click', () => saveDB(true));
+        const backup = document.createElement('button');
+        backup.type = 'button';
+        backup.className = 'btn btn-primary';
+        backup.dataset.action = 'backup';
+        backup.textContent = 'Acil Yedek Al';
+        backup.addEventListener('click', () => window.createManualBackup?.());
+        actions.append(retry, backup);
+        banner.append(icon, text, actions);
+        document.body.prepend(banner);
+    }
+    const text = banner.querySelector('.persistence-banner-text');
+    text.replaceChildren();
+    const title = document.createElement('strong');
+    title.textContent = 'Son değişiklikler diske kaydedilemedi.';
+    const detail = document.createElement('span');
+    detail.textContent = ` ${message} Sorun giderilene kadar yaptığınız değişiklikler uygulama kapanınca kaybolabilir. Kapatmadan önce "Acil Yedek Al" ile yedek alın.`;
+    text.append(title, detail);
+    return banner;
+}
+
+function hidePersistenceBanner() {
+    if (typeof document === 'undefined' || !document) return;
+    document.getElementById('persistence-error-banner')?.remove();
+}
+
+let lastBackupWarningAt = 0;
+function reportBackupWarning(message) {
+    console.warn('Otomatik yedek uyarısı:', message);
+    if (typeof document === 'undefined' || !document) return;
+    addLog(message);
+    // Routine saves happen on every change; repeat the warning at most once a minute.
+    if (Date.now() - lastBackupWarningAt < 60000) return;
+    lastBackupWarningAt = Date.now();
+    showToast({ type: 'warning', title: 'Otomatik yedek alınamadı', message, duration: 12000 });
+}
+
 function reportPersistenceError(message) {
     console.error('Kalıcı kayıt hatası:', message);
+    // The window may already be closed when a late save settles.
+    if (typeof document === 'undefined' || !document) return;
     addLog(`Kalıcı kayıt hatası: ${message}`);
+    // Success toasts shown for this change were optimistic; take them back.
+    document.querySelectorAll('#toast-region .app-toast.success').forEach(toast => toast.remove());
+    showPersistenceBanner(message);
     if (persistenceErrorShown) return;
     persistenceErrorShown = true;
-    setTimeout(() => alert(`DİKKAT: Veriler kalıcı dosyaya yazılamadı.\n\n${message}\n\nUygulamayı kapatmadan önce manuel yedek alın.`), 0);
+    if (IS_AUTOMATED_UI_TEST) setTimeout(() => alert(`DİKKAT: Veriler kalıcı dosyaya yazılamadı.\n\n${message}\n\nUygulamayı kapatmadan önce manuel yedek alın.`), 0);
 }
 
 async function triggerAutoBackup(data = '', options = {}) {
@@ -590,17 +675,20 @@ function saveDB(skipRender = false) {
         if (cacheWarning && !hasDiskPersistence) {
             throw new Error(`Yerel kayıt güncellenemedi: ${cacheWarning}`);
         }
-        const tasks = [triggerAutoBackup(data)];
-        if (hasDiskPersistence) tasks.push(window.electronAPI.saveDBToFile(data));
-        persistencePromise = Promise.all(tasks).then(results => {
-            const failure = results.find(result => result && result.success === false && !result.skipped);
-            if (failure) throw new Error(failure.error || 'Dosya yazma işlemi başarısız.');
+        // The data file and the rotating backup are separate: a failed backup is not lost data.
+        const backupTask = triggerAutoBackup(data).catch(error => ({ success: false, error: error?.message || String(error) }));
+        const diskTask = hasDiskPersistence ? window.electronAPI.saveDBToFile(data) : Promise.resolve({ success: true, localOnly: true });
+        persistencePromise = Promise.all([diskTask, backupTask]).then(([diskResult, backupResult]) => {
+            if (diskResult && diskResult.success === false && !diskResult.skipped) throw new Error(diskResult.error || 'Dosya yazma işlemi başarısız.');
             persistenceErrorShown = false;
+            hidePersistenceBanner();
+            const backupFailed = backupResult && backupResult.success === false && !backupResult.skipped;
+            if (backupFailed) reportBackupWarning(`Veriler kaydedildi ancak otomatik yedek alınamadı: ${backupResult.error || 'Bilinmeyen hata'}`);
             if (cacheWarning) {
                 console.warn('Yerel veri önbelleği güncellenemedi; kalıcı disk kaydı kullanılıyor:', cacheWarning);
-                return { success: true, cacheWarning: true };
+                return { success: true, cacheWarning: true, ...(backupFailed ? { backupWarning: true } : {}) };
             }
-            return { success: true };
+            return backupFailed ? { success: true, backupWarning: true } : { success: true };
         }).catch(error => {
             reportPersistenceError(error?.message || String(error));
             return { success: false, error: error?.message || String(error) };
@@ -655,11 +743,11 @@ async function replaceDatabaseSafely(candidate) {
     try {
         const backupResult = await triggerAutoBackup(data);
         if (backupResult?.success === false) {
-            reportPersistenceError(`Yeni veri kaydedildi ancak otomatik yedek alınamadı: ${backupResult.error || 'Bilinmeyen hata'}`);
+            reportBackupWarning(`Yeni veri kaydedildi ancak otomatik yedek alınamadı: ${backupResult.error || 'Bilinmeyen hata'}`);
             return { success: true, backupWarning: true, cacheWarning: !!cacheWarning };
         }
     } catch (error) {
-        reportPersistenceError(`Yeni veri kaydedildi ancak otomatik yedek alınamadı: ${error?.message || String(error)}`);
+        reportBackupWarning(`Yeni veri kaydedildi ancak otomatik yedek alınamadı: ${error?.message || String(error)}`);
         return { success: true, backupWarning: true, cacheWarning: !!cacheWarning };
     }
 
@@ -1040,6 +1128,14 @@ function formatSerialNo(type, increment = false) {
 }
 function previewSerialNo(type) { return formatSerialNo(type, false); }
 function generateSerialNo(type) { return formatSerialNo(type, true); }
+
+// One reading of the balance sign everywhere: positive = the account owes us, negative = we owe the account.
+function getCariBalanceStatusLabel(balance) {
+    const value = roundMoney(Number(balance) || 0);
+    if (value > 0) return 'Borçlu (tahsil edilecek)';
+    if (value < 0) return 'Alacaklı (ödenecek)';
+    return 'Temiz';
+}
 
 function updateCariStatus(cari) {
     if (!cari) return;
@@ -2754,7 +2850,7 @@ function getListReport(type) {
                     c.adi || '-',
                     c.tel || c.telefon || '-',
                     formatCurrency(c.bakiye || 0),
-                    c.isPasif ? 'Pasif' : (c.bakiye === 0 ? 'Temiz' : (c.bakiye > 0 ? 'Alacaklı' : 'Borçlumuz'))
+                    c.isPasif ? 'Pasif' : getCariBalanceStatusLabel(c.bakiye)
                 ]
             }))
         }),
@@ -3790,23 +3886,44 @@ function getOrderStatementAmounts(order) {
     return { gross, discountPercent, discountAmount, subTotal, taxRate, tax, total };
 }
 
+// Order charges are found by id, or for older entries by the order number written into the movement.
+function isOrderChargeMovement(movement, order) {
+    if (!movement || !order || isIncomeMovement(movement)) return false;
+    if (movement.orderId != null && String(movement.orderId).trim() !== '') return String(movement.orderId) === String(order.id);
+    if (!order.orderNo) return false;
+    if (movement.orderNo) return movement.orderNo === order.orderNo;
+    const tip = normalizeLookupText(movement.tip);
+    return (tip.startsWith('iş emri borçlandırma') || tip.startsWith('iş emri iptal')) && String(movement.tip || '').includes(`(${order.orderNo})`);
+}
+
+// An order belongs on the statement only when the account was really charged for it:
+// "Yansıtmadan Teslim Et" and cancelled orders never reached the balance.
+function getOrderStatementCharge(order, cariMovements) {
+    const charges = cariMovements.filter(movement => isOrderChargeMovement(movement, order));
+    const net = roundMoney(charges.reduce((sum, movement) => sum + (Number(movement.bakiyeDegisimi) || 0), 0));
+    const firstDebit = charges
+        .filter(movement => Number(movement.bakiyeDegisimi) > 0)
+        .sort((a, b) => parseTRDate(a.tarih) - parseTRDate(b.tarih))[0];
+    const charged = order.durum !== 'İptal' && (order.bakiyeCariyeYansitildi === true || order.faturaKesildi === true || net > 0);
+    return { charged, date: firstDebit?.tarih || '' };
+}
+
 function getCariStatementLines(cari) {
     const matchesCari = item => cariRecordMatches(item, cari);
+    const cariMovements = getDBArray('islemler').filter(matchesCari);
 
     const orderLines = getDBArray('isEmirleri')
-        .filter(order =>
-            matchesCari(order) &&
-            Number(order.total || 0) > 0 &&
-            order.durum !== 'İptal' &&
-            (order.durum === 'Teslim Edildi' || order.bakiyeCariyeYansitildi === true || order.faturaKesildi === true)
-        )
-        .map(order => {
+        .filter(order => matchesCari(order) && Number(order.total || 0) > 0)
+        .map(order => ({ order, charge: getOrderStatementCharge(order, cariMovements) }))
+        .filter(({ charge }) => charge.charged)
+        .map(({ order, charge }) => {
             const amounts = getOrderStatementAmounts(order);
             return {
                 source: 'order',
                 sourceId: order.id,
                 id: `order-${order.id}`,
-                tarih: order.faturaTarihi || order.tarih || '-',
+                // The sale is dated when the account was charged, not when the order was opened.
+                tarih: order.faturaTarihi || charge.date || order.teslimTarihi || order.tarih || '-',
                 belge: order.faturaNo ? `Fatura ${order.faturaNo}` : (order.orderNo || 'İş Emri'),
                 faturaNo: order.faturaNo || '',
                 orderNo: order.orderNo || '',
@@ -3866,6 +3983,7 @@ function getCariMovementLines(cari, saleLines = []) {
     const saleInvoiceIds = new Set(saleLines
         .filter(line => line.source === 'invoice')
         .map(line => String(line.sourceId)));
+    const saleOrders = getDBArray('isEmirleri').filter(order => saleOrderIds.has(String(order.id)));
 
     const cariMovements = getDBArray('islemler')
         .filter(islem => cariRecordMatches(islem, cari));
@@ -3899,9 +4017,11 @@ function getCariMovementLines(cari, saleLines = []) {
             const isCollection = islem.isGelir === true || tip.includes('tahsilat');
             if (isCollection) return true;
             if (islem.orderId && saleOrderIds.has(String(islem.orderId))) return false;
+            if (saleOrders.some(order => isOrderChargeMovement(islem, order))) return false;
             if (islem.faturaId && saleInvoiceIds.has(String(islem.faturaId))) return false;
             if (tip.includes('fatura kesildi') || tip.includes('kesilen fatura')) return false;
-            if (tip.includes('iş emri borçlandırma')) return false;
+            // An order charge with no sale line (e.g. the order was later cancelled) stays visible
+            // together with its reversal, so the two offset each other instead of inventing a carry-over.
             return true;
         })
         .map(islem => ({
@@ -3913,6 +4033,8 @@ function getCariMovementLines(cari, saleLines = []) {
             quickSaleNo: islem.quickSaleNo || '',
             faturaNo: islem.faturaNo || '',
             orderNo: islem.orderNo || '',
+            isGelir: islem.isGelir === true,
+            reversalOf: islem.reversalOf ?? null,
             tutar: roundMoney(islem.tutar || 0),
             delta: Number.isFinite(Number(islem.bakiyeDegisimi))
                 ? roundMoney(islem.bakiyeDegisimi)
@@ -3924,6 +4046,19 @@ function getCariMovementLines(cari, saleLines = []) {
             if (dateDiff !== 0) return dateDiff;
             return String(a.id || '').localeCompare(String(b.id || ''), 'tr');
         });
+}
+
+// The line label follows what the movement is, not the sign of its amount: for a supplier a purchase
+// lowers the balance just like a customer's collection does, yet it is not a collection.
+function getStatementMovementType(line) {
+    const tip = normalizeLookupText(line.tip);
+    const delta = Number(line.delta) || 0;
+    if (line.reversalOf != null || tip.includes('iptal') || tip.includes('geri al') || tip.includes('silindi')) return 'İptal / Düzeltme';
+    if (line.isGelir === true || tip.includes('tahsilat')) return 'Tahsilat';
+    if (tip.includes('ödeme')) return 'Ödeme';
+    if (tip.includes('alım') || tip.includes('alınan fatura') || tip.includes('alis') || tip.includes('alış')) return 'Alım';
+    if (tip.includes('iş emri borçlandırma') || tip.includes('satış')) return 'Satış';
+    return delta < 0 ? 'Cari Alacak' : 'Cari Borç';
 }
 
 function getCariLedgerLines(cari, saleLines, currentBalance, dateRange = null) {
@@ -3949,7 +4084,7 @@ function getCariLedgerLines(cari, saleLines, currentBalance, dateRange = null) {
                 id: `movement-${line.id}`,
                 code: line.quickSaleNo || line.faturaNo || line.orderNo || line.movementNo || `HRK-${String(line.id || '').slice(-6) || 'KAYIT'}`,
                 date: line.tarih || '-',
-                type: isCredit ? 'Tahsilat / Ödeme' : 'Cari Borç',
+                type: getStatementMovementType(line),
                 description: line.aciklama || line.tip || 'Cari işlem',
                 debit: isCredit ? 0 : Math.abs(roundMoney(line.delta || line.tutar || 0)),
                 credit: isCredit ? Math.abs(roundMoney(line.delta || line.tutar || 0)) : 0,
@@ -4074,6 +4209,11 @@ function printAccountStatement(cariId) {
     const totalDebt = roundMoney(ledgerLines
         .reduce((total, line) => total + roundMoney(line.debit || 0), 0));
     const statementDate = formatTRDate();
+    // The closing balance is the balance on the range's last day; say so instead of presenting it as today's.
+    const balanceAsOfDate = dateRange.endDate && dateRange.endDate < new Date() ? formatTRDate(dateRange.endDate) : statementDate;
+    const isSupplier = (cari.cariTuru || cari.tip) === 'tedarikci';
+    const debitHeader = isSupplier ? 'BORÇ (TL)' : 'Borç (TL)';
+    const creditHeader = isSupplier ? 'ALACAK (TL)' : 'TAHSİLAT (TL)';
     // Positive balances are the customer's debt to us; negative ones are our debt to them.
     const balanceSide = periodClosingBalance > 0 ? 'borç' : periodClosingBalance < 0 ? 'alacak' : '';
     const emptyRow = `
@@ -4106,7 +4246,7 @@ function printAccountStatement(cariId) {
         ${getPrintBrandHTML('Cari Hesap Ekstresi', getPrintMetaHTML([
             ['Düzenleme', statementDate],
             ['Aralık', formatDateRangeLabel(dateRange)],
-            ['Bakiye', `${formatCurrency(Math.abs(periodClosingBalance))}${balanceSide ? ` ${balanceSide}` : ''}`, true]
+            [balanceAsOfDate === statementDate ? 'Bakiye' : `Bakiye (${balanceAsOfDate})`, `${formatCurrency(Math.abs(periodClosingBalance))}${balanceSide ? ` ${balanceSide}` : ''}`, true]
         ]), db.ayarlar, 'Hesap mutabakatı')}
         ${getPrintPartyHTML('Hesap Sahibi', cari.adi, cari)}
         <div class="section-heading">
@@ -4119,8 +4259,8 @@ function printAccountStatement(cariId) {
                     <th scope="col">İşlem Kodu</th>
                     <th scope="col">Tarih</th>
                     <th scope="col">Açıklama</th>
-                    <th scope="col" class="text-right">Borç (TL)</th>
-                    <th scope="col" class="text-right">TAHSİLAT (TL)</th>
+                    <th scope="col" class="text-right">${debitHeader}</th>
+                    <th scope="col" class="text-right">${creditHeader}</th>
                     <th scope="col" class="text-right">Bakiye (TL)</th>
                 </tr>
             </thead>
@@ -4136,7 +4276,7 @@ function printAccountStatement(cariId) {
         </table>
         <div class="reconciliation">
             <div class="facts-title">Mutabakat</div>
-            <p>Kayıtlarımıza göre ${escapeHTML(statementDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kalemleri 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
+            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kalemleri 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
         </div>
         ${getPrintApprovalHTML([
             { label: getCompanyName(), text: 'Ekstreyi düzenleyen', left: 'Kaşe / İmza', right: statementDate },
@@ -9785,9 +9925,11 @@ window.updateOrderStatus = function() {
             () => completeStatusUpdate(true), {
                 title: 'Teslimatın Cari Etkisi',
                 confirmLabel: 'Cariye Yansıt',
-                cancelLabel: 'Yansıtmadan Teslim Et',
+                // Vazgeç / Escape leave the order untouched; delivering without a debit is an explicit choice.
+                cancelLabel: 'Vazgeç',
+                alternateLabel: 'Yansıtmadan Teslim Et',
                 danger: false,
-                onCancel: () => completeStatusUpdate(false)
+                onAlternate: () => completeStatusUpdate(false)
             });
         return;
     }
@@ -12276,10 +12418,22 @@ window.createManualBackup = async function() {
         let data;
         try {
             const normalized = validateAndNormalizeDB(db);
-        db.ayarlar.numaralandirma = normalized.ayarlar.numaralandirma;
-        data = JSON.stringify(normalized);
+            db.ayarlar.numaralandirma = normalized.ayarlar.numaralandirma;
+            data = JSON.stringify(normalized);
         } catch (error) {
-            return alert(`Yedeklenecek veri doğrulanamadı: ${error?.message || String(error)}`);
+            // A bad record must not also block the one way out: offer the data exactly as it is in memory.
+            const reason = error?.message || String(error);
+            const rawBackup = await askConfirmation(`Veride doğrulanamayan bir kayıt var: ${reason}\n\nVeriler olduğu gibi (ham) yedeklensin mi? Bu acil yedek hatalı kaydı da içerir; geri yüklemeden önce o kaydın düzeltilmesi gerekebilir.`, {
+                title: 'Acil Yedek',
+                confirmLabel: 'Ham Yedek Al',
+                danger: false
+            });
+            if (!rawBackup) return;
+            try {
+                data = JSON.stringify(db);
+            } catch (rawError) {
+                return alert(`Yedeklenecek veri hazırlanamadı: ${rawError?.message || String(rawError)}`);
+            }
         }
         
         let response;

@@ -41,7 +41,7 @@ const { JSDOM } = require('jsdom');
     }
     assert.equal(w.getInvoicePaymentSummary(db.faturalar[2]).paid, 0, 'An unlinked legacy invoice cannot claim another account payment');
     assert.equal(w.invoiceMatchesCari(db.faturalar[0], 2, 'Aynı Müşteri'), false);
-    db.isEmirleri.push({id:40,cariId:'',customerId:2,customerName:'Aynı Müşteri',orderNo:'IS-40',total:80,durum:'Teslim Edildi',tarih:'03.09.2026'});
+    db.isEmirleri.push({id:40,cariId:'',customerId:2,customerName:'Aynı Müşteri',orderNo:'IS-40',total:80,durum:'Teslim Edildi',bakiyeCariyeYansitildi:true,tarih:'03.09.2026'});
     assert.equal(w.getCariStatementLines(db.cariler[0]).some(line => line.orderNo === 'IS-40'), false);
     assert.equal(w.getCariStatementLines(db.cariler[1]).some(line => line.orderNo === 'IS-40'), true);
 
