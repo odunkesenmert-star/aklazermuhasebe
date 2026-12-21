@@ -290,3 +290,21 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Tutar alanlarında 30.000 ve 1.500,50 gibi Türkçe yazım doğru okunur (önceden 30 ve 1,5 okunabiliyordu). Alandan çıkınca tutar 30000 / 1500.5 biçiminde gösterilir.
 - Cari ve stok aramasında İ/ı/ş gibi harfler doğru eşleşir ("istanbul" İSTANBUL'u, "isik" IŞIK'ı bulur).
 - Sac ağırlığında INOX, GALVANIZ, S235JR, S355J2, 304L, 316Ti gibi malzeme adları tanınır.
+
+1.5.32 — Cari, personel ve hız düzeltmeleri
+- Kayıt ve tahsilat takibi büyük veride çok daha hızlı: binlerce fatura ve hareketle kayıt yaklaşık 4 saniyeden 0,1 saniyeye indi.
+- Açılışta bir ekran düzenleme adımı hata verse de veriler yüklenir ve kayıt çalışır. Yalnızca güvenlik yedeği alınamadığında açılış mesajı bunu açıkça söyler.
+- Geri yükleme ve sıfırlama sonrası bilgi mesajı uygulama yeniden açıldıktan sonra görünür.
+- "Tüm Cariler" sekmesi doğru vurgulanır, sekme renkleri korunur.
+- Cari adı değiştirildiğinde o cariye bağlı hareket, iş emri, teklif, fatura, çek/senet ve stok kayıtlarındaki ad da güncellenir. Aynı adı taşıyan başka bir cariye dokunulmaz; basılmış faturalar eski adlarıyla kalır.
+- Cari geçmişinde teklif tutarları borç gibi (+) değil, bilgi olarak gösterilir.
+- "Kendi İşletmem" seçeneği yalnızca teklif müşterisi listesinde bulunur. Kendi stok ve hurda kayıtlarımız müşteriye bağlanmaz.
+- Bekleyen işler listesinde iptal edilmiş iş emirleri görünmez.
+- Personel kodu silinen kayıtlardan sonra tekrar verilmez.
+- Avans, dönemin hak edişinden büyükse kaydedilmez; fazlası sonraki döneme avans olarak girilir.
+- Ödeme kaldırılan maaşın eski ödeme tarihi silinir; yeniden ödendiğinde yeni tarih kullanılır.
+- Fatura kaydından sonra form bugünün tarihi ve %20 KDV ile yeniden başlar.
+- İş emri açılamazsa otomatik oluşan teklif ve numarası geri alınır.
+- Vadesi boş çek/senet 01.01.1970 tarihiyle açılmaz.
+- Sac alımı önizlemesindeki toplam kaydedilen toplamla aynıdır.
+- Eski yedeklerdeki "1.500x3.000" gibi ebatlar 1500 × 3000 mm olarak okunur.
