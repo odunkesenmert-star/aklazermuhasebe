@@ -107,6 +107,11 @@ güvenmeyin.
 GELİŞTİRME VE KONTROL
 =====================
 
+Kaynak kod src/ klasöründedir ve konulara göre dosyalara ayrılmıştır (cari, stok,
+teklif/iş emri, fatura/tahsilat, kasa/çek, personel/gider ...). app.js bu dosyalardan
+otomatik üretilir; doğrudan düzenlenmez. Değişiklikten sonra:
+npm run build:app
+
 Bağımlılık kurulumu:
 npm ci
 
