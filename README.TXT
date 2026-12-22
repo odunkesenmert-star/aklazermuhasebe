@@ -318,3 +318,14 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Bir tutar alanı bozulmuşsa (geçersiz sayı) kayıt artık sessizce boş değer yazmaz; kayıt durur ve uyarı şeridi hangi kaydın bozuk olduğunu kodu ve kimliğiyle gösterir.
 - Önce başlayıp geç biten bir kayıt, sonradan başarısız olan bir kaydın kırmızı uyarısını artık kapatmaz; uyarı yalnızca daha yeni bir başarılı kayıtla kalkar.
 - Programın kaynak kodu konulara göre ayrı dosyalara bölündü (cari, stok, teklif/iş emri, fatura, kasa/çek, personel ...). Kullanıcı açısından davranış değişmedi.
+
+1.6.0 — Kalemli teklif ve bilgi fişi
+- Teklif formu satır satır doldurulur. Her satırda ürün veya hizmet listeden seçilir ya da elle yazılır; miktar, birim (dk, saat, adet, KG, m, m², plaka, takım, sabit) ve birim fiyat serbestçe girilir. Aynı teklifte lazer, büküm, malzeme, nakliye ve başka işler birlikte yer alabilir.
+- Liste; hizmetleri, daha önce yazılan kalemleri ve stoktaki sacları gösterir. Fiyat olarak müşteriye verilen son fiyat önerilir ve değiştirilebilir. Birim değişince önceki birimin fiyatı taşınmaz.
+- Stoktan seçilen satırda ayrılacak plaka ile müşteriye yazılan KG ayrı girilir. Elle yazılan satır stoğa dokunmaz. Stok kodu, alış maliyeti ve kâr teklif belgesinde görünmez.
+- Anlaşılan Toplam alanına KDV dahil tutar yazılırsa teklif tam o tutara gelir, fark iskonto olarak gösterilir. Satırların toplamından yüksek tutar kabul edilmez.
+- Satırlar kopyalanabilir, açıklama eklenebilir; fiyat istenirse malzeme, işçilik ve kâr oranından hesaplanır.
+- Bir iş emri birden fazla sacı ayırabilir. Teslimde her sacın plaka ve KG değeri birlikte düşer, iptalde geri gelir; saclardan biri yetersizse hiçbir kayıt değişmez. Kesim / Kalan Parça işlemi her sac için ayrı yapılır.
+- Eski teklifler kendi formunda açılır ve aynı şekilde basılır. Teklif detayındaki Kalemli Aç düğmesi eski teklifi yeni forma aktarır.
+- Operasyon > Bilgi Fişleri: elle doldurulan, yazdırılan veya WhatsApp ile paylaşılan bilgi fişi. Fiyatlar gizlenebilir, KDV isteğe bağlı eklenir. Cari, stok ve kasayı etkilemez; mali değeri yoktur, fatura veya fiş yerine geçmez.
+- Bu sürümde alınan yedek 1.5.33 ve daha eski sürümlerde açılmamalıdır; bilgi fişleri kaybolur ve kalemli teklifler doğru görünmez. Bütün bilgisayarları güncelleyin.
