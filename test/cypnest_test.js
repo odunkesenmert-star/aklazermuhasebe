@@ -59,21 +59,27 @@ function writePDF(file, pages) {
     assert.equal(w.parseCypnestDuration('26h3min27s'), 93807);
     assert.equal(w.parseCypnestDuration('38min'), 2280);
     assert.deepEqual([w.getThicknessFromName('130xadetx8mm'), w.getThicknessFromName('9-2adet-4mm'), w.getThicknessFromName('1,5 mm DKP'), w.getThicknessFromName('300mm levha'), w.getThicknessFromName('KAPAK')], [8, 4, 1.5, null, null]);
+    assert.deepEqual(['1.5mmx48x48', '2mm x 100 x 50', '30mmx20x2', '30mmx20mmx2mm', '20mmx30'].map(w.getThicknessFromName), [1.5, 2, null, 2, null], 'A number before the two sides is the thickness only when it is the smallest');
 
     // --- Remnant: the larger straight strip, or nothing when it is scrap ---
     assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [1436, 2125.48])), [{ en: 1500, boy: 860 }]);
     assert.deepEqual(plain(w.getPlannedRemnants([1300, 850], [700, 800])), [{ en: 590, boy: 850 }], 'A strip along the width is kept too');
     assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [1498, 2950])), []);
-    // An L-shaped leftover becomes two pieces that never reach into the cut parts.
-    assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [800, 2000])), [{ en: 690, boy: 3000 }, { en: 800, boy: 990 }]);
-    assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [1000, 1200])), [{ en: 1500, boy: 1790 }, { en: 490, boy: 1200 }]);
+    // An L-shaped leftover stays one piece; its missing corner always covers the cut parts.
+    assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [800, 2000])), [{ en: 1500, boy: 3000, kesikEn: 810, kesikBoy: 2010 }]);
+    assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [980, 146])), [{ en: 1500, boy: 3000, kesikEn: 990, kesikBoy: 160 }]);
     for (let usedWidth = 50; usedWidth <= 1500; usedWidth += 97.3) for (let usedLength = 50; usedLength <= 3000; usedLength += 161.7) {
         const pieces = w.getPlannedRemnants([1500, 3000], [usedWidth, usedLength]);
         assert.equal(w.getRemnantFitError([1500, 3000], pieces), '');
-        assert(pieces.reduce((sum, piece) => sum + piece.en * piece.boy, 0) + usedWidth * usedLength <= 1500 * 3000, `${usedWidth}×${usedLength}`);
+        assert(pieces.length <= 1 && pieces.reduce((sum, piece) => sum + w.getSheetArea(piece), 0) + usedWidth * usedLength <= 1500 * 3000, `${usedWidth}×${usedLength}`);
     }
     assert.match(w.getRemnantFitError([1500, 3000], [{ en: 800, boy: 2900 }, { en: 800, boy: 1000 }]), /iki kalan parça birlikte/);
     assert.equal(w.getRemnantFitError([1500, 3000], [{ en: 3000, boy: 690 }, { en: 990, boy: 800 }]), '', 'Sides may be typed in either order');
+    const ell = { en: 1500, boy: 3000, kesikEn: 810, kesikBoy: 2010 };
+    assert.equal(w.getRemnantFitError([1500, 3000], [ell, { en: 400, boy: 800 }]), '', 'A second piece may come out of the missing corner');
+    assert.match(w.getRemnantFitError([1500, 3000], [ell, { en: 900, boy: 900 }]), /iki kalan parça birlikte/);
+    assert.match(w.getRemnantFitError([1500, 3000], [{ ...ell, kesikEn: 0 }]), /eksik köşe/);
+    assert.match(w.getRemnantFitError([1500, 3000], [{ ...ell, kesikBoy: 3000 }]), /eksik köşe/);
 
     // --- Warnings ---
     const warned = files => plain(w.buildCypnestImport(files).warnings).join('\n');
@@ -103,7 +109,7 @@ function writePDF(file, pages) {
     assert.equal(w.getAvailableStockQuantity(db().stoklar[0]), 2);
     w.openOrderSheetCut(order.id);
     const cutRow = d.querySelector('#sheet-cut-rows .sheet-cut-row');
-    assert.deepEqual([...cutRow.querySelectorAll('input')].map(input => input.value), ['1500', '860', '1'], 'The cut form opens with the planned remnant');
+    assert.deepEqual([...cutRow.querySelectorAll('label:not([hidden]) > input[type="number"]')].map(input => input.value), ['1500', '860', '1'], 'The cut form opens with the planned remnant');
     const cut = await w.commitSheetCut(w.sheetCutInput());
     assert(cut.success, cut.error);
     const remnant = db().stoklar.find(stock => stock.originCutId);
@@ -156,15 +162,18 @@ function writePDF(file, pages) {
     const openCorner = customer => { w.startNewQuote(); w.renderCariler(); set('quote-customer', customer); w.showCypnestImport([file('l.pdf', corner)]); };
     const price = () => d.querySelector('[data-price]').textContent, margin = value => { set('cypnest-margin', value); w.updateCypnestMargin(String(value)); };
     openCorner(10);
-    assert.deepEqual([...d.querySelectorAll('.cypnest-remnant input')].map(input => input.value), ['690', '3000', '800', '990']);
-    const cornerKg = w.roundMoney(176.6 * (1 - (690 * 3000 + 800 * 990) / 4500000));
-    assert.equal(w.calculateCypnestGroup(group()).usedKg, cornerKg, 'Both kept pieces are left out of the used sheet');
-    w.removeCypnestRemnant(0, 0, 1);
-    assert.equal(w.calculateCypnestGroup(group()).usedKg, w.roundMoney(176.6 * (1 - 690 / 1500)), 'A removed piece counts as used');
+    assert.deepEqual([...d.querySelectorAll('.cypnest-remnant input')].map(input => input.type === 'checkbox' ? input.checked : input.value), ['1500', '3000', true, '810', '2010']);
+    const cornerKg = w.roundMoney(176.6 * 810 * 2010 / 4500000);
+    assert.equal(w.calculateCypnestGroup(group()).usedKg, cornerKg, 'Only the missing corner counts as used');
+    w.toggleCypnestNotch(0, 0, 0, false);
+    assert.match(d.querySelector('[data-result]').textContent, /plakanın tamamı olamaz/);
+    // The leftover can still be cut into two rectangles by hand.
+    w.updateCypnestRemnant(0, 0, 0, 'en', 690);
+    assert.equal(w.calculateCypnestGroup(group()).usedKg, w.roundMoney(176.6 * (1 - 690 / 1500)));
     w.addCypnestRemnant(0, 0); w.addCypnestRemnant(0, 0);
     assert.equal(group().nests[0].remnants.length, 2);
     assert.equal(w.calculateCypnestGroup(group()).remnants.length, 1, 'An empty piece is ignored');
-    w.updateCypnestRemnant(0, 0, 1, 'en', 800); w.updateCypnestRemnant(0, 0, 1, 'boy', 990);
+    openCorner(10);
     assert.match(price(), /30,00\/KG → satış ₺30,00\/KG · %0 kâr/);
     assert.equal(d.getElementById('cypnest-margin-panel').hidden, false);
     assert.equal(d.getElementById('cypnest-keep-margin').checked, true, 'The first margin becomes the default unless unticked');
@@ -175,10 +184,27 @@ function writePDF(file, pages) {
     const cornerQuote = w.saveQuote(); assert(cornerQuote, alerts.at(-1));
     assert.deepEqual(plain([cornerQuote.quoteItems[1].quantity, cornerQuote.quoteItems[1].unitPrice]), [cornerKg, 37.5]);
     w.approveQuoteAsOrder(); w.openOrderSheetCut(db().isEmirleri[0].id);
-    assert.deepEqual([...d.querySelectorAll('#sheet-cut-rows input')].map(input => input.value), ['690', '3000', '1', '800', '990', '1'], 'The cut form opens with both pieces');
+    assert.deepEqual([...d.querySelectorAll('#sheet-cut-rows label:not([hidden]) > input')].map(input => input.type === 'checkbox' ? input.checked : input.value), ['1500', '3000', '1', true, '810', '2010'], 'The cut form opens with the L');
     const cornerCut = await w.commitSheetCut(w.sheetCutInput()); assert(cornerCut.success, cornerCut.error);
-    assert.deepEqual(plain(db().stoklar.filter(stock => stock.originCutId).map(stock => [stock.en, stock.boy])), [[690, 3000], [800, 990]]);
+    const ellStock = db().stoklar.filter(stock => stock.originCutId);
+    assert.deepEqual(plain(ellStock.map(stock => [stock.en, stock.boy, stock.kesikEn, stock.kesikBoy, stock.miktar])), [[1500, 3000, 810, 2010, 1]]);
     assert.deepEqual(Array.from(w.buildAccountCheckReport().findings, finding => finding.detail), []);
+
+    // A job nested on the L: never chosen by itself, weighed as an L, and its leftover is typed by hand.
+    openCorner(10); assert.equal(group().source, 'stock:5');
+    const whole = db().stoklar[0].miktar; db().stoklar[0].miktar = 0; openCorner(10);
+    assert.equal(group().source, 'typed'); assert.match(d.getElementById('cypnest-groups').textContent, /L şeklinde kalan sac da var/);
+    w.updateCypnestGroup(0, 'source', `stock:${ellStock[0].id}`);
+    assert.deepEqual(plain([group().nests[0].remnants, w.calculateCypnestGroup(group()).usedKg]), [[], ellStock[0].kg]);
+    w.addCypnestRemnant(0, 0); w.updateCypnestRemnant(0, 0, 0, 'en', 1500); w.updateCypnestRemnant(0, 0, 0, 'boy', 1200);
+    assert.match(d.querySelector('[data-result]').textContent, /sığmıyor/);
+    w.updateCypnestRemnant(0, 0, 0, 'boy', 900); assert.equal(w.calculateCypnestGroup(group()).error, '');
+    assert(Math.abs(w.calculateCypnestGroup(group()).usedKg - ellStock[0].kg * (1 - 1500 * 900 / (4500000 - 810 * 2010))) < 0.01);
+    w.updateCypnestGroup(0, 'source', 'typed'); assert.equal(group().nests[0].remnants[0].kesikEn, 810, 'A whole sheet gets its suggestion back');
+    // The report may list the sides the other way round: the corner is turned with the sheet.
+    group().plate = [3000, 1500]; w.updateCypnestGroup(0, 'source', `stock:${ellStock[0].id}`); group().nests[0].remnants = [{ en: 900, boy: 1500 }];
+    assert.equal(w.calculateCypnestGroup(group()).error, ''); group().nests[0].remnants = [{ en: 1200, boy: 1500 }]; assert.match(w.calculateCypnestGroup(group()).error, /sığmıyor/);
+    db().stoklar[0].miktar = whole;
 
     // The saved margin is offered next time; a one-off margin changes neither the default nor other customers.
     openCorner(11);
@@ -197,14 +223,15 @@ function writePDF(file, pages) {
     w.updateCypnestGroup(0, 'source', 'customer'); assert.equal(d.getElementById('cypnest-margin-panel').hidden, true);
     w.closeModal('modal-cypnest');
 
-    // --- DXF: one closed rectangle in millimetres ---
-    const dxf = w.buildSheetDXF(1500, 860).split('\r\n');
+    // --- DXF: one closed outline in millimetres ---
+    const dxf = w.buildSheetDXF({ en: 1500, boy: 860 }).split('\r\n');
     const values = code => dxf.flatMap((line, index) => index % 2 === 0 && line === String(code) ? [dxf[index + 1]] : []);
     assert.equal(values(0).filter(entity => entity === 'VERTEX').length, 4);
     assert.deepEqual([Math.max(...values(10).map(Number)), Math.max(...values(20).map(Number)), dxf.at(-2)], [1500, 860, 'EOF'], 'Width along X, length along Y');
-    assert.throws(() => w.buildSheetDXF(0, 100), /ölçüsü gerekli/);
+    assert.throws(() => w.buildSheetDXF({ en: 0, boy: 100 }), /ölçüsü gerekli/);
+    assert.throws(() => w.buildSheetDXF({ en: 100, boy: 100, kesikEn: 100, kesikBoy: 50 }), /Eksik köşe/);
     assert.equal(w.getSheetDXFName({ kodu: 'STK-5MM-01', originCutId: 1, partNo: 2, cinsi: 'Çelik / özel', mm: 5, en: 1500, boy: 860 }), 'STK-5MM-01_Parca2_Celik-ozel_5mm_1500x860.dxf');
 
     dom.window.close();
-    console.log('CypNest: PDF text, part table, durations, one or two remnants, warnings, stock match, billing, material margin, thickness correction, planned cut, account check and DXF passed.');
+    console.log('CypNest: PDF text, part table, durations, straight and L-shaped remnants, warnings, stock match, billing, material margin, thickness correction, planned cut, account check and DXF passed.');
 })().catch(error => { console.error(error); process.exit(1); });

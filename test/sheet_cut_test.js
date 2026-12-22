@@ -54,8 +54,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  reset();const before=JSON.stringify(db());w.electronAPI={saveDBToFile:async()=>({success:false,error:'disk dolu'})};let r=await w.commitSheetCut(input());assert(!r.success);assert.equal(JSON.stringify(db()),before);
  let resolve;w.electronAPI.saveDBToFile=()=>new Promise(r=>resolve=r);const pending=w.commitSheetCut(input());assert(!(await w.commitSheetCut(input())).success);assert(!(await w.commitQuickSale({})).success);resolve({success:true});assert((await pending).success);w.electronAPI={};
  assert.equal(w.validateAndNormalizeDB(JSON.parse(JSON.stringify(db()))).sacKesimleri.length,1);assert.equal(w.validateAndNormalizeDB({schemaVersion:5,stoklar:[]}).sacKesimleri.length,0);
+ // An L-shaped leftover stays one stock card; weight, further cuts, undo and quick sale follow its real area.
+ reset();const L={en:1500,boy:3000,kesikEn:1000,kesikBoy:1500,quantity:1};
+ for(const bad of [{...L,kesikEn:0},{...L,kesikEn:1500},{...L,kesikBoy:''},{...L,kesikBoy:3000}])assert.match((await w.commitSheetCut(input({pieces:[bad]}))).error,/eksik köşe/);
+ cut=await commit(input({scrapKg:0,pieces:[L]}));const ell=db().stoklar.find(s=>s.originCutId);
+ assert.deepEqual([ell.en,ell.boy,ell.kesikEn,ell.kesikBoy,ell.miktar,ell.kg,ell.ebat],[1500,3000,1000,1500,1,66.67,'1500x3000 L (eksik köşe 1000x1500)']);
+ assert.equal(w.sheetWeightBasis({...ell,kg:0,cinsi:'ST37'}).total,47.1);
+ const reread=w.validateAndNormalizeDB(JSON.parse(JSON.stringify(db()))).stoklar.find(s=>s.id===ell.id);assert.deepEqual([reread.kesikEn,reread.kesikBoy],[1000,1500]);
+ const part=pieces=>input({stockId:ell.id,weight:66.67,scrapKg:0,pieces});
+ for(const p of [{en:1500,boy:1600,quantity:1},{en:600,boy:2000,quantity:1},{en:1500,boy:3000,kesikEn:900,kesikBoy:1500,quantity:1}])assert.match((await w.commitSheetCut(part([p]))).error,/sığmalıdır/);
+ for(const p of [{en:1500,boy:1400,quantity:1},{en:2900,boy:500,quantity:1},{en:3000,boy:1500,kesikEn:1500,kesikBoy:1100,quantity:1}]){const c=await commit(part([p]));assert.equal(c.sourceKesikEn,1000);await commit(null,c.id);}
+ w.renderSheetCuts();assert(d.getElementById('sheet-cut-history').textContent.includes('1500x3000 L (eksik köşe 1000x1500)'));
+ assert.throws(()=>w.rectangularSheetRemainders(ell,500,500,1),/L şeklinde/);
+ const cutSale=(en,boy,pieces)=>w.commitQuickSale({token:'l-'+(++n),stockId:ell.id,quantity:1,unit:'miktar',total:120,tax:20,cashId:1,date:'2026-10-02',description:'L',name:'',cut:{en,boy,remainderMode:'manual',pieces}});
+ assert.match((await cutSale(1400,1600,[{en:100,boy:100,quantity:1}])).error,/sığmıyor/);
+ r=await cutSale(1500,1500,[{en:500,boy:1500,quantity:1}]);assert(r.success,r.error);assert.equal(db().stoklar.at(-1).kg,16.67);
+ assert.equal(w.buildAccountCheckReport().findings.filter(f=>['Sac Kesimi','Hızlı Satış'].includes(f.category)).length,0);
+ assert((await w.commitQuickSale(null,r.sale.id,true)).success);await commit(null,cut.id);assert.equal(db().stoklar[0].kg,1000);
  // Real form wiring, multiple rows, safe history and filtering.
- reset();w.openSheetCut(10);d.querySelector('#sheet-cut-rows [data-field="en"]').value='1500';d.querySelector('#sheet-cut-rows [data-field="boy"]').value='800';d.getElementById('sheet-cut-note').value='<img src=x>';await w.saveSheetCut();assert.equal(db().sacKesimleri.length,1);assert(!d.getElementById('modal-sheet-cut').classList.contains('active'));w.renderSheetCuts();assert(!d.querySelector('#sheet-cut-history img'));assert(d.getElementById('sheet-cut-history').textContent.includes('<img src=x>'));
+ reset();w.openSheetCut(10);d.querySelector('#sheet-cut-rows [data-field="en"]').value='1500';d.querySelector('#sheet-cut-rows [data-field="boy"]').value='800';d.getElementById('sheet-cut-note').value='<img src=x>';{const row=d.querySelector('#sheet-cut-rows .sheet-cut-row'),corner=()=>[...row.querySelectorAll('[data-notch-field]')].map(x=>x.hidden);assert.deepEqual(corner(),[true,true]);w.setSheetCutRowNotch(row,true);assert.deepEqual(corner(),[false,false]);assert.match(d.getElementById('sheet-cut-summary').textContent,/eksik köşe/);w.setSheetCutRowNotch(row,false);assert.equal(w.sheetCutInput().pieces[0].kesikEn,undefined);}
+ await w.saveSheetCut();assert.equal(db().sacKesimleri.length,1);assert(!d.getElementById('modal-sheet-cut').classList.contains('active'));w.renderSheetCuts();assert(!d.querySelector('#sheet-cut-history img'));assert(d.getElementById('sheet-cut-history').textContent.includes('<img src=x>'));
  d.getElementById('sheet-cut-search').value='NO SUCH';w.renderSheetCuts();assert(d.getElementById('sheet-cut-history').textContent.includes('Henüz kesim'));
  dom.window.close();console.log('Sheet cutting: linked stock, geometry, reservations, ownership, order double-deduction, dependent undo, weight, cash sale, persistence rollback, migration and UI passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

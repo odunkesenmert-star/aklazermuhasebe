@@ -1,9 +1,9 @@
 {
-  "version": "1.10.0",
+  "version": "1.11.0",
   "releaseDate": "2026-12-22",
-  "notes": "L şeklinde kalan sacda iki parça birden önerilir; malzeme kârı CypNest penceresinden yazılır. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "L şeklinde kalan sac stokta tek parça tutulur ve CypNest'e L şeklinde DXF olarak verilir. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.10.0-x64.exe",
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.11.0-x64.exe",
     "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
   },
   "downloadPage": "https://aklazer.com.tr/erp/"

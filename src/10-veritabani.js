@@ -92,7 +92,7 @@ const DB_NUMERIC_FIELDS = {
     bilgiFisleri: ['taxRate', 'subTotal', 'tax', 'total'],
     hizliSatislar: ['tutar', 'kdvOrani', 'kdvTutari', 'matrah', 'stokMiktar'],
     cariler: ['bakiye', 'ledgerOpeningBalance'],
-    stoklar: ['miktar', 'kg', 'en', 'boy', 'maliyet', 'kritikSeviye'],
+    stoklar: ['miktar', 'kg', 'en', 'boy', 'kesikEn', 'kesikBoy', 'maliyet', 'kritikSeviye'],
     islemler: ['tutar', 'bakiyeDegisimi'],
     teklifler: ['minutes', 'rate', 'kgAmount', 'kgPrice', 'stokQty', 'operationCost', 'materialCost', 'subTotalBeforeDiscount', 'discountPercent', 'discountAmount', 'subTotal', 'taxRate', 'tax', 'total', 'materialKgPrice', 'materialCostKg', 'materialKg'],
     giderler: ['tutar', 'matrah', 'kdvOrani', 'kdvTutari'],

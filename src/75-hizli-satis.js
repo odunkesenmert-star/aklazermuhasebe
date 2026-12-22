@@ -333,15 +333,15 @@ function printQuickSale(id) {
 function quickSaleCutInput(input, stock) {
     const en=Number(input.cut.en), boy=Number(input.cut.boy), count=Number(input.quantity);
     if (![en,boy].every(n => Number.isFinite(n) && n>0) || !Number.isSafeInteger(count) || count<1) throw new Error('Kesilen ölçüleri ve kullanılan plaka adedini girin.');
-    if (!((en<=Number(stock.en) && boy<=Number(stock.boy)) || (boy<=Number(stock.en) && en<=Number(stock.boy)))) throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
+    if (!doesPieceFitSheet({en,boy},stock)) throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
     const mode=input.cut.remainderMode || 'manual';
     if(!['auto','manual','none'].includes(mode))throw new Error('Kalan parçanın nasıl kaydedileceğini seçin.');
     let pieces=mode==='auto' ? rectangularSheetRemainders(stock,en,boy,count) : input.cut.pieces;
     if (!Array.isArray(pieces)) throw new Error('Kalan parçaları kontrol edin.');
     if(mode==='none' && pieces.length)throw new Error('Kalan yok seçiliyken kalan parça satırı bulunamaz.');
-    if(mode!=='none' && !pieces.length && en*boy<Number(stock.en)*Number(stock.boy))throw new Error('Kalan parçalar boş. Otomatik hesaplamayı seçin veya gerçek kalan ölçüleri girin. Kullanılabilir parça kalmadıysa bunu ayrıca seçin.');
+    if(mode!=='none' && !pieces.length && en*boy<getSheetArea(stock))throw new Error('Kalan parçalar boş. Otomatik hesaplamayı seçin veya gerçek kalan ölçüleri girin. Kullanılabilir parça kalmadıysa bunu ayrıca seçin.');
     const remainderArea=pieces.reduce((n,p)=>n+Number(p.en)*Number(p.boy)*Number(p.quantity),0);
-    if (!Number.isFinite(remainderArea) || remainderArea+en*boy*count>Number(stock.en)*Number(stock.boy)*count) throw new Error('Kesilen alan ve kalan parçalar kaynak sacın alanını aşıyor.');
+    if (!Number.isFinite(remainderArea) || remainderArea+en*boy*count>getSheetArea(stock)*count) throw new Error('Kesilen alan ve kalan parçalar kaynak sacın alanını aşıyor.');
     const basis=sheetWeightBasis(stock,input.cut.density),weight=roundMoney(basis.total*count/Number(stock.miktar));
     const manual=input.cut.remainingKg !== undefined && input.cut.remainingKg !== '';
     if (manual) {
@@ -388,8 +388,8 @@ function updateQuickSaleWeight() {
         if(stock&&old?.stokId===stock.id){stock={...stock};if(old.sheetCutId){const c=getDBArray('sacKesimleri').find(c=>c.id===old.sheetCutId);if(c){stock.miktar+=c.quantity;stock.kg+=c.consumedKg;}}else{stock[old.stokAlan]=Number(stock[old.stokAlan]||0)+old.stokMiktar;if(old.stockKg)stock.kg+=old.stockKg;if(old.stockPlateQty)stock.miktar+=old.stockPlateQty;}}
         const basis=sheetWeightBasis(stock,get('cut-density')),qty=Number(get('quantity')),en=Number(get('cut-en')),boy=Number(get('cut-boy'));
         if(!Number.isSafeInteger(qty)||qty<1||en<=0||boy<=0)throw new Error('Kesilen en, boy ve plaka adedini girin; KG hesabı burada görünecek.');
-        const weight=roundMoney(basis.total*qty/Number(stock.miktar)),area=Number(stock.en)*Number(stock.boy)*qty;
-        if(!((en<=stock.en&&boy<=stock.boy)||(boy<=stock.en&&en<=stock.boy)))throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
+        const weight=roundMoney(basis.total*qty/Number(stock.miktar)),area=getSheetArea(stock)*qty;
+        if(!doesPieceFitSheet({en,boy},stock))throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
         const cut=roundMoney(weight*en*boy*qty/area);
         if(mode==='auto') {
             rectangularSheetRemainders(stock,en,boy,qty).forEach(p=>addQuickSaleCutRow(p,false));

@@ -28,7 +28,7 @@ function addStokMovement(stok, movement = {}) {
 
 function getStockPrintChips(stock) {
     if (!stock) return [];
-    return [printableText(stock.cinsi), Number(stock.mm) > 0 ? `${formatPrintQuantity(stock.mm)} mm` : '', Number(stock.en) > 0 && Number(stock.boy) > 0 ? `${Number(stock.en)} × ${Number(stock.boy)} mm` : ''].filter(Boolean);
+    return [printableText(stock.cinsi), Number(stock.mm) > 0 ? `${formatPrintQuantity(stock.mm)} mm` : '', Number(stock.en) > 0 && Number(stock.boy) > 0 ? `${Number(stock.en)} × ${Number(stock.boy)} mm${isNotchedSheet(stock) ? ' (L)' : ''}` : ''].filter(Boolean);
 }
 
 function getFilteredStoklarForReport() {
@@ -574,6 +574,38 @@ function orderReservesStock(order, part = order) {
     return part?.stokDusuldu !== true && (status === 'Beklemede' || status === 'Üretimde');
 }
 
+// An L-shaped sheet is kept as its outer size (en × boy) plus the size of the missing corner (kesikEn × kesikBoy).
+function isNotchedSheet(sheet) {
+    return Number(sheet?.kesikEn) > 0 && Number(sheet?.kesikBoy) > 0;
+}
+
+function getSheetArea(sheet) {
+    return Number(sheet.en) * Number(sheet.boy) - (isNotchedSheet(sheet) ? Number(sheet.kesikEn) * Number(sheet.kesikBoy) : 0);
+}
+
+function formatSheetSize({ en, boy, kesikEn, kesikBoy }) {
+    return `${en}x${boy}${isNotchedSheet({ kesikEn, kesikBoy }) ? ` L (eksik köşe ${kesikEn}x${kesikBoy})` : ''}`;
+}
+
+// Whether a piece, itself possibly L-shaped, can lie in the sheet without reaching into the missing corner.
+function doesPieceFitSheet(piece, sheet) {
+    const [width, length] = [Number(sheet.en), Number(sheet.boy)];
+    const [cornerWidth, cornerLength] = isNotchedSheet(sheet) ? [Number(sheet.kesikEn), Number(sheet.kesikBoy)] : [0, 0];
+    const [gapWidth, gapLength] = isNotchedSheet(piece) ? [Number(piece.kesikEn), Number(piece.kesikBoy)] : [0, 0];
+    return [[Number(piece.en), Number(piece.boy), gapWidth, gapLength], [Number(piece.boy), Number(piece.en), gapLength, gapWidth]].some(([x, y, gapX, gapY]) => {
+        const overX = x - (width - cornerWidth), overY = y - (length - cornerLength);
+        return x <= width && y <= length && (overX <= 0 || overY <= 0 || (gapX >= overX && gapY >= overY));
+    });
+}
+
+// Returns the missing corner as numbers, or nothing for a rectangle; a half-typed corner is an error.
+function readSheetNotch(piece) {
+    if (piece.kesikEn === undefined && piece.kesikBoy === undefined) return {};
+    const kesikEn = Number(piece.kesikEn), kesikBoy = Number(piece.kesikBoy);
+    if (!(kesikEn > 0 && kesikEn < Number(piece.en) && kesikBoy > 0 && kesikBoy < Number(piece.boy))) throw new Error('L şeklindeki parçanın eksik köşe ölçülerini girin. Eksik köşe, parçanın en ve boyundan küçük olmalıdır.');
+    return { kesikEn, kesikBoy };
+}
+
 function isDimensionedSheet(stock) {
     return [stock?.en,stock?.boy,stock?.mm].every(value=>Number.isFinite(Number(value)) && Number(value)>0);
 }
@@ -821,7 +853,8 @@ function sheetCutOrderUsage(order) {
 function sheetCutInput() {
     const value = name => document.getElementById('sheet-cut-'+name).value;
     return { estimate:document.getElementById('sheet-cut-weight').dataset.estimate==='true', token: value('token'), stockId: value('stock'), orderId: value('order'), quantity: value('quantity'), weight: value('weight'), scrapKg: value('scrap'), note: value('note'),
-        pieces: [...document.querySelectorAll('#sheet-cut-rows .sheet-cut-row')].map(row => ({ en: row.querySelector('[data-field="en"]').value, boy: row.querySelector('[data-field="boy"]').value, quantity: row.querySelector('[data-field="quantity"]').value })) };
+        pieces: [...document.querySelectorAll('#sheet-cut-rows .sheet-cut-row')].map(row => ({ en: row.querySelector('[data-field="en"]').value, boy: row.querySelector('[data-field="boy"]').value, quantity: row.querySelector('[data-field="quantity"]').value,
+            ...(row.querySelector('[data-notch]').checked ? { kesikEn: row.querySelector('[data-field="kesikEn"]').value, kesikBoy: row.querySelector('[data-field="kesikBoy"]').value } : {}) })) };
 }
 
 function validateSheetCutInput(input) {
@@ -853,12 +886,13 @@ function validateSheetCutInput(input) {
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
         if (![w,h].every(n => Number.isFinite(n) && n > 0) || !Number.isSafeInteger(count) || count < 1 || count > 10000) throw new Error('Her parçaya geçerli en, boy ve tam sayı adet girin.');
-        if (!((w <= en && h <= boy) || (w <= boy && h <= en))) throw new Error('Kalan parçanın ölçüleri kaynak plakaya sığmalıdır.');
+        const notch = readSheetNotch(p), pieceArea = getSheetArea({ en:w, boy:h, ...notch });
+        if (!doesPieceFitSheet({ en:w, boy:h, ...notch }, stock)) throw new Error('Kalan parçanın ölçüleri kaynak plakaya sığmalıdır.');
         if(p.kg!==undefined && (!Number.isFinite(Number(p.kg)) || Number(p.kg)<0))throw new Error('Kalan parça KG geçersiz.');
-        return { en:w, boy:h, quantity:count, area:w*h*count, kg:p.kg === undefined ? roundMoney(weight * w*h*count/(en*boy*quantity)) : roundMoney(p.kg), cost:roundMoney(Number(stock.maliyet)||0) };
+        return { en:w, boy:h, ...notch, quantity:count, area:pieceArea*count, kg:p.kg === undefined ? roundMoney(weight * pieceArea*count/(getSheetArea(stock)*quantity)) : roundMoney(p.kg), cost:roundMoney(Number(stock.maliyet)||0) };
     });
     if (pieces.some(p=>!Number.isFinite(p.kg)||p.kg<0)) throw new Error('Kalan parça ağırlığı geçersiz.');
-    const area = pieces.reduce((n,p) => n+p.area,0), sourceArea=en*boy*quantity;
+    const area = pieces.reduce((n,p) => n+p.area,0), sourceArea=getSheetArea(stock)*quantity;
     if (area >= sourceArea) throw new Error('Kalan parçaların toplam alanı kesime giren alandan küçük olmalıdır.');
     const remainingKg = roundMoney(pieces.reduce((n,p) => n+p.kg,0));
     if (roundMoney(remainingKg + scrapKg) > weight) throw new Error('Kalan parçalar ve hurdanın ağırlığı kesime giren ağırlığı aşamaz.');
@@ -869,7 +903,7 @@ function registerSheetCutRemainders(cut, stock, pieces, remainingWeightManual=fa
         for (const piece of pieces) {
             const root = getRootSheetStock(stock);
             if (!root) throw new Error('Sacın ilk stok kaydı bulunamadı. Kesim kaydedilmedi.');
-            const remainder = { id:createRecordId(), kodu:root.kodu, rootStockId:root.id, partNo:nextSheetPartNo(root), codeAliases:[...new Set([...getCodeAliases(root),...getCodeAliases(stock)])], cinsi:stock.cinsi, mm:stock.mm, en:piece.en, boy:piece.boy, ebat:`${piece.en}x${piece.boy}`, miktar:piece.quantity, kg:piece.kg, maliyet:piece.cost, costUnit:'kg',
+            const remainder = { id:createRecordId(), kodu:root.kodu, rootStockId:root.id, partNo:nextSheetPartNo(root), codeAliases:[...new Set([...getCodeAliases(root),...getCodeAliases(stock)])], cinsi:stock.cinsi, mm:stock.mm, en:piece.en, boy:piece.boy, ...(isNotchedSheet(piece) ? {kesikEn:piece.kesikEn, kesikBoy:piece.kesikBoy} : {}), ebat:formatSheetSize(piece), miktar:piece.quantity, kg:piece.kg, maliyet:piece.cost, costUnit:'kg',
                 sahibiTipi:stock.sahibiTipi || 'biz', sahibi:stock.sahibi || 'Biz', cariId:stock.cariId || '', kritikSeviye:0, weightBasis:remainingWeightManual ? 'manual' : 'estimate', weightDensity:stock.weightDensity || null, originCutId:cut.id, sourceStockId:stock.id, tarih:cut.tarih, isPasif:false };
             db.stoklar.push(remainder);
             const movement=addStokMovement(remainder,{tip:'Kesimden Kalan Parça',alan:'miktar',miktar:piece.quantity,onceki:0,sonraki:piece.quantity,ref:cut.kesimNo});
@@ -895,7 +929,7 @@ function prepareSheetCutCandidate(input, undoId = '') {
         }
         const v=validateSheetCutInput(input), {stock,order,part}=v;
         const cut = { id:createRecordId(), kesimNo:generateSerialNo('sacKesim'), submitToken:input.token, status:'active', tarih:formatTRDate(),
-            stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
+            stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), ...(isNotchedSheet(stock) ? {sourceKesikEn:Number(stock.kesikEn), sourceKesikBoy:Number(stock.kesikBoy)} : {}), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
             orderId:order?.id || null, orderNo:order?.orderNo || '', alreadyDeducted:v.alreadyDeducted, weightAlreadyDeducted:v.weightAlreadyDeducted, note:plainText(input.note), pieces:[], scrapKg:v.scrapKg, movements:[],
             orderStockBefore:part ? { stokDusuldu:!!part.stokDusuldu, stokDusulenMiktar:part.stokDusulenMiktar || 0, stokDusulenAlan:part.stokDusulenAlan || '', stokDusulenKg:part.stokDusulenKg || 0 } : null };
         if (!v.alreadyDeducted) cut.movements.push(changeSheetStock(stock,'miktar',-v.quantity,'Sac Kesimi',cut.kesimNo));
@@ -978,7 +1012,7 @@ function openSheetCut(stockId='', orderId='') {
     const planned=orderId?getOrderStockPart(getDBArray('isEmirleri').find(o=>String(o.id)===String(orderId)),stockId)?.remnants||[]:[];
     if(planned.length){
         document.getElementById('sheet-cut-rows').innerHTML='';
-        planned.forEach(piece=>{addSheetCutRow();const row=document.getElementById('sheet-cut-rows').lastElementChild;Object.entries(piece).forEach(([field,value])=>{const input=row.querySelector(`[data-field="${field}"]`);if(input)input.value=value;});});
+        planned.forEach(piece=>{addSheetCutRow();const row=document.getElementById('sheet-cut-rows').lastElementChild;Object.entries(piece).forEach(([field,value])=>{const input=row.querySelector(`[data-field="${field}"]`);if(input)input.value=value;});if(isNotchedSheet(piece))setSheetCutRowNotch(row,true);});
         updateSheetCutSummary();
     }
     openModal('modal-sheet-cut');
@@ -1011,8 +1045,14 @@ function updateSheetCutSource() {
 function addSheetCutRow() {
     const container=document.getElementById('sheet-cut-rows');if(container.children.length>=50)return;
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button>';
+    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
     container.append(row);updateSheetCutSummary();
+}
+
+function setSheetCutRowNotch(row, notched) {
+    row.querySelector('[data-notch]').checked=notched;
+    row.querySelectorAll('[data-notch-field]').forEach(field=>{field.hidden=!notched;});
+    updateSheetCutSummary();
 }
 
 function updateSheetCutSummary() {
@@ -1026,7 +1066,7 @@ async function saveSheetCut() {
     const unlock=beginModalSubmit('modal-sheet-cut');if(!unlock)return;
     try {const result=await commitSheetCut(sheetCutInput());if(!result.success){const error=document.getElementById('sheet-cut-error');error.textContent=result.error;error.hidden=false;error.scrollIntoView?.({block:'nearest'});return;}
         closeModal('modal-sheet-cut');location.hash='scraps';switchView('scraps');renderAll();
-        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',duration:12000,actions:result.cut.pieces.slice(0,3).map(p=>({label:`DXF ${formatSheetSide(p.en)}×${formatSheetSide(p.boy)}`,onClick:()=>downloadSheetDXF(p.stockId)})),message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
+        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',duration:12000,actions:result.cut.pieces.slice(0,3).map(p=>({label:`DXF ${formatSheetSide(p.en)}×${formatSheetSide(p.boy)}${isNotchedSheet(p)?' L':''}`,onClick:()=>downloadSheetDXF(p.stockId)})),message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
     }finally{unlock();}
 }
 
@@ -1042,7 +1082,7 @@ function renderSheetCuts() {
     const query=normalizeSearchText(document.getElementById('sheet-cut-search').value);
     const rows=getDBArray('sacKesimleri').filter(c=>normalizeSearchText([c.kesimNo,c.sourceCode,codeSearchText(getDBArray('stoklar').find(s=>s.id===c.stokId)),c.sourceName,c.orderNo,...c.pieces.map(p=>p.code+' '+codeSearchText(getDBArray('stoklar').find(s=>s.id===p.stockId)))].join(' ')).includes(query)).slice().reverse();
     const pages=Math.max(1,Math.ceil(rows.length/20));sheetCutPage=Math.max(1,Math.min(pages,sheetCutPage));
-    body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(c.sourceEn)}×${escapeHTML(c.sourceBoy)} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(p.en)}×${escapeHTML(p.boy)} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
+    body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(formatSheetSize({en:c.sourceEn,boy:c.sourceBoy,kesikEn:c.sourceKesikEn,kesikBoy:c.sourceKesikBoy}))} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(formatSheetSize(p))} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
     document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt · Sayfa ${sheetCutPage} / ${pages}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
 }
 
@@ -1089,6 +1129,7 @@ function updateSheetCutQuantity() {
 
 // Rectangular corner cutting yields two non-overlapping remnants per source sheet.
 function rectangularSheetRemainders(stock, cutEn, cutBoy, quantity) {
+    if (isNotchedSheet(stock)) throw new Error('Bu sac L şeklinde. "Gerçek kalan ölçülerini kendim gireceğim" seçeneğini kullanın.');
     const width=Number(stock.en),height=Number(stock.boy);
     let en=Number(cutEn),boy=Number(cutBoy);quantity=Number(quantity);
     if (![width,height,en,boy].every(n=>Number.isFinite(n)&&n>0) || !Number.isSafeInteger(quantity) || quantity<1) throw new Error('Önce malzeme, plaka adedi ve kesilen ölçüleri girin.');
@@ -1123,7 +1164,7 @@ function sheetWeightBasis(stock, selected='') {
     if(!dims.every(n=>Number.isFinite(n)&&n>0))throw new Error('Stok kartında en, boy, kalınlık ve plaka adedi bulunmalıdır.');
     if(Number(stock.kg)>0)return {total:Number(stock.kg),label:stock.weightBasis==='estimate'?'Tahmini KG üzerinden':'Kayıtlı KG üzerinden',density:stock.weightDensity||null};
     const density=sheetDensity(stock.cinsi,selected);
-    const total=roundMoney(dims.reduce((a,b)=>a*b,1)*density/1e9);
+    const total=roundMoney(getSheetArea(stock)*dims[2]*dims[3]*density/1e9);
     if(!Number.isFinite(total)||total<=0)throw new Error('Ölçülerden hesaplanan ağırlık çok küçük veya geçersiz.');
     return {total,label:'Ölçüden tahmini',density};
 }

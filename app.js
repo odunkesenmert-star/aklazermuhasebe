@@ -1187,7 +1187,7 @@ const DB_NUMERIC_FIELDS = {
     bilgiFisleri: ['taxRate', 'subTotal', 'tax', 'total'],
     hizliSatislar: ['tutar', 'kdvOrani', 'kdvTutari', 'matrah', 'stokMiktar'],
     cariler: ['bakiye', 'ledgerOpeningBalance'],
-    stoklar: ['miktar', 'kg', 'en', 'boy', 'maliyet', 'kritikSeviye'],
+    stoklar: ['miktar', 'kg', 'en', 'boy', 'kesikEn', 'kesikBoy', 'maliyet', 'kritikSeviye'],
     islemler: ['tutar', 'bakiyeDegisimi'],
     teklifler: ['minutes', 'rate', 'kgAmount', 'kgPrice', 'stokQty', 'operationCost', 'materialCost', 'subTotalBeforeDiscount', 'discountPercent', 'discountAmount', 'subTotal', 'taxRate', 'tax', 'total', 'materialKgPrice', 'materialCostKg', 'materialKg'],
     giderler: ['tutar', 'matrah', 'kdvOrani', 'kdvTutari'],
@@ -5557,7 +5557,7 @@ function addStokMovement(stok, movement = {}) {
 
 function getStockPrintChips(stock) {
     if (!stock) return [];
-    return [printableText(stock.cinsi), Number(stock.mm) > 0 ? `${formatPrintQuantity(stock.mm)} mm` : '', Number(stock.en) > 0 && Number(stock.boy) > 0 ? `${Number(stock.en)} × ${Number(stock.boy)} mm` : ''].filter(Boolean);
+    return [printableText(stock.cinsi), Number(stock.mm) > 0 ? `${formatPrintQuantity(stock.mm)} mm` : '', Number(stock.en) > 0 && Number(stock.boy) > 0 ? `${Number(stock.en)} × ${Number(stock.boy)} mm${isNotchedSheet(stock) ? ' (L)' : ''}` : ''].filter(Boolean);
 }
 
 function getFilteredStoklarForReport() {
@@ -6103,6 +6103,38 @@ function orderReservesStock(order, part = order) {
     return part?.stokDusuldu !== true && (status === 'Beklemede' || status === 'Üretimde');
 }
 
+// An L-shaped sheet is kept as its outer size (en × boy) plus the size of the missing corner (kesikEn × kesikBoy).
+function isNotchedSheet(sheet) {
+    return Number(sheet?.kesikEn) > 0 && Number(sheet?.kesikBoy) > 0;
+}
+
+function getSheetArea(sheet) {
+    return Number(sheet.en) * Number(sheet.boy) - (isNotchedSheet(sheet) ? Number(sheet.kesikEn) * Number(sheet.kesikBoy) : 0);
+}
+
+function formatSheetSize({ en, boy, kesikEn, kesikBoy }) {
+    return `${en}x${boy}${isNotchedSheet({ kesikEn, kesikBoy }) ? ` L (eksik köşe ${kesikEn}x${kesikBoy})` : ''}`;
+}
+
+// Whether a piece, itself possibly L-shaped, can lie in the sheet without reaching into the missing corner.
+function doesPieceFitSheet(piece, sheet) {
+    const [width, length] = [Number(sheet.en), Number(sheet.boy)];
+    const [cornerWidth, cornerLength] = isNotchedSheet(sheet) ? [Number(sheet.kesikEn), Number(sheet.kesikBoy)] : [0, 0];
+    const [gapWidth, gapLength] = isNotchedSheet(piece) ? [Number(piece.kesikEn), Number(piece.kesikBoy)] : [0, 0];
+    return [[Number(piece.en), Number(piece.boy), gapWidth, gapLength], [Number(piece.boy), Number(piece.en), gapLength, gapWidth]].some(([x, y, gapX, gapY]) => {
+        const overX = x - (width - cornerWidth), overY = y - (length - cornerLength);
+        return x <= width && y <= length && (overX <= 0 || overY <= 0 || (gapX >= overX && gapY >= overY));
+    });
+}
+
+// Returns the missing corner as numbers, or nothing for a rectangle; a half-typed corner is an error.
+function readSheetNotch(piece) {
+    if (piece.kesikEn === undefined && piece.kesikBoy === undefined) return {};
+    const kesikEn = Number(piece.kesikEn), kesikBoy = Number(piece.kesikBoy);
+    if (!(kesikEn > 0 && kesikEn < Number(piece.en) && kesikBoy > 0 && kesikBoy < Number(piece.boy))) throw new Error('L şeklindeki parçanın eksik köşe ölçülerini girin. Eksik köşe, parçanın en ve boyundan küçük olmalıdır.');
+    return { kesikEn, kesikBoy };
+}
+
 function isDimensionedSheet(stock) {
     return [stock?.en,stock?.boy,stock?.mm].every(value=>Number.isFinite(Number(value)) && Number(value)>0);
 }
@@ -6350,7 +6382,8 @@ function sheetCutOrderUsage(order) {
 function sheetCutInput() {
     const value = name => document.getElementById('sheet-cut-'+name).value;
     return { estimate:document.getElementById('sheet-cut-weight').dataset.estimate==='true', token: value('token'), stockId: value('stock'), orderId: value('order'), quantity: value('quantity'), weight: value('weight'), scrapKg: value('scrap'), note: value('note'),
-        pieces: [...document.querySelectorAll('#sheet-cut-rows .sheet-cut-row')].map(row => ({ en: row.querySelector('[data-field="en"]').value, boy: row.querySelector('[data-field="boy"]').value, quantity: row.querySelector('[data-field="quantity"]').value })) };
+        pieces: [...document.querySelectorAll('#sheet-cut-rows .sheet-cut-row')].map(row => ({ en: row.querySelector('[data-field="en"]').value, boy: row.querySelector('[data-field="boy"]').value, quantity: row.querySelector('[data-field="quantity"]').value,
+            ...(row.querySelector('[data-notch]').checked ? { kesikEn: row.querySelector('[data-field="kesikEn"]').value, kesikBoy: row.querySelector('[data-field="kesikBoy"]').value } : {}) })) };
 }
 
 function validateSheetCutInput(input) {
@@ -6382,12 +6415,13 @@ function validateSheetCutInput(input) {
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
         if (![w,h].every(n => Number.isFinite(n) && n > 0) || !Number.isSafeInteger(count) || count < 1 || count > 10000) throw new Error('Her parçaya geçerli en, boy ve tam sayı adet girin.');
-        if (!((w <= en && h <= boy) || (w <= boy && h <= en))) throw new Error('Kalan parçanın ölçüleri kaynak plakaya sığmalıdır.');
+        const notch = readSheetNotch(p), pieceArea = getSheetArea({ en:w, boy:h, ...notch });
+        if (!doesPieceFitSheet({ en:w, boy:h, ...notch }, stock)) throw new Error('Kalan parçanın ölçüleri kaynak plakaya sığmalıdır.');
         if(p.kg!==undefined && (!Number.isFinite(Number(p.kg)) || Number(p.kg)<0))throw new Error('Kalan parça KG geçersiz.');
-        return { en:w, boy:h, quantity:count, area:w*h*count, kg:p.kg === undefined ? roundMoney(weight * w*h*count/(en*boy*quantity)) : roundMoney(p.kg), cost:roundMoney(Number(stock.maliyet)||0) };
+        return { en:w, boy:h, ...notch, quantity:count, area:pieceArea*count, kg:p.kg === undefined ? roundMoney(weight * pieceArea*count/(getSheetArea(stock)*quantity)) : roundMoney(p.kg), cost:roundMoney(Number(stock.maliyet)||0) };
     });
     if (pieces.some(p=>!Number.isFinite(p.kg)||p.kg<0)) throw new Error('Kalan parça ağırlığı geçersiz.');
-    const area = pieces.reduce((n,p) => n+p.area,0), sourceArea=en*boy*quantity;
+    const area = pieces.reduce((n,p) => n+p.area,0), sourceArea=getSheetArea(stock)*quantity;
     if (area >= sourceArea) throw new Error('Kalan parçaların toplam alanı kesime giren alandan küçük olmalıdır.');
     const remainingKg = roundMoney(pieces.reduce((n,p) => n+p.kg,0));
     if (roundMoney(remainingKg + scrapKg) > weight) throw new Error('Kalan parçalar ve hurdanın ağırlığı kesime giren ağırlığı aşamaz.');
@@ -6398,7 +6432,7 @@ function registerSheetCutRemainders(cut, stock, pieces, remainingWeightManual=fa
         for (const piece of pieces) {
             const root = getRootSheetStock(stock);
             if (!root) throw new Error('Sacın ilk stok kaydı bulunamadı. Kesim kaydedilmedi.');
-            const remainder = { id:createRecordId(), kodu:root.kodu, rootStockId:root.id, partNo:nextSheetPartNo(root), codeAliases:[...new Set([...getCodeAliases(root),...getCodeAliases(stock)])], cinsi:stock.cinsi, mm:stock.mm, en:piece.en, boy:piece.boy, ebat:`${piece.en}x${piece.boy}`, miktar:piece.quantity, kg:piece.kg, maliyet:piece.cost, costUnit:'kg',
+            const remainder = { id:createRecordId(), kodu:root.kodu, rootStockId:root.id, partNo:nextSheetPartNo(root), codeAliases:[...new Set([...getCodeAliases(root),...getCodeAliases(stock)])], cinsi:stock.cinsi, mm:stock.mm, en:piece.en, boy:piece.boy, ...(isNotchedSheet(piece) ? {kesikEn:piece.kesikEn, kesikBoy:piece.kesikBoy} : {}), ebat:formatSheetSize(piece), miktar:piece.quantity, kg:piece.kg, maliyet:piece.cost, costUnit:'kg',
                 sahibiTipi:stock.sahibiTipi || 'biz', sahibi:stock.sahibi || 'Biz', cariId:stock.cariId || '', kritikSeviye:0, weightBasis:remainingWeightManual ? 'manual' : 'estimate', weightDensity:stock.weightDensity || null, originCutId:cut.id, sourceStockId:stock.id, tarih:cut.tarih, isPasif:false };
             db.stoklar.push(remainder);
             const movement=addStokMovement(remainder,{tip:'Kesimden Kalan Parça',alan:'miktar',miktar:piece.quantity,onceki:0,sonraki:piece.quantity,ref:cut.kesimNo});
@@ -6424,7 +6458,7 @@ function prepareSheetCutCandidate(input, undoId = '') {
         }
         const v=validateSheetCutInput(input), {stock,order,part}=v;
         const cut = { id:createRecordId(), kesimNo:generateSerialNo('sacKesim'), submitToken:input.token, status:'active', tarih:formatTRDate(),
-            stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
+            stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), ...(isNotchedSheet(stock) ? {sourceKesikEn:Number(stock.kesikEn), sourceKesikBoy:Number(stock.kesikBoy)} : {}), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
             orderId:order?.id || null, orderNo:order?.orderNo || '', alreadyDeducted:v.alreadyDeducted, weightAlreadyDeducted:v.weightAlreadyDeducted, note:plainText(input.note), pieces:[], scrapKg:v.scrapKg, movements:[],
             orderStockBefore:part ? { stokDusuldu:!!part.stokDusuldu, stokDusulenMiktar:part.stokDusulenMiktar || 0, stokDusulenAlan:part.stokDusulenAlan || '', stokDusulenKg:part.stokDusulenKg || 0 } : null };
         if (!v.alreadyDeducted) cut.movements.push(changeSheetStock(stock,'miktar',-v.quantity,'Sac Kesimi',cut.kesimNo));
@@ -6507,7 +6541,7 @@ function openSheetCut(stockId='', orderId='') {
     const planned=orderId?getOrderStockPart(getDBArray('isEmirleri').find(o=>String(o.id)===String(orderId)),stockId)?.remnants||[]:[];
     if(planned.length){
         document.getElementById('sheet-cut-rows').innerHTML='';
-        planned.forEach(piece=>{addSheetCutRow();const row=document.getElementById('sheet-cut-rows').lastElementChild;Object.entries(piece).forEach(([field,value])=>{const input=row.querySelector(`[data-field="${field}"]`);if(input)input.value=value;});});
+        planned.forEach(piece=>{addSheetCutRow();const row=document.getElementById('sheet-cut-rows').lastElementChild;Object.entries(piece).forEach(([field,value])=>{const input=row.querySelector(`[data-field="${field}"]`);if(input)input.value=value;});if(isNotchedSheet(piece))setSheetCutRowNotch(row,true);});
         updateSheetCutSummary();
     }
     openModal('modal-sheet-cut');
@@ -6540,8 +6574,14 @@ function updateSheetCutSource() {
 function addSheetCutRow() {
     const container=document.getElementById('sheet-cut-rows');if(container.children.length>=50)return;
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button>';
+    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
     container.append(row);updateSheetCutSummary();
+}
+
+function setSheetCutRowNotch(row, notched) {
+    row.querySelector('[data-notch]').checked=notched;
+    row.querySelectorAll('[data-notch-field]').forEach(field=>{field.hidden=!notched;});
+    updateSheetCutSummary();
 }
 
 function updateSheetCutSummary() {
@@ -6555,7 +6595,7 @@ async function saveSheetCut() {
     const unlock=beginModalSubmit('modal-sheet-cut');if(!unlock)return;
     try {const result=await commitSheetCut(sheetCutInput());if(!result.success){const error=document.getElementById('sheet-cut-error');error.textContent=result.error;error.hidden=false;error.scrollIntoView?.({block:'nearest'});return;}
         closeModal('modal-sheet-cut');location.hash='scraps';switchView('scraps');renderAll();
-        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',duration:12000,actions:result.cut.pieces.slice(0,3).map(p=>({label:`DXF ${formatSheetSide(p.en)}×${formatSheetSide(p.boy)}`,onClick:()=>downloadSheetDXF(p.stockId)})),message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
+        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',duration:12000,actions:result.cut.pieces.slice(0,3).map(p=>({label:`DXF ${formatSheetSide(p.en)}×${formatSheetSide(p.boy)}${isNotchedSheet(p)?' L':''}`,onClick:()=>downloadSheetDXF(p.stockId)})),message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
     }finally{unlock();}
 }
 
@@ -6571,7 +6611,7 @@ function renderSheetCuts() {
     const query=normalizeSearchText(document.getElementById('sheet-cut-search').value);
     const rows=getDBArray('sacKesimleri').filter(c=>normalizeSearchText([c.kesimNo,c.sourceCode,codeSearchText(getDBArray('stoklar').find(s=>s.id===c.stokId)),c.sourceName,c.orderNo,...c.pieces.map(p=>p.code+' '+codeSearchText(getDBArray('stoklar').find(s=>s.id===p.stockId)))].join(' ')).includes(query)).slice().reverse();
     const pages=Math.max(1,Math.ceil(rows.length/20));sheetCutPage=Math.max(1,Math.min(pages,sheetCutPage));
-    body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(c.sourceEn)}×${escapeHTML(c.sourceBoy)} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(p.en)}×${escapeHTML(p.boy)} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
+    body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(formatSheetSize({en:c.sourceEn,boy:c.sourceBoy,kesikEn:c.sourceKesikEn,kesikBoy:c.sourceKesikBoy}))} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(formatSheetSize(p))} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
     document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt · Sayfa ${sheetCutPage} / ${pages}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
 }
 
@@ -6618,6 +6658,7 @@ function updateSheetCutQuantity() {
 
 // Rectangular corner cutting yields two non-overlapping remnants per source sheet.
 function rectangularSheetRemainders(stock, cutEn, cutBoy, quantity) {
+    if (isNotchedSheet(stock)) throw new Error('Bu sac L şeklinde. "Gerçek kalan ölçülerini kendim gireceğim" seçeneğini kullanın.');
     const width=Number(stock.en),height=Number(stock.boy);
     let en=Number(cutEn),boy=Number(cutBoy);quantity=Number(quantity);
     if (![width,height,en,boy].every(n=>Number.isFinite(n)&&n>0) || !Number.isSafeInteger(quantity) || quantity<1) throw new Error('Önce malzeme, plaka adedi ve kesilen ölçüleri girin.');
@@ -6652,7 +6693,7 @@ function sheetWeightBasis(stock, selected='') {
     if(!dims.every(n=>Number.isFinite(n)&&n>0))throw new Error('Stok kartında en, boy, kalınlık ve plaka adedi bulunmalıdır.');
     if(Number(stock.kg)>0)return {total:Number(stock.kg),label:stock.weightBasis==='estimate'?'Tahmini KG üzerinden':'Kayıtlı KG üzerinden',density:stock.weightDensity||null};
     const density=sheetDensity(stock.cinsi,selected);
-    const total=roundMoney(dims.reduce((a,b)=>a*b,1)*density/1e9);
+    const total=roundMoney(getSheetArea(stock)*dims[2]*dims[3]*density/1e9);
     if(!Number.isFinite(total)||total<=0)throw new Error('Ölçülerden hesaplanan ağırlık çok küçük veya geçersiz.');
     return {total,label:'Ölçüden tahmini',density};
 }
@@ -9253,7 +9294,11 @@ function formatSheetSide(value) {
 // Pieces expected to be left over from the sheets of a line; they prepare the sheet-cut form of the order.
 function normalizeRemnants(remnants) {
     return (Array.isArray(remnants) ? remnants : []).slice(0, 50)
-        .map(piece => ({ en: roundMoney(piece?.en), boy: roundMoney(piece?.boy), quantity: Math.round(Number(piece?.quantity) || 0) }))
+        .map(piece => {
+            const [en, boy, kesikEn, kesikBoy] = ['en', 'boy', 'kesikEn', 'kesikBoy'].map(field => roundMoney(piece?.[field]));
+            const notch = kesikEn > 0 && kesikEn < en && kesikBoy > 0 && kesikBoy < boy ? { kesikEn, kesikBoy } : {};
+            return { en, boy, ...notch, quantity: Math.round(Number(piece?.quantity) || 0) };
+        })
         .filter(piece => piece.en > 0 && piece.boy > 0 && piece.quantity > 0);
 }
 
@@ -9586,7 +9631,7 @@ function updateQuoteItemPreview(container) {
         if (item.stokId) {
             const unitText = item.stockField === 'kg' ? 'KG' : 'plaka';
             row.querySelector('[data-stock-unit]').textContent = unitText;
-            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
+            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
             const cost = stock && stock.sahibiTipi !== 'musteri' ? getStockCostPerKg(stock) : 0;
             if (cost > 0 && item.unit === 'KG' && item.unitPrice > 0 && item.mode !== 'cost') {
                 const margin = roundMoney((item.unitPrice / cost - 1) * 100);
@@ -10503,30 +10548,35 @@ function parseCypnestReport(pages, fileName = '') {
 
 // A thickness written into the part name, e.g. "130xadetx8mm" → 8.
 function getThicknessFromName(name) {
-    const values = [...String(name || '').matchAll(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm(?![a-z])/gi)].map(match => Number(match[1].replace(',', '.'))).filter(value => value > 0 && value <= 40);
-    return values.length === 1 ? values[0] : null;
+    const text = String(name || '');
+    const values = [...text.matchAll(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm(?![a-z])/gi)].map(match => Number(match[1].replace(',', '.'))).filter(value => value > 0 && value <= 40);
+    if (values.length) return values.length === 1 ? values[0] : null;
+    // "1.5mmx48x48": the unit is followed by the two sides, so the first number is the thickness when it is the smallest.
+    const sized = text.match(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm\s*x\s*(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/i)?.slice(1).map(value => Number(value.replace(',', '.')));
+    return sized && sized[0] > 0 && sized[0] <= 40 && sized[0] < Math.min(sized[1], sized[2]) ? sized[0] : null;
 }
 
-// Straight cuts: first the larger strip beyond the parts, along the length or along the width. When the parts leave
-// an L, a second cut keeps the piece beside them.
+// What is left beyond the parts: a strip along the length or along the width. When both are wide enough the parts
+// sit in one corner, and the sheet is kept in one piece as an L with that corner missing.
 function getPlannedRemnants([width, length], [usedWidth, usedLength]) {
     const keep = value => Math.floor((value - REMNANT_CUT_ALLOWANCE_MM) / 5) * 5;
     const usable = piece => piece.en >= REMNANT_MIN_SIDE_MM && piece.boy >= REMNANT_MIN_SIDE_MM;
     const top = { en: width, boy: keep(length - usedLength) }, side = { en: keep(width - usedWidth), boy: length };
-    const [first] = [top, side].filter(usable).sort((a, b) => b.en * b.boy - a.en * a.boy);
-    if (!first) return [];
-    const second = first === top ? { en: side.en, boy: keep(length - top.boy) } : { en: keep(width - side.en), boy: top.boy };
-    return [first, second].filter(usable);
+    if (usable(top) && usable(side)) return [{ en: width, boy: length, kesikEn: width - side.en, kesikBoy: length - top.boy }];
+    return [top, side].filter(usable);
 }
 
 const isKeptRemnant = ({ en, boy }) => en > 0 && boy > 0;
 
-// Pieces fit when each lies inside the sheet and the two can be separated by one straight line.
-function getRemnantFitError([width, length], pieces) {
-    const turned = pieces.map(({ en, boy }) => [[en, boy], [boy, en]].filter(([x, y]) => x <= width && y <= length));
-    if (turned.some(options => !options.length)) return `kalan parça ${width}×${length} mm plakaya sığmıyor.`;
-    if (pieces.reduce((sum, { en, boy }) => sum + en * boy, 0) >= width * length) return 'kalan parça plakanın tamamı olamaz.';
-    if (pieces.length === 2 && !turned[0].some(a => turned[1].some(b => a[0] + b[0] <= width || a[1] + b[1] <= length))) return `iki kalan parça birlikte ${width}×${length} mm plakaya sığmıyor.`;
+// Pieces fit when each lies inside the sheet and the two lie side by side, or one lies in the missing corner of the other.
+function getRemnantFitError([width, length], pieces, notch = {}) {
+    const sheet = { en: width, boy: length, ...notch };
+    try { pieces.forEach(readSheetNotch); } catch (error) { return error.message; }
+    if (pieces.some(piece => !doesPieceFitSheet(piece, sheet))) return `kalan parça ${width}×${length} mm plakaya sığmıyor.`;
+    if (pieces.reduce((sum, piece) => sum + getSheetArea(piece), 0) >= getSheetArea(sheet)) return 'kalan parça plakanın tamamı olamaz.';
+    const turned = pieces.map(({ en, boy, kesikEn = 0, kesikBoy = 0 }) => [[en, boy, kesikEn, kesikBoy], [boy, en, kesikBoy, kesikEn]].filter(([x, y]) => x <= width && y <= length));
+    const inCorner = (a, b) => a[2] > 0 && b[0] <= width - a[0] + a[2] && b[1] <= length - a[1] + a[3];
+    if (pieces.length === 2 && !turned[0].some(a => turned[1].some(b => a[0] + b[0] <= width || a[1] + b[1] <= length || inCorner(a, b) || inCorner(b, a)))) return `iki kalan parça birlikte ${width}×${length} mm plakaya sığmıyor.`;
     return '';
 }
 
@@ -10587,17 +10637,30 @@ function getCypnestStocks(group, customerId) {
         getAvailableStockQuantity(stock, 'miktar') >= sheets);
 }
 
+// A report only carries the outer size, so an L-shaped sheet is never chosen by itself: the job may need a whole one.
+function findCypnestStock(group, customerId) {
+    return getCypnestStocks(group, customerId).find(stock => stock.sahibiTipi !== 'musteri' && !isNotchedSheet(stock));
+}
+
+function getCypnestGroupStock(group) {
+    return group.source.startsWith('stock:') ? getDBArray('stoklar').find(item => String(item.id) === group.source.slice(6)) || null : null;
+}
+
 function calculateCypnestGroup(group) {
-    const stock = group.source.startsWith('stock:') ? getDBArray('stoklar').find(item => String(item.id) === group.source.slice(6)) || null : null;
+    const stock = getCypnestGroupStock(group);
     const [width, length] = group.plate;
+    // The missing corner is measured along the stock card's own sides, which the report may give in the other order.
+    const turned = stock && Number(stock.en) !== width;
+    const notch = isNotchedSheet(stock) ? { kesikEn: Number(turned ? stock.kesikBoy : stock.kesikEn), kesikBoy: Number(turned ? stock.kesikEn : stock.kesikBoy) } : {};
+    const sheetArea = getSheetArea({ en: width, boy: length, ...notch });
     let density = 7850, unknownMaterial = false;
     try { density = stock?.weightDensity || sheetDensity(stock ? stock.cinsi : group.material); }
     catch (_) { unknownMaterial = true; }
-    const plateKg = stock && getStockPlateWeight(stock) > 0 ? getStockPlateWeight(stock) : width * length * group.realThickness * density / 1e9;
+    const plateKg = stock && getStockPlateWeight(stock) > 0 ? getStockPlateWeight(stock) : sheetArea * group.realThickness * density / 1e9;
     const result = { stock, sheets: 0, seconds: 0, pieces: 0, partsKg: 0, usedKg: 0, fullKg: 0, remnants: [], unknownMaterial, error: '' };
     group.nests.forEach(nest => {
         const kept = nest.remnants.filter(isKeptRemnant);
-        const fitError = getRemnantFitError(group.plate, kept);
+        const fitError = getRemnantFitError(group.plate, kept, notch);
         if (fitError) result.error = `${nest.name}: ${fitError}`;
         result.sheets += nest.sheets;
         result.seconds += nest.seconds * nest.sheets;
@@ -10605,8 +10668,8 @@ function calculateCypnestGroup(group) {
         // CypNest weighs the parts with the thickness it was given, as mild steel.
         result.partsKg += nest.parts.reduce((sum, part) => sum + part.kg * part.quantity, 0) * nest.sheets * (group.realThickness / nest.thickness) * (density / 7850);
         result.fullKg += plateKg * nest.sheets;
-        result.usedKg += plateKg * nest.sheets * (1 - kept.reduce((sum, { en, boy }) => sum + en * boy, 0) / (width * length));
-        kept.forEach(({ en, boy }) => result.remnants.push({ en, boy, quantity: nest.sheets }));
+        result.usedKg += plateKg * nest.sheets * (1 - kept.reduce((sum, piece) => sum + getSheetArea(piece), 0) / sheetArea);
+        kept.forEach(piece => result.remnants.push({ ...piece, quantity: nest.sheets }));
     });
     ['partsKg', 'usedKg', 'fullKg'].forEach(field => { result[field] = roundMoney(result[field]); });
     result.minutes = roundMoney(result.seconds / 60);
@@ -10664,7 +10727,7 @@ function showCypnestImport(files) {
     if (!result.groups.length) return alert(`Seçilen dosyalarda CypNest kesim raporu bulunamadı.\n${result.warnings.join('\n')}`);
     const customerId = document.getElementById('quote-customer').value;
     result.groups.forEach(group => {
-        const stock = getCypnestStocks(group, customerId).find(item => item.sahibiTipi !== 'musteri');
+        const stock = findCypnestStock(group, customerId);
         if (stock) { group.source = `stock:${stock.id}`; group.material = plainText(stock.cinsi); }
     });
     cypnestImport = result;
@@ -10673,6 +10736,12 @@ function showCypnestImport(files) {
 }
 
 window.showCypnestImport = showCypnestImport;
+
+const CYPNEST_SIDE_LABELS = Object.freeze({ en: 'en', boy: 'boy', kesikEn: 'eksik köşe en', kesikBoy: 'eksik köşe boy' });
+
+function renderCypnestRemnantSide(piece, side, [index, nestIndex, pieceIndex]) {
+    return `<input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça ${CYPNEST_SIDE_LABELS[side]} (mm)" value="${escapeHTML(piece[side])}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, '${side}', this.value)">`;
+}
 
 function renderCypnestImport() {
     const customerId = document.getElementById('quote-customer').value;
@@ -10687,7 +10756,7 @@ function renderCypnestImport() {
             <div class="cypnest-fields">
                 <label>Gerçek kalınlık (mm)<input type="number" class="form-control" min="0.1" step="any" value="${escapeHTML(group.realThickness)}" onchange="updateCypnestGroup(${index}, 'realThickness', this.value)"></label>
                 <label>Sac<select class="form-control" onchange="updateCypnestGroup(${index}, 'source', this.value)">
-                    ${stocks.map(stock => option(`stock:${stock.id}`, `Stoktan: ${getStockDisplayCode(stock)} ${plainText(stock.cinsi)} · ${getAvailableStockQuantity(stock, 'miktar')} plaka`)).join('')}
+                    ${stocks.map(stock => option(`stock:${stock.id}`, `Stoktan: ${getStockDisplayCode(stock)} ${plainText(stock.cinsi)}${isNotchedSheet(stock) ? ' · L şeklinde' : ''} · ${getAvailableStockQuantity(stock, 'miktar')} plaka`)).join('')}
                     ${option('typed', stocks.length ? 'Stoktan düşme, cinsini yazayım' : 'Stokta bu ölçü yok, cinsini yazayım')}
                     ${option('customer', 'Malzeme müşteriden')}
                 </select></label>
@@ -10696,11 +10765,13 @@ function renderCypnestImport() {
             </div>
             <table class="cypnest-sheets"><thead><tr><th scope="col">Yerleşim</th><th scope="col">Plaka</th><th scope="col">Süre</th><th scope="col">Parça</th><th scope="col">Kalan parça (mm)</th></tr></thead><tbody>
                 ${group.nests.map((nest, nestIndex) => `<tr><td>${escapeHTML(nest.name)}</td><td>${nest.sheets}</td><td>${escapeHTML(formatCypnestDuration(nest.seconds))}</td><td>${nest.parts.reduce((sum, part) => sum + part.quantity, 0)}</td>
-                    <td><div class="cypnest-remnants">${nest.remnants.map((piece, pieceIndex) => `<span class="cypnest-remnant"><input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça en (mm)" value="${escapeHTML(piece.en)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'en', this.value)"> × <input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça boy (mm)" value="${escapeHTML(piece.boy)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'boy', this.value)"><button type="button" class="quote-item-link" aria-label="${pieceIndex + 1}. kalan parçayı çıkar" onclick="removeCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex})">Kaldır</button></span>`).join('')}
+                    <td><div class="cypnest-remnants">${nest.remnants.map((piece, pieceIndex) => `<span class="cypnest-remnant">${renderCypnestRemnantSide(piece, 'en', [index, nestIndex, pieceIndex])} × ${renderCypnestRemnantSide(piece, 'boy', [index, nestIndex, pieceIndex])}<label class="cypnest-notch"><input type="checkbox"${piece.kesikEn === undefined ? '' : ' checked'} aria-label="${pieceIndex + 1}. kalan parça L şeklinde" onchange="toggleCypnestNotch(${index}, ${nestIndex}, ${pieceIndex}, this.checked)"> L</label><button type="button" class="quote-item-link" aria-label="${pieceIndex + 1}. kalan parçayı çıkar" onclick="removeCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex})">Kaldır</button></span>${piece.kesikEn === undefined ? '' : `<span class="cypnest-remnant"><span>Eksik köşe</span>${renderCypnestRemnantSide(piece, 'kesikEn', [index, nestIndex, pieceIndex])} × ${renderCypnestRemnantSide(piece, 'kesikBoy', [index, nestIndex, pieceIndex])}</span>`}`).join('')}
                     ${nest.remnants.length < 2 ? `<button type="button" class="quote-item-link" onclick="addCypnestRemnant(${index}, ${nestIndex})">+ Kalan parça ekle</button>` : ''}</div></td></tr>`).join('')}
             </tbody></table>
             <p class="cypnest-result" data-result aria-live="polite"></p>
             <p class="cypnest-price" data-price aria-live="polite" hidden></p>
+            ${group.source === 'typed' && stocks.some(isNotchedSheet) ? '<p class="field-help">Bu ölçüde L şeklinde kalan sac da var. İşi onun üzerine dizdiyseniz Sac listesinden seçin.</p>' : ''}
+            ${isNotchedSheet(getCypnestGroupStock(group)) ? '<p class="field-help">Bu sac L şeklinde. Kalan parça kendiliğinden hesaplanmaz; "+ Kalan parça ekle" ile yazabilirsiniz.</p>' : ''}
             ${usesStock ? '<p class="field-help">Kalan ölçü, iş emrinde Kesim / Kalan Parça açılınca hazır gelir; kesimden sonra ölçüp düzeltebilirsiniz.</p>' : ''}
         </section>`;
     }).join('');
@@ -10754,6 +10825,14 @@ function isValidMaterialMargin(margin) {
     return Number.isFinite(margin) && margin >= 0 && margin <= 1000;
 }
 
+// The report does not tell where the parts lie on an L-shaped sheet, so its leftover is typed in after measuring.
+function setCypnestSource(group, source) {
+    const wasNotched = isNotchedSheet(getCypnestGroupStock(group));
+    group.source = source;
+    const notched = isNotchedSheet(getCypnestGroupStock(group));
+    if (notched !== wasNotched) group.nests.forEach(nest => { nest.remnants = notched ? [] : getPlannedRemnants(nest.plate, nest.used); });
+}
+
 window.updateCypnestGroup = function(index, field, value, render = true) {
     const group = cypnestImport?.groups[index];
     if (!group) return;
@@ -10761,9 +10840,10 @@ window.updateCypnestGroup = function(index, field, value, render = true) {
         const thickness = Number(value);
         if (!(thickness > 0) || thickness > 100) { alert('Geçerli bir kalınlık yazın.'); return renderCypnestImport(); }
         group.realThickness = thickness;
-        const stock = getCypnestStocks(group, document.getElementById('quote-customer').value).find(item => item.sahibiTipi !== 'musteri');
-        if (group.source !== 'customer') group.source = stock ? `stock:${stock.id}` : 'typed';
-    } else group[field] = field === 'material' ? plainText(value) : value;
+        const stock = findCypnestStock(group, document.getElementById('quote-customer').value);
+        if (group.source !== 'customer') setCypnestSource(group, stock ? `stock:${stock.id}` : 'typed');
+    } else if (field === 'source') setCypnestSource(group, value);
+    else group[field] = field === 'material' ? plainText(value) : value;
     if (render) renderCypnestImport(); else updateCypnestResults();
 };
 
@@ -10772,6 +10852,14 @@ window.updateCypnestRemnant = function(index, nestIndex, pieceIndex, side, value
     if (!piece) return;
     piece[side] = Math.max(0, Number(value) || 0);
     updateCypnestResults();
+};
+
+window.toggleCypnestNotch = function(index, nestIndex, pieceIndex, notched) {
+    const piece = cypnestImport?.groups[index]?.nests[nestIndex]?.remnants[pieceIndex];
+    if (!piece) return;
+    if (notched) Object.assign(piece, { kesikEn: 0, kesikBoy: 0 });
+    else { delete piece.kesikEn; delete piece.kesikBoy; }
+    renderCypnestImport();
 };
 
 window.addCypnestRemnant = function(index, nestIndex) {
@@ -10828,12 +10916,15 @@ window.applyCypnestImport = function() {
 };
 
 // --- Sheet and remnant DXF ---
-// Plain R12 text: one closed rectangle in millimetres, lower left corner at 0,0.
-function buildSheetDXF(en, boy) {
+// Plain R12 text: one closed outline in millimetres, lower left corner at 0,0. An L misses its lower right corner,
+// where the user's own layouts start.
+function buildSheetDXF({ en, boy, kesikEn, kesikBoy }) {
     const width = Number(en), height = Number(boy);
     if (![width, height].every(value => Number.isFinite(value) && value > 0)) throw new Error('DXF için sacın en ve boy ölçüsü gerekli.');
     // The width lies along X and the length along Y, as in the user's own CypNest layouts (1500 × 3000).
-    const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+    const notched = isNotchedSheet({ kesikEn, kesikBoy }), inner = width - Number(kesikEn), step = Number(kesikBoy);
+    if (notched && !(inner > 0 && step < height)) throw new Error('Eksik köşe, sacın en ve boyundan küçük olmalıdır.');
+    const corners = [[0, 0], ...(notched ? [[inner, 0], [inner, step], [width, step]] : [[width, 0]]), [width, height], [0, height]];
     const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, width, 20, height, 0, 'ENDSEC',
         0, 'SECTION', 2, 'ENTITIES', 0, 'POLYLINE', 8, '0', 66, 1, 70, 1, 10, 0, 20, 0, 30, 0,
         ...corners.flatMap(([x, y]) => [0, 'VERTEX', 8, '0', 10, x, 20, y, 30, 0]),
@@ -10849,14 +10940,18 @@ function toPlainFileText(value) {
     return toPlainLetters(value).replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+function getSheetFileSize(stock) {
+    return `${stock.en}x${stock.boy}${isNotchedSheet(stock) ? '-L' : ''}`;
+}
+
 function getSheetDXFName(stock) {
-    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
+    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, getSheetFileSize(stock)].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
 }
 
 window.downloadSheetDXF = function(stockId) {
     const stock = getDBArray('stoklar').find(item => String(item.id) === String(stockId));
     if (!stock) return alert('Stok kaydı bulunamadı.');
-    try { downloadTextFile(getSheetDXFName(stock), buildSheetDXF(stock.en, stock.boy), 'application/dxf'); }
+    try { downloadTextFile(getSheetDXFName(stock), buildSheetDXF(stock), 'application/dxf'); }
     catch (error) { alert(error.message); }
 };
 
@@ -10935,13 +11030,13 @@ function getCypnestSheetGroups() {
         if (!groups.has(key)) groups.set(key, { key, mm: Number(stock.mm), material: plainText(stock.cinsi) || 'Sac', sheets: [] });
         groups.get(key).sheets.push({ stock, available });
     });
-    groups.forEach(group => group.sheets.sort((a, b) => (a.stock.originCutId ? 1 : 0) - (b.stock.originCutId ? 1 : 0) || b.stock.en * b.stock.boy - a.stock.en * a.stock.boy));
+    groups.forEach(group => group.sheets.sort((a, b) => (a.stock.originCutId ? 1 : 0) - (b.stock.originCutId ? 1 : 0) || getSheetArea(b.stock) - getSheetArea(a.stock)));
     return [...groups.values()].sort((a, b) => a.mm - b.mm || a.material.localeCompare(b.material, 'tr'));
 }
 
 // The stock code comes first, so the sheet can be recognised in CypNest and found again in the stock list.
 function getCypnestSheetName(stock) {
-    return toPlainLetters([`${plainText(stock.kodu) || 'STOK'}${stock.originCutId && stock.partNo ? `-P${stock.partNo}` : ''}`, `${Number(stock.mm)}mm`, plainText(stock.cinsi), stock.originCutId ? 'KALAN' : '']
+    return toPlainLetters([`${plainText(stock.kodu) || 'STOK'}${stock.originCutId && stock.partNo ? `-P${stock.partNo}` : ''}`, `${Number(stock.mm)}mm`, plainText(stock.cinsi), stock.originCutId ? 'KALAN' : '', isNotchedSheet(stock) ? 'L' : '']
         .filter(Boolean).join(' ')).slice(0, 60);
 }
 
@@ -10949,12 +11044,12 @@ function getCypnestSheetName(stock) {
 function getCypnestPlateFiles(sheets) {
     const names = new Set();
     return sheets.map(({ stock, available }) => {
-        const parts = [stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', `${available}adet`, stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`];
+        const parts = [stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', `${available}adet`, stock.cinsi, `${stock.mm}mm`, getSheetFileSize(stock)];
         const base = parts.map(part => toPlainFileText(part).slice(0, 40)).filter(Boolean).join('_').replace(/^[^A-Za-z0-9]+/, '');
         let name = base;
         for (let copy = 2; names.has(name.toLowerCase()); copy++) name = `${base}_${copy}`;
         names.add(name.toLowerCase());
-        return { name: `${name}.dxf`, content: buildSheetDXF(stock.en, stock.boy) };
+        return { name: `${name}.dxf`, content: buildSheetDXF(stock) };
     });
 }
 
@@ -10982,7 +11077,7 @@ window.renderCypnestSheetExport = function() {
         const reserved = getReservedStockQuantity(stock.id, 'miktar'), owned = stock.sahibiTipi !== 'musteri';
         return `<tr><td><input type="checkbox" data-sheet-id="${escapeHTML(stock.id)}" aria-label="${escapeHTML(getCypnestSheetName(stock))} aktarılsın"${owned ? ' checked' : ''} onchange="updateCypnestSheetTotal()"></td>
             <td><strong>${escapeHTML(getCypnestSheetName(stock))}</strong>${owned ? '' : `<small>Müşteri malı: ${escapeHTML(stock.sahibi || '-')}</small>`}</td>
-            <td>${escapeHTML(formatSheetSide(stock.en))} × ${escapeHTML(formatSheetSide(stock.boy))}</td>
+            <td>${escapeHTML(formatSheetSide(stock.en))} × ${escapeHTML(formatSheetSide(stock.boy))}${isNotchedSheet(stock) ? `<small>L şeklinde, eksik köşe ${escapeHTML(formatSheetSide(stock.kesikEn))} × ${escapeHTML(formatSheetSide(stock.kesikBoy))}</small>` : ''}</td>
             <td>${available}${reserved > 0 ? `<small>${escapeHTML(formatPrintQuantity(reserved))} adet iş emirlerine ayrılmış</small>` : ''}</td></tr>`;
     }).join('');
     updateCypnestSheetTotal();
@@ -11033,8 +11128,11 @@ async function copyCypnestFolderPath(folder) {
 }
 
 window.downloadCypnestSheetList = function() {
-    const { group, sheets } = getSelectedCypnestSheets();
-    if (!sheets.length) return alert('Aktarılacak en az bir sac seçin.');
+    const { group, sheets: selected } = getSelectedCypnestSheets();
+    if (!selected.length) return alert('Aktarılacak en az bir sac seçin.');
+    // The Excel list only has X and Y, so an L-shaped sheet would arrive as a whole one.
+    const sheets = selected.filter(({ stock }) => !isNotchedSheet(stock)), skipped = selected.length - sheets.length;
+    if (!sheets.length) return alert('L şeklindeki sac Excel listesine yazılamaz. DXF klasörünü kullanın.');
     const typed = plainText(document.getElementById('cypnest-sheet-margin').value), margin = typed ? parseTRAmount(typed) : NaN;
     if (!Number.isFinite(margin) || margin < 0 || margin > 100) return alert('Kenar boşluğu 0 ile 100 mm arasında olmalıdır.');
     const tooSmall = sheets.find(({ stock }) => Math.min(Number(stock.en), Number(stock.boy)) <= margin * 2);
@@ -11046,7 +11144,7 @@ window.downloadCypnestSheetList = function() {
         saveDB(true);
     }
     closeModal('modal-cypnest-sheets');
-    showToast({ type: 'success', title: 'Sac listesi hazır', message: `CypNest'te Plates Manage > Add okundan "Import from Excel" ile ${name} dosyasını seçin.` });
+    showToast({ type: skipped ? 'warning' : 'success', title: 'Sac listesi hazır', message: `CypNest'te Plates Manage > Add okundan "Import from Excel" ile ${name} dosyasını seçin.${skipped ? ` L şeklindeki ${skipped} sac listeye yazılmadı; onlar için DXF klasörünü kullanın.` : ''}` });
 };
 
 // ===== src/60-fatura-tahsilat.js =====
@@ -13807,15 +13905,15 @@ function printQuickSale(id) {
 function quickSaleCutInput(input, stock) {
     const en=Number(input.cut.en), boy=Number(input.cut.boy), count=Number(input.quantity);
     if (![en,boy].every(n => Number.isFinite(n) && n>0) || !Number.isSafeInteger(count) || count<1) throw new Error('Kesilen ölçüleri ve kullanılan plaka adedini girin.');
-    if (!((en<=Number(stock.en) && boy<=Number(stock.boy)) || (boy<=Number(stock.en) && en<=Number(stock.boy)))) throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
+    if (!doesPieceFitSheet({en,boy},stock)) throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
     const mode=input.cut.remainderMode || 'manual';
     if(!['auto','manual','none'].includes(mode))throw new Error('Kalan parçanın nasıl kaydedileceğini seçin.');
     let pieces=mode==='auto' ? rectangularSheetRemainders(stock,en,boy,count) : input.cut.pieces;
     if (!Array.isArray(pieces)) throw new Error('Kalan parçaları kontrol edin.');
     if(mode==='none' && pieces.length)throw new Error('Kalan yok seçiliyken kalan parça satırı bulunamaz.');
-    if(mode!=='none' && !pieces.length && en*boy<Number(stock.en)*Number(stock.boy))throw new Error('Kalan parçalar boş. Otomatik hesaplamayı seçin veya gerçek kalan ölçüleri girin. Kullanılabilir parça kalmadıysa bunu ayrıca seçin.');
+    if(mode!=='none' && !pieces.length && en*boy<getSheetArea(stock))throw new Error('Kalan parçalar boş. Otomatik hesaplamayı seçin veya gerçek kalan ölçüleri girin. Kullanılabilir parça kalmadıysa bunu ayrıca seçin.');
     const remainderArea=pieces.reduce((n,p)=>n+Number(p.en)*Number(p.boy)*Number(p.quantity),0);
-    if (!Number.isFinite(remainderArea) || remainderArea+en*boy*count>Number(stock.en)*Number(stock.boy)*count) throw new Error('Kesilen alan ve kalan parçalar kaynak sacın alanını aşıyor.');
+    if (!Number.isFinite(remainderArea) || remainderArea+en*boy*count>getSheetArea(stock)*count) throw new Error('Kesilen alan ve kalan parçalar kaynak sacın alanını aşıyor.');
     const basis=sheetWeightBasis(stock,input.cut.density),weight=roundMoney(basis.total*count/Number(stock.miktar));
     const manual=input.cut.remainingKg !== undefined && input.cut.remainingKg !== '';
     if (manual) {
@@ -13862,8 +13960,8 @@ function updateQuickSaleWeight() {
         if(stock&&old?.stokId===stock.id){stock={...stock};if(old.sheetCutId){const c=getDBArray('sacKesimleri').find(c=>c.id===old.sheetCutId);if(c){stock.miktar+=c.quantity;stock.kg+=c.consumedKg;}}else{stock[old.stokAlan]=Number(stock[old.stokAlan]||0)+old.stokMiktar;if(old.stockKg)stock.kg+=old.stockKg;if(old.stockPlateQty)stock.miktar+=old.stockPlateQty;}}
         const basis=sheetWeightBasis(stock,get('cut-density')),qty=Number(get('quantity')),en=Number(get('cut-en')),boy=Number(get('cut-boy'));
         if(!Number.isSafeInteger(qty)||qty<1||en<=0||boy<=0)throw new Error('Kesilen en, boy ve plaka adedini girin; KG hesabı burada görünecek.');
-        const weight=roundMoney(basis.total*qty/Number(stock.miktar)),area=Number(stock.en)*Number(stock.boy)*qty;
-        if(!((en<=stock.en&&boy<=stock.boy)||(boy<=stock.en&&en<=stock.boy)))throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
+        const weight=roundMoney(basis.total*qty/Number(stock.miktar)),area=getSheetArea(stock)*qty;
+        if(!doesPieceFitSheet({en,boy},stock))throw new Error('Kesilen ölçü kaynak saca sığmıyor.');
         const cut=roundMoney(weight*en*boy*qty/area);
         if(mode==='auto') {
             rectangularSheetRemainders(stock,en,boy,qty).forEach(p=>addQuickSaleCutRow(p,false));
@@ -16285,7 +16383,7 @@ function buildStockCheckFindings(database=db) {
         if(isDimensionedSheet(stock)&&stock.weightBasis==='estimate'&&Number(stock.miktar)>0&&Number(stock.kg)>0) {
             try {
                 const density=stock.weightDensity||sheetDensity(stock.cinsi);
-                const expected=roundMoney(Number(stock.en)*Number(stock.boy)*Number(stock.mm)*Number(stock.miktar)*density/1e9);
+                const expected=roundMoney(getSheetArea(stock)*Number(stock.mm)*Number(stock.miktar)*density/1e9);
                 if(Math.abs(expected-Number(stock.kg))>Math.max(.05,expected*.05))add(stock,`Tahmini ağırlık ölçü ve adetle uyuşmuyor: kayıtta ${Number(stock.kg).toLocaleString('tr-TR')} KG, ölçüye göre yaklaşık ${expected.toLocaleString('tr-TR')} KG. Tartım veya geçmiş stok düşümleri incelenmeli.`,'review');
             }catch(_){}
         }
@@ -16408,7 +16506,7 @@ function buildAccountCheckReport(database = db) {
         const issue = getQuickSaleLinkError(sale, database);
         if (issue) add('error', 'Hızlı Satış', sale.satisNo, issue, 'quicksale', sale.id);
         const cut=(database.sacKesimleri||[]).find(c=>c.id===sale.sheetCutId);
-        if(sale.status==='active'&&cut&&!cut.pieces?.length&&sale.cut?.remainderMode!=='none'&&Number(sale.cut?.en)*Number(sale.cut?.boy)<Number(cut.sourceEn)*Number(cut.sourceBoy))add('review','Hızlı Satış',sale.satisNo,'Kısmi kesimin kalan parçaları kaydedilmemiş. Gerçek kalan ölçüler kontrol edilmeli.','quicksale',sale.id);
+        if(sale.status==='active'&&cut&&!cut.pieces?.length&&sale.cut?.remainderMode!=='none'&&Number(sale.cut?.en)*Number(sale.cut?.boy)<getSheetArea({en:cut.sourceEn,boy:cut.sourceBoy,kesikEn:cut.sourceKesikEn,kesikBoy:cut.sourceKesikBoy}))add('review','Hızlı Satış',sale.satisNo,'Kısmi kesimin kalan parçaları kaydedilmemiş. Gerçek kalan ölçüler kontrol edilmeli.','quicksale',sale.id);
     }
     for (const cut of database.sacKesimleri || []) {
         const issue = getSheetCutLinkError(cut, database);

@@ -7472,6 +7472,9 @@ input[type="checkbox"] { accent-color: #255dc1; width: 16px; height: 16px; curso
 .sheet-cut-row { display:grid; grid-template-columns:1fr 1fr .65fr auto; align-items:end; gap:12px; padding:12px; border:1px solid var(--border); border-radius:10px; margin:12px 0; }
 .sheet-cut-row label { display:grid; gap:6px; font-size:13px; min-width:0; }
 .sheet-cut-row button { min-height:42px; }
+.sheet-cut-row label[hidden] { display:none; }
+.sheet-cut-row .sheet-cut-notch-toggle { display:flex; align-items:center; gap:8px; grid-column:1 / -1; justify-self:start; }
+.sheet-cut-notch-toggle input { width:18px; height:18px; }
 .sheet-cut-heading { margin-top:20px; }
 .sheet-cut-panel { margin-bottom:24px; }
 .sheet-cut-panel > h3 { margin-bottom:8px; }
@@ -7627,6 +7630,8 @@ body.print-preview-open .persistence-banner { display: none; }
 .cypnest-margin .form-control { width: 96px; min-height: 36px; padding: 4px 8px; text-align: right; }
 .cypnest-keep { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; }
 .cypnest-remnant { display: inline-flex; align-items: center; gap: 6px; }
+.cypnest-remnants .cypnest-remnant { flex-wrap: wrap; }
+.cypnest-notch { display: inline-flex; align-items: center; gap: 4px; }
 .cypnest-remnant .form-control { width: 96px; min-height: 34px; padding: 4px 8px; text-align: right; }
 .cypnest-result { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cypnest-result.is-warning { color: var(--alert); }

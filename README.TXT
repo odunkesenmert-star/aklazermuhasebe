@@ -361,3 +361,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - CypNest raporundan teklifte, parçalar sacın bir köşesinde kaldıysa iki kalan parça birden önerilir. İkisi de iş emrinde Kesim / Kalan Parça penceresine hazır gelir. "Kaldır" ile çıkarılır, "+ Kalan parça ekle" ile eklenir; çıkarılan parça kullanılan saca sayılır.
 - Aynı pencerede sacın alış ve satış KG fiyatı görünür; malzeme kârı (%) oradan yazılır. İşaretlenirse oran sonraki tekliflerde de önerilir (Ayarlar > Malzeme Kâr Oranı ile aynı ayardır).
 - Kâr yazılmazsa müşteriye verilen son fiyat, o yoksa alış fiyatı + ayardaki kâr önerilir.
+
+1.11.0 — L şeklinde kalan sac tek parça
+- Parçalar sacın bir köşesinde kaldıysa kalan sac L şeklinde tek parça önerilir ve stokta tek kayıt olur. En ve boy dıştan dışa ölçüdür; eksik köşe ayrıca yazılır. Ağırlık L alanına göre hesaplanır.
+- Kesim / Kalan Parça penceresinde ve CypNest raporu penceresinde "L" kutusu vardır. İşaret kaldırılırsa parça düz dikdörtgen olur; iki ayrı parça da elle yazılabilir.
+- L sacın DXF dosyası L şeklindedir, eksik köşe sağ alttadır. CypNest Excel listesi yalnızca en ve boy taşıdığı için L sac o listeye yazılmaz.
+- CypNest raporunda L sac kendiliğinden seçilmez, Sac listesinden seçilir. L sacın üzerine dizilen işte kalan parça elle yazılır.
+- Parça adı "1.5mmx48x48" gibi yazıldığında da kalınlık okunur; rapordaki kalınlıkla uyuşmazsa uyarı çıkar.

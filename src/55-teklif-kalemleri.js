@@ -56,7 +56,11 @@ function formatSheetSide(value) {
 // Pieces expected to be left over from the sheets of a line; they prepare the sheet-cut form of the order.
 function normalizeRemnants(remnants) {
     return (Array.isArray(remnants) ? remnants : []).slice(0, 50)
-        .map(piece => ({ en: roundMoney(piece?.en), boy: roundMoney(piece?.boy), quantity: Math.round(Number(piece?.quantity) || 0) }))
+        .map(piece => {
+            const [en, boy, kesikEn, kesikBoy] = ['en', 'boy', 'kesikEn', 'kesikBoy'].map(field => roundMoney(piece?.[field]));
+            const notch = kesikEn > 0 && kesikEn < en && kesikBoy > 0 && kesikBoy < boy ? { kesikEn, kesikBoy } : {};
+            return { en, boy, ...notch, quantity: Math.round(Number(piece?.quantity) || 0) };
+        })
         .filter(piece => piece.en > 0 && piece.boy > 0 && piece.quantity > 0);
 }
 
@@ -389,7 +393,7 @@ function updateQuoteItemPreview(container) {
         if (item.stokId) {
             const unitText = item.stockField === 'kg' ? 'KG' : 'plaka';
             row.querySelector('[data-stock-unit]').textContent = unitText;
-            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
+            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
             const cost = stock && stock.sahibiTipi !== 'musteri' ? getStockCostPerKg(stock) : 0;
             if (cost > 0 && item.unit === 'KG' && item.unitPrice > 0 && item.mode !== 'cost') {
                 const margin = roundMoney((item.unitPrice / cost - 1) * 100);

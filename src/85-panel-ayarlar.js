@@ -1344,7 +1344,7 @@ function buildStockCheckFindings(database=db) {
         if(isDimensionedSheet(stock)&&stock.weightBasis==='estimate'&&Number(stock.miktar)>0&&Number(stock.kg)>0) {
             try {
                 const density=stock.weightDensity||sheetDensity(stock.cinsi);
-                const expected=roundMoney(Number(stock.en)*Number(stock.boy)*Number(stock.mm)*Number(stock.miktar)*density/1e9);
+                const expected=roundMoney(getSheetArea(stock)*Number(stock.mm)*Number(stock.miktar)*density/1e9);
                 if(Math.abs(expected-Number(stock.kg))>Math.max(.05,expected*.05))add(stock,`Tahmini ağırlık ölçü ve adetle uyuşmuyor: kayıtta ${Number(stock.kg).toLocaleString('tr-TR')} KG, ölçüye göre yaklaşık ${expected.toLocaleString('tr-TR')} KG. Tartım veya geçmiş stok düşümleri incelenmeli.`,'review');
             }catch(_){}
         }
@@ -1467,7 +1467,7 @@ function buildAccountCheckReport(database = db) {
         const issue = getQuickSaleLinkError(sale, database);
         if (issue) add('error', 'Hızlı Satış', sale.satisNo, issue, 'quicksale', sale.id);
         const cut=(database.sacKesimleri||[]).find(c=>c.id===sale.sheetCutId);
-        if(sale.status==='active'&&cut&&!cut.pieces?.length&&sale.cut?.remainderMode!=='none'&&Number(sale.cut?.en)*Number(sale.cut?.boy)<Number(cut.sourceEn)*Number(cut.sourceBoy))add('review','Hızlı Satış',sale.satisNo,'Kısmi kesimin kalan parçaları kaydedilmemiş. Gerçek kalan ölçüler kontrol edilmeli.','quicksale',sale.id);
+        if(sale.status==='active'&&cut&&!cut.pieces?.length&&sale.cut?.remainderMode!=='none'&&Number(sale.cut?.en)*Number(sale.cut?.boy)<getSheetArea({en:cut.sourceEn,boy:cut.sourceBoy,kesikEn:cut.sourceKesikEn,kesikBoy:cut.sourceKesikBoy}))add('review','Hızlı Satış',sale.satisNo,'Kısmi kesimin kalan parçaları kaydedilmemiş. Gerçek kalan ölçüler kontrol edilmeli.','quicksale',sale.id);
     }
     for (const cut of database.sacKesimleri || []) {
         const issue = getSheetCutLinkError(cut, database);

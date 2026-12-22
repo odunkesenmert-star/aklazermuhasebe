@@ -72,13 +72,13 @@ function getCypnestSheetGroups() {
         if (!groups.has(key)) groups.set(key, { key, mm: Number(stock.mm), material: plainText(stock.cinsi) || 'Sac', sheets: [] });
         groups.get(key).sheets.push({ stock, available });
     });
-    groups.forEach(group => group.sheets.sort((a, b) => (a.stock.originCutId ? 1 : 0) - (b.stock.originCutId ? 1 : 0) || b.stock.en * b.stock.boy - a.stock.en * a.stock.boy));
+    groups.forEach(group => group.sheets.sort((a, b) => (a.stock.originCutId ? 1 : 0) - (b.stock.originCutId ? 1 : 0) || getSheetArea(b.stock) - getSheetArea(a.stock)));
     return [...groups.values()].sort((a, b) => a.mm - b.mm || a.material.localeCompare(b.material, 'tr'));
 }
 
 // The stock code comes first, so the sheet can be recognised in CypNest and found again in the stock list.
 function getCypnestSheetName(stock) {
-    return toPlainLetters([`${plainText(stock.kodu) || 'STOK'}${stock.originCutId && stock.partNo ? `-P${stock.partNo}` : ''}`, `${Number(stock.mm)}mm`, plainText(stock.cinsi), stock.originCutId ? 'KALAN' : '']
+    return toPlainLetters([`${plainText(stock.kodu) || 'STOK'}${stock.originCutId && stock.partNo ? `-P${stock.partNo}` : ''}`, `${Number(stock.mm)}mm`, plainText(stock.cinsi), stock.originCutId ? 'KALAN' : '', isNotchedSheet(stock) ? 'L' : '']
         .filter(Boolean).join(' ')).slice(0, 60);
 }
 
@@ -86,12 +86,12 @@ function getCypnestSheetName(stock) {
 function getCypnestPlateFiles(sheets) {
     const names = new Set();
     return sheets.map(({ stock, available }) => {
-        const parts = [stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', `${available}adet`, stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`];
+        const parts = [stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', `${available}adet`, stock.cinsi, `${stock.mm}mm`, getSheetFileSize(stock)];
         const base = parts.map(part => toPlainFileText(part).slice(0, 40)).filter(Boolean).join('_').replace(/^[^A-Za-z0-9]+/, '');
         let name = base;
         for (let copy = 2; names.has(name.toLowerCase()); copy++) name = `${base}_${copy}`;
         names.add(name.toLowerCase());
-        return { name: `${name}.dxf`, content: buildSheetDXF(stock.en, stock.boy) };
+        return { name: `${name}.dxf`, content: buildSheetDXF(stock) };
     });
 }
 
@@ -119,7 +119,7 @@ window.renderCypnestSheetExport = function() {
         const reserved = getReservedStockQuantity(stock.id, 'miktar'), owned = stock.sahibiTipi !== 'musteri';
         return `<tr><td><input type="checkbox" data-sheet-id="${escapeHTML(stock.id)}" aria-label="${escapeHTML(getCypnestSheetName(stock))} aktarılsın"${owned ? ' checked' : ''} onchange="updateCypnestSheetTotal()"></td>
             <td><strong>${escapeHTML(getCypnestSheetName(stock))}</strong>${owned ? '' : `<small>Müşteri malı: ${escapeHTML(stock.sahibi || '-')}</small>`}</td>
-            <td>${escapeHTML(formatSheetSide(stock.en))} × ${escapeHTML(formatSheetSide(stock.boy))}</td>
+            <td>${escapeHTML(formatSheetSide(stock.en))} × ${escapeHTML(formatSheetSide(stock.boy))}${isNotchedSheet(stock) ? `<small>L şeklinde, eksik köşe ${escapeHTML(formatSheetSide(stock.kesikEn))} × ${escapeHTML(formatSheetSide(stock.kesikBoy))}</small>` : ''}</td>
             <td>${available}${reserved > 0 ? `<small>${escapeHTML(formatPrintQuantity(reserved))} adet iş emirlerine ayrılmış</small>` : ''}</td></tr>`;
     }).join('');
     updateCypnestSheetTotal();
@@ -170,8 +170,11 @@ async function copyCypnestFolderPath(folder) {
 }
 
 window.downloadCypnestSheetList = function() {
-    const { group, sheets } = getSelectedCypnestSheets();
-    if (!sheets.length) return alert('Aktarılacak en az bir sac seçin.');
+    const { group, sheets: selected } = getSelectedCypnestSheets();
+    if (!selected.length) return alert('Aktarılacak en az bir sac seçin.');
+    // The Excel list only has X and Y, so an L-shaped sheet would arrive as a whole one.
+    const sheets = selected.filter(({ stock }) => !isNotchedSheet(stock)), skipped = selected.length - sheets.length;
+    if (!sheets.length) return alert('L şeklindeki sac Excel listesine yazılamaz. DXF klasörünü kullanın.');
     const typed = plainText(document.getElementById('cypnest-sheet-margin').value), margin = typed ? parseTRAmount(typed) : NaN;
     if (!Number.isFinite(margin) || margin < 0 || margin > 100) return alert('Kenar boşluğu 0 ile 100 mm arasında olmalıdır.');
     const tooSmall = sheets.find(({ stock }) => Math.min(Number(stock.en), Number(stock.boy)) <= margin * 2);
@@ -183,5 +186,5 @@ window.downloadCypnestSheetList = function() {
         saveDB(true);
     }
     closeModal('modal-cypnest-sheets');
-    showToast({ type: 'success', title: 'Sac listesi hazır', message: `CypNest'te Plates Manage > Add okundan "Import from Excel" ile ${name} dosyasını seçin.` });
+    showToast({ type: skipped ? 'warning' : 'success', title: 'Sac listesi hazır', message: `CypNest'te Plates Manage > Add okundan "Import from Excel" ile ${name} dosyasını seçin.${skipped ? ` L şeklindeki ${skipped} sac listeye yazılmadı; onlar için DXF klasörünü kullanın.` : ''}` });
 };

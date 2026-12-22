@@ -75,30 +75,35 @@ function parseCypnestReport(pages, fileName = '') {
 
 // A thickness written into the part name, e.g. "130xadetx8mm" → 8.
 function getThicknessFromName(name) {
-    const values = [...String(name || '').matchAll(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm(?![a-z])/gi)].map(match => Number(match[1].replace(',', '.'))).filter(value => value > 0 && value <= 40);
-    return values.length === 1 ? values[0] : null;
+    const text = String(name || '');
+    const values = [...text.matchAll(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm(?![a-z])/gi)].map(match => Number(match[1].replace(',', '.'))).filter(value => value > 0 && value <= 40);
+    if (values.length) return values.length === 1 ? values[0] : null;
+    // "1.5mmx48x48": the unit is followed by the two sides, so the first number is the thickness when it is the smallest.
+    const sized = text.match(/(?:^|[^\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*mm\s*x\s*(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/i)?.slice(1).map(value => Number(value.replace(',', '.')));
+    return sized && sized[0] > 0 && sized[0] <= 40 && sized[0] < Math.min(sized[1], sized[2]) ? sized[0] : null;
 }
 
-// Straight cuts: first the larger strip beyond the parts, along the length or along the width. When the parts leave
-// an L, a second cut keeps the piece beside them.
+// What is left beyond the parts: a strip along the length or along the width. When both are wide enough the parts
+// sit in one corner, and the sheet is kept in one piece as an L with that corner missing.
 function getPlannedRemnants([width, length], [usedWidth, usedLength]) {
     const keep = value => Math.floor((value - REMNANT_CUT_ALLOWANCE_MM) / 5) * 5;
     const usable = piece => piece.en >= REMNANT_MIN_SIDE_MM && piece.boy >= REMNANT_MIN_SIDE_MM;
     const top = { en: width, boy: keep(length - usedLength) }, side = { en: keep(width - usedWidth), boy: length };
-    const [first] = [top, side].filter(usable).sort((a, b) => b.en * b.boy - a.en * a.boy);
-    if (!first) return [];
-    const second = first === top ? { en: side.en, boy: keep(length - top.boy) } : { en: keep(width - side.en), boy: top.boy };
-    return [first, second].filter(usable);
+    if (usable(top) && usable(side)) return [{ en: width, boy: length, kesikEn: width - side.en, kesikBoy: length - top.boy }];
+    return [top, side].filter(usable);
 }
 
 const isKeptRemnant = ({ en, boy }) => en > 0 && boy > 0;
 
-// Pieces fit when each lies inside the sheet and the two can be separated by one straight line.
-function getRemnantFitError([width, length], pieces) {
-    const turned = pieces.map(({ en, boy }) => [[en, boy], [boy, en]].filter(([x, y]) => x <= width && y <= length));
-    if (turned.some(options => !options.length)) return `kalan parça ${width}×${length} mm plakaya sığmıyor.`;
-    if (pieces.reduce((sum, { en, boy }) => sum + en * boy, 0) >= width * length) return 'kalan parça plakanın tamamı olamaz.';
-    if (pieces.length === 2 && !turned[0].some(a => turned[1].some(b => a[0] + b[0] <= width || a[1] + b[1] <= length))) return `iki kalan parça birlikte ${width}×${length} mm plakaya sığmıyor.`;
+// Pieces fit when each lies inside the sheet and the two lie side by side, or one lies in the missing corner of the other.
+function getRemnantFitError([width, length], pieces, notch = {}) {
+    const sheet = { en: width, boy: length, ...notch };
+    try { pieces.forEach(readSheetNotch); } catch (error) { return error.message; }
+    if (pieces.some(piece => !doesPieceFitSheet(piece, sheet))) return `kalan parça ${width}×${length} mm plakaya sığmıyor.`;
+    if (pieces.reduce((sum, piece) => sum + getSheetArea(piece), 0) >= getSheetArea(sheet)) return 'kalan parça plakanın tamamı olamaz.';
+    const turned = pieces.map(({ en, boy, kesikEn = 0, kesikBoy = 0 }) => [[en, boy, kesikEn, kesikBoy], [boy, en, kesikBoy, kesikEn]].filter(([x, y]) => x <= width && y <= length));
+    const inCorner = (a, b) => a[2] > 0 && b[0] <= width - a[0] + a[2] && b[1] <= length - a[1] + a[3];
+    if (pieces.length === 2 && !turned[0].some(a => turned[1].some(b => a[0] + b[0] <= width || a[1] + b[1] <= length || inCorner(a, b) || inCorner(b, a)))) return `iki kalan parça birlikte ${width}×${length} mm plakaya sığmıyor.`;
     return '';
 }
 
@@ -159,17 +164,30 @@ function getCypnestStocks(group, customerId) {
         getAvailableStockQuantity(stock, 'miktar') >= sheets);
 }
 
+// A report only carries the outer size, so an L-shaped sheet is never chosen by itself: the job may need a whole one.
+function findCypnestStock(group, customerId) {
+    return getCypnestStocks(group, customerId).find(stock => stock.sahibiTipi !== 'musteri' && !isNotchedSheet(stock));
+}
+
+function getCypnestGroupStock(group) {
+    return group.source.startsWith('stock:') ? getDBArray('stoklar').find(item => String(item.id) === group.source.slice(6)) || null : null;
+}
+
 function calculateCypnestGroup(group) {
-    const stock = group.source.startsWith('stock:') ? getDBArray('stoklar').find(item => String(item.id) === group.source.slice(6)) || null : null;
+    const stock = getCypnestGroupStock(group);
     const [width, length] = group.plate;
+    // The missing corner is measured along the stock card's own sides, which the report may give in the other order.
+    const turned = stock && Number(stock.en) !== width;
+    const notch = isNotchedSheet(stock) ? { kesikEn: Number(turned ? stock.kesikBoy : stock.kesikEn), kesikBoy: Number(turned ? stock.kesikEn : stock.kesikBoy) } : {};
+    const sheetArea = getSheetArea({ en: width, boy: length, ...notch });
     let density = 7850, unknownMaterial = false;
     try { density = stock?.weightDensity || sheetDensity(stock ? stock.cinsi : group.material); }
     catch (_) { unknownMaterial = true; }
-    const plateKg = stock && getStockPlateWeight(stock) > 0 ? getStockPlateWeight(stock) : width * length * group.realThickness * density / 1e9;
+    const plateKg = stock && getStockPlateWeight(stock) > 0 ? getStockPlateWeight(stock) : sheetArea * group.realThickness * density / 1e9;
     const result = { stock, sheets: 0, seconds: 0, pieces: 0, partsKg: 0, usedKg: 0, fullKg: 0, remnants: [], unknownMaterial, error: '' };
     group.nests.forEach(nest => {
         const kept = nest.remnants.filter(isKeptRemnant);
-        const fitError = getRemnantFitError(group.plate, kept);
+        const fitError = getRemnantFitError(group.plate, kept, notch);
         if (fitError) result.error = `${nest.name}: ${fitError}`;
         result.sheets += nest.sheets;
         result.seconds += nest.seconds * nest.sheets;
@@ -177,8 +195,8 @@ function calculateCypnestGroup(group) {
         // CypNest weighs the parts with the thickness it was given, as mild steel.
         result.partsKg += nest.parts.reduce((sum, part) => sum + part.kg * part.quantity, 0) * nest.sheets * (group.realThickness / nest.thickness) * (density / 7850);
         result.fullKg += plateKg * nest.sheets;
-        result.usedKg += plateKg * nest.sheets * (1 - kept.reduce((sum, { en, boy }) => sum + en * boy, 0) / (width * length));
-        kept.forEach(({ en, boy }) => result.remnants.push({ en, boy, quantity: nest.sheets }));
+        result.usedKg += plateKg * nest.sheets * (1 - kept.reduce((sum, piece) => sum + getSheetArea(piece), 0) / sheetArea);
+        kept.forEach(piece => result.remnants.push({ ...piece, quantity: nest.sheets }));
     });
     ['partsKg', 'usedKg', 'fullKg'].forEach(field => { result[field] = roundMoney(result[field]); });
     result.minutes = roundMoney(result.seconds / 60);
@@ -236,7 +254,7 @@ function showCypnestImport(files) {
     if (!result.groups.length) return alert(`Seçilen dosyalarda CypNest kesim raporu bulunamadı.\n${result.warnings.join('\n')}`);
     const customerId = document.getElementById('quote-customer').value;
     result.groups.forEach(group => {
-        const stock = getCypnestStocks(group, customerId).find(item => item.sahibiTipi !== 'musteri');
+        const stock = findCypnestStock(group, customerId);
         if (stock) { group.source = `stock:${stock.id}`; group.material = plainText(stock.cinsi); }
     });
     cypnestImport = result;
@@ -245,6 +263,12 @@ function showCypnestImport(files) {
 }
 
 window.showCypnestImport = showCypnestImport;
+
+const CYPNEST_SIDE_LABELS = Object.freeze({ en: 'en', boy: 'boy', kesikEn: 'eksik köşe en', kesikBoy: 'eksik köşe boy' });
+
+function renderCypnestRemnantSide(piece, side, [index, nestIndex, pieceIndex]) {
+    return `<input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça ${CYPNEST_SIDE_LABELS[side]} (mm)" value="${escapeHTML(piece[side])}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, '${side}', this.value)">`;
+}
 
 function renderCypnestImport() {
     const customerId = document.getElementById('quote-customer').value;
@@ -259,7 +283,7 @@ function renderCypnestImport() {
             <div class="cypnest-fields">
                 <label>Gerçek kalınlık (mm)<input type="number" class="form-control" min="0.1" step="any" value="${escapeHTML(group.realThickness)}" onchange="updateCypnestGroup(${index}, 'realThickness', this.value)"></label>
                 <label>Sac<select class="form-control" onchange="updateCypnestGroup(${index}, 'source', this.value)">
-                    ${stocks.map(stock => option(`stock:${stock.id}`, `Stoktan: ${getStockDisplayCode(stock)} ${plainText(stock.cinsi)} · ${getAvailableStockQuantity(stock, 'miktar')} plaka`)).join('')}
+                    ${stocks.map(stock => option(`stock:${stock.id}`, `Stoktan: ${getStockDisplayCode(stock)} ${plainText(stock.cinsi)}${isNotchedSheet(stock) ? ' · L şeklinde' : ''} · ${getAvailableStockQuantity(stock, 'miktar')} plaka`)).join('')}
                     ${option('typed', stocks.length ? 'Stoktan düşme, cinsini yazayım' : 'Stokta bu ölçü yok, cinsini yazayım')}
                     ${option('customer', 'Malzeme müşteriden')}
                 </select></label>
@@ -268,11 +292,13 @@ function renderCypnestImport() {
             </div>
             <table class="cypnest-sheets"><thead><tr><th scope="col">Yerleşim</th><th scope="col">Plaka</th><th scope="col">Süre</th><th scope="col">Parça</th><th scope="col">Kalan parça (mm)</th></tr></thead><tbody>
                 ${group.nests.map((nest, nestIndex) => `<tr><td>${escapeHTML(nest.name)}</td><td>${nest.sheets}</td><td>${escapeHTML(formatCypnestDuration(nest.seconds))}</td><td>${nest.parts.reduce((sum, part) => sum + part.quantity, 0)}</td>
-                    <td><div class="cypnest-remnants">${nest.remnants.map((piece, pieceIndex) => `<span class="cypnest-remnant"><input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça en (mm)" value="${escapeHTML(piece.en)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'en', this.value)"> × <input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça boy (mm)" value="${escapeHTML(piece.boy)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'boy', this.value)"><button type="button" class="quote-item-link" aria-label="${pieceIndex + 1}. kalan parçayı çıkar" onclick="removeCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex})">Kaldır</button></span>`).join('')}
+                    <td><div class="cypnest-remnants">${nest.remnants.map((piece, pieceIndex) => `<span class="cypnest-remnant">${renderCypnestRemnantSide(piece, 'en', [index, nestIndex, pieceIndex])} × ${renderCypnestRemnantSide(piece, 'boy', [index, nestIndex, pieceIndex])}<label class="cypnest-notch"><input type="checkbox"${piece.kesikEn === undefined ? '' : ' checked'} aria-label="${pieceIndex + 1}. kalan parça L şeklinde" onchange="toggleCypnestNotch(${index}, ${nestIndex}, ${pieceIndex}, this.checked)"> L</label><button type="button" class="quote-item-link" aria-label="${pieceIndex + 1}. kalan parçayı çıkar" onclick="removeCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex})">Kaldır</button></span>${piece.kesikEn === undefined ? '' : `<span class="cypnest-remnant"><span>Eksik köşe</span>${renderCypnestRemnantSide(piece, 'kesikEn', [index, nestIndex, pieceIndex])} × ${renderCypnestRemnantSide(piece, 'kesikBoy', [index, nestIndex, pieceIndex])}</span>`}`).join('')}
                     ${nest.remnants.length < 2 ? `<button type="button" class="quote-item-link" onclick="addCypnestRemnant(${index}, ${nestIndex})">+ Kalan parça ekle</button>` : ''}</div></td></tr>`).join('')}
             </tbody></table>
             <p class="cypnest-result" data-result aria-live="polite"></p>
             <p class="cypnest-price" data-price aria-live="polite" hidden></p>
+            ${group.source === 'typed' && stocks.some(isNotchedSheet) ? '<p class="field-help">Bu ölçüde L şeklinde kalan sac da var. İşi onun üzerine dizdiyseniz Sac listesinden seçin.</p>' : ''}
+            ${isNotchedSheet(getCypnestGroupStock(group)) ? '<p class="field-help">Bu sac L şeklinde. Kalan parça kendiliğinden hesaplanmaz; "+ Kalan parça ekle" ile yazabilirsiniz.</p>' : ''}
             ${usesStock ? '<p class="field-help">Kalan ölçü, iş emrinde Kesim / Kalan Parça açılınca hazır gelir; kesimden sonra ölçüp düzeltebilirsiniz.</p>' : ''}
         </section>`;
     }).join('');
@@ -326,6 +352,14 @@ function isValidMaterialMargin(margin) {
     return Number.isFinite(margin) && margin >= 0 && margin <= 1000;
 }
 
+// The report does not tell where the parts lie on an L-shaped sheet, so its leftover is typed in after measuring.
+function setCypnestSource(group, source) {
+    const wasNotched = isNotchedSheet(getCypnestGroupStock(group));
+    group.source = source;
+    const notched = isNotchedSheet(getCypnestGroupStock(group));
+    if (notched !== wasNotched) group.nests.forEach(nest => { nest.remnants = notched ? [] : getPlannedRemnants(nest.plate, nest.used); });
+}
+
 window.updateCypnestGroup = function(index, field, value, render = true) {
     const group = cypnestImport?.groups[index];
     if (!group) return;
@@ -333,9 +367,10 @@ window.updateCypnestGroup = function(index, field, value, render = true) {
         const thickness = Number(value);
         if (!(thickness > 0) || thickness > 100) { alert('Geçerli bir kalınlık yazın.'); return renderCypnestImport(); }
         group.realThickness = thickness;
-        const stock = getCypnestStocks(group, document.getElementById('quote-customer').value).find(item => item.sahibiTipi !== 'musteri');
-        if (group.source !== 'customer') group.source = stock ? `stock:${stock.id}` : 'typed';
-    } else group[field] = field === 'material' ? plainText(value) : value;
+        const stock = findCypnestStock(group, document.getElementById('quote-customer').value);
+        if (group.source !== 'customer') setCypnestSource(group, stock ? `stock:${stock.id}` : 'typed');
+    } else if (field === 'source') setCypnestSource(group, value);
+    else group[field] = field === 'material' ? plainText(value) : value;
     if (render) renderCypnestImport(); else updateCypnestResults();
 };
 
@@ -344,6 +379,14 @@ window.updateCypnestRemnant = function(index, nestIndex, pieceIndex, side, value
     if (!piece) return;
     piece[side] = Math.max(0, Number(value) || 0);
     updateCypnestResults();
+};
+
+window.toggleCypnestNotch = function(index, nestIndex, pieceIndex, notched) {
+    const piece = cypnestImport?.groups[index]?.nests[nestIndex]?.remnants[pieceIndex];
+    if (!piece) return;
+    if (notched) Object.assign(piece, { kesikEn: 0, kesikBoy: 0 });
+    else { delete piece.kesikEn; delete piece.kesikBoy; }
+    renderCypnestImport();
 };
 
 window.addCypnestRemnant = function(index, nestIndex) {
@@ -400,12 +443,15 @@ window.applyCypnestImport = function() {
 };
 
 // --- Sheet and remnant DXF ---
-// Plain R12 text: one closed rectangle in millimetres, lower left corner at 0,0.
-function buildSheetDXF(en, boy) {
+// Plain R12 text: one closed outline in millimetres, lower left corner at 0,0. An L misses its lower right corner,
+// where the user's own layouts start.
+function buildSheetDXF({ en, boy, kesikEn, kesikBoy }) {
     const width = Number(en), height = Number(boy);
     if (![width, height].every(value => Number.isFinite(value) && value > 0)) throw new Error('DXF için sacın en ve boy ölçüsü gerekli.');
     // The width lies along X and the length along Y, as in the user's own CypNest layouts (1500 × 3000).
-    const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+    const notched = isNotchedSheet({ kesikEn, kesikBoy }), inner = width - Number(kesikEn), step = Number(kesikBoy);
+    if (notched && !(inner > 0 && step < height)) throw new Error('Eksik köşe, sacın en ve boyundan küçük olmalıdır.');
+    const corners = [[0, 0], ...(notched ? [[inner, 0], [inner, step], [width, step]] : [[width, 0]]), [width, height], [0, height]];
     const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, width, 20, height, 0, 'ENDSEC',
         0, 'SECTION', 2, 'ENTITIES', 0, 'POLYLINE', 8, '0', 66, 1, 70, 1, 10, 0, 20, 0, 30, 0,
         ...corners.flatMap(([x, y]) => [0, 'VERTEX', 8, '0', 10, x, 20, y, 30, 0]),
@@ -421,13 +467,17 @@ function toPlainFileText(value) {
     return toPlainLetters(value).replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+function getSheetFileSize(stock) {
+    return `${stock.en}x${stock.boy}${isNotchedSheet(stock) ? '-L' : ''}`;
+}
+
 function getSheetDXFName(stock) {
-    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
+    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, getSheetFileSize(stock)].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
 }
 
 window.downloadSheetDXF = function(stockId) {
     const stock = getDBArray('stoklar').find(item => String(item.id) === String(stockId));
     if (!stock) return alert('Stok kaydı bulunamadı.');
-    try { downloadTextFile(getSheetDXFName(stock), buildSheetDXF(stock.en, stock.boy), 'application/dxf'); }
+    try { downloadTextFile(getSheetDXFName(stock), buildSheetDXF(stock), 'application/dxf'); }
     catch (error) { alert(error.message); }
 };

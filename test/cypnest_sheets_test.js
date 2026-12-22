@@ -75,5 +75,14 @@ function readRows(files, window) {
     assert.deepEqual(readRows(readZip(saved.at(-1).content, crc32), w)[1], ['STK-3 1.5mm Celik & <ozel>', 1500, 3000, 2.5, 2]);
     assert.equal(w.validateAndNormalizeDB(JSON.stringify(db())).ayarlar.cypnestKenarBoslugu, 2.5); w.openCypnestSheetExport(); assert.equal(margin.value, '2.5');
 
+    console.log('An L-shaped sheet keeps its shape in the DXF and never enters the Excel list');
+    db().stoklar = [sheet(1), sheet(2, { originCutId: 9, partNo: 1, miktar: 1, kesikEn: 1000, kesikBoy: 1500 })]; db().isEmirleri = [];
+    w.openCypnestSheetExport(); assert.match(d.getElementById('cypnest-sheet-rows').textContent, /L şeklinde, eksik köşe 1000 × 1500/);
+    reply = { success: true, path: 'x' }; await w.saveCypnestPlateFolder(); const drawn = sent.at(-1).files[1]; assert.equal(drawn.name, 'STK-2_Parca1_1adet_ST37_5mm_1500x3000-L.dxf');
+    const pairs = drawn.content.split('\r\n'), corners = []; for (let i = 0; i < pairs.length - 1; i += 2) if (pairs[i].trim() === '0' && pairs[i + 1] === 'VERTEX') corners.push([Number(pairs[i + 5]), Number(pairs[i + 7])]);
+    assert.deepEqual(corners, [[0, 0], [500, 0], [500, 1500], [1500, 1500], [1500, 3000], [0, 3000]]);
+    w.openCypnestSheetExport(); w.downloadCypnestSheetList(); assert.equal(readRows(readZip(saved.at(-1).content, crc32), w).length, 2); assert.match(toasts.at(-1).message, /L şeklindeki 1 sac listeye yazılmadı/);
+    w.openCypnestSheetExport(); d.querySelector('#cypnest-sheet-rows [data-sheet-id="1"]').checked = false; const before = saved.length; w.downloadCypnestSheetList(); assert.match(alerts.at(-1), /DXF klasörünü kullanın/); assert.equal(saved.length, before);
+
     console.log('CypNest sac listesi testi geçti.'); w.close();
 })().catch(error => { console.error(error); process.exit(1); });
