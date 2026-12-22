@@ -7635,4 +7635,8 @@ body.print-preview-open .persistence-banner { display: none; }
 #quote-followup-tbody small { display: block; margin-top: 3px; color: var(--text-muted); }
 #cypnest-sheet-rows small { display: block; margin-top: 2px; color: var(--text-muted); }
 #cypnest-sheet-rows input[type="checkbox"] { width: 18px; height: 18px; }
-#modal-cypnest-sheets .cypnest-fields { margin-bottom: 14px; }
+#modal-cypnest-sheets .cypnest-fields { align-items: end; margin-bottom: 14px; }
+.toast-message { overflow-wrap: anywhere; }
+.cypnest-excel .btn { margin-bottom: 8px; }
+.cypnest-excel { margin-top: 12px; font-size: 12px; }
+.cypnest-excel summary { width: fit-content; padding: 4px 0; color: var(--text-muted); cursor: pointer; }

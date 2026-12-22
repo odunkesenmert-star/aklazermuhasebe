@@ -350,3 +350,9 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Yalnızca kullanılabilir adet aktarılır, iş emirlerine ayrılan saclar katılmaz. Müşteri malı saclar işaretsiz gelir. Aynı liste ikinci kez eklenirse saclar CypNest'te iki kat görünür; önce eski liste silinmelidir.
 - Sac DXF'inde en X, boy Y yönündedir (1500 x 3000). Önceki sürümlerde sac yan geliyordu.
 - Stok satırındaki DXF düğmesinin ve alınan faturaların görünmeyen simgeleri düzeltildi.
+
+1.9.1 — CypNest'e DXF klasörü
+- Stoklar ekranındaki "CypNest'e aktar" düğmesi, seçilen her sac için bir DXF yazar ve klasörü açar (Belgeler\AkLazerBelgeler\CypNest). CypNest'te mavi + okundan Plates Manage > Import Remnant File ile açılır. Her aktarma yeni bir klasördür.
+- Adet dosya adındadır. CypNest her DXF'i 1 adet ekler; fazlası Qty sütununa elle yazılır. Kalınlık ve malzeme CypNest'te seçilir.
+- Excel listesi aynı pencerede ikinci seçenektir. CypNest bu dosyayı yalnızca Microsoft Excel kurulu bilgisayarda okur.
+- Teklif ve ödeme hatırlatma pencerelerindeki metni kopyala düğmeleri masaüstü programında çalışır.

@@ -218,6 +218,36 @@ function makeSafeFileName(value) {
         .slice(0, 80) || 'belge';
 }
 
+// The page only sends names and drawings; where they are written is decided here.
+function validateCypnestPlates(files) {
+    if (!Array.isArray(files) || !files.length) throw new Error('Yazılacak sac yok.');
+    if (files.length > 500) throw new Error('Bir seferde en fazla 500 sac yazılabilir.');
+    const names = new Set();
+    return files.map(file => {
+        const name = String(file?.name || ''), content = String(file?.content || '');
+        if (name.length > 150 || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.dxf$/.test(name) || names.has(name.toLowerCase())) throw new Error(`DXF dosya adı geçersiz: ${name.slice(0, 80)}`);
+        if (!content || content.length > 100000) throw new Error(`DXF içeriği geçersiz: ${name}`);
+        names.add(name.toLowerCase());
+        return { name, content };
+    });
+}
+
+// Every export gets its own new folder, so sheets that have left the stock never mix with current ones.
+function writeCypnestPlates(title, files) {
+    const root = path.join(app.getPath('documents'), 'AkLazerBelgeler', 'CypNest');
+    const base = path.join(root, `${makeSafeFileName(title || 'Saclar')}_${localTimeStamp()}`);
+    let directory = base;
+    for (let copy = 2; fs.existsSync(directory); copy++) directory = `${base}_${copy}`;
+    fs.mkdirSync(directory, { recursive: true });
+    try {
+        files.forEach(({ name, content }) => fs.writeFileSync(path.join(directory, name), content, 'utf-8'));
+    } catch (error) {
+        fs.rmSync(directory, { recursive: true, force: true });
+        throw error;
+    }
+    return directory;
+}
+
 function padDatePart(value) {
     return String(value).padStart(2, '0');
 }
@@ -338,7 +368,10 @@ function createWindow() {
     win.webContents.on('will-navigate', (event, navigationURL) => {
         if (!isTrustedAppURL(navigationURL)) event.preventDefault();
     });
-    win.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    // Everything stays refused except the app's own copy buttons, which may write plain text to the clipboard.
+    win.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
+        callback(permission === 'clipboard-sanitized-write' && isTrustedAppURL(webContents?.getURL?.() || ''));
+    });
     // win.webContents.openDevTools(); // Açık tutulabilir istenirse
 }
 
@@ -485,6 +518,18 @@ app.whenReady().then(() => {
             return { success: true, files };
         } catch (error) {
             console.error('CypNest raporu okuma hatası:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('cypnest-dxf-klasoru', async (event, payload = {}) => {
+        try {
+            assertTrustedSender(event);
+            const directory = writeCypnestPlates(payload.title, validateCypnestPlates(payload.files));
+            const openError = await shell.openPath(directory);
+            return { success: true, path: directory, opened: !openError };
+        } catch (error) {
+            console.error('CypNest DXF klasörü hatası:', error);
             return { success: false, error: error.message };
         }
     });

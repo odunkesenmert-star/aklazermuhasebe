@@ -624,7 +624,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
-    'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'in okuduğu Excel dosyasına yazılır.' },
+    'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'te açılacak DXF dosyaları olarak bir klasöre yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
@@ -10781,7 +10781,7 @@ window.downloadSheetDXF = function(stockId) {
 };
 
 // ===== src/59-cypnest-saclar.js =====
-// AK LAZER ERP — Stoktaki sacları CypNest'in sac listesine aktarma: Excel dosyası üretimi ve aktarma penceresi.
+// AK LAZER ERP — Stoktaki sacları CypNest'in sac listesine aktarma: DXF klasörü, Excel dosyası ve aktarma penceresi.
 // Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
 
 // --- Minimal .xlsx writer: an uncompressed ZIP with one worksheet, laid out like CypNest's own sample file ---
@@ -10865,6 +10865,19 @@ function getCypnestSheetName(stock) {
         .filter(Boolean).join(' ')).slice(0, 60);
 }
 
+// One drawing per stock row. A DXF cannot carry a quantity, so it is written in the file name, right after the stock code.
+function getCypnestPlateFiles(sheets) {
+    const names = new Set();
+    return sheets.map(({ stock, available }) => {
+        const parts = [stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', `${available}adet`, stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`];
+        const base = parts.map(part => toPlainFileText(part).slice(0, 40)).filter(Boolean).join('_').replace(/^[^A-Za-z0-9]+/, '');
+        let name = base;
+        for (let copy = 2; names.has(name.toLowerCase()); copy++) name = `${base}_${copy}`;
+        names.add(name.toLowerCase());
+        return { name: `${name}.dxf`, content: buildSheetDXF(stock.en, stock.boy) };
+    });
+}
+
 // X is the sheet's width and Y its length, the way the user's own CypNest reports are laid out (1500 × 3000).
 function getCypnestSheetRows(sheets, margin) {
     return [['PlateName', 'X', 'Y', 'Gap', 'Amount'],
@@ -10906,6 +10919,39 @@ window.updateCypnestSheetTotal = function() {
     document.getElementById('cypnest-sheet-total').textContent = `${sheets.length} satır · ${sheets.reduce((sum, sheet) => sum + sheet.available, 0)} sac`;
 };
 
+// The usual way: CypNest reads DXF sheets by itself, while its Excel import needs Microsoft Excel on the computer.
+window.saveCypnestPlateFolder = async function() {
+    const { group, sheets } = getSelectedCypnestSheets();
+    if (!sheets.length) return alert('Aktarılacak en az bir sac seçin.');
+    if (!window.electronAPI?.saveCypnestPlates) return alert('DXF klasörü yalnızca masaüstü uygulamasında oluşturulabilir.');
+    const button = document.getElementById('cypnest-sheet-save');
+    button.disabled = true;
+    try {
+        const title = [`${group.mm}mm`, group.material].map(toPlainFileText).filter(Boolean).join('_');
+        const response = await window.electronAPI.saveCypnestPlates({ title, files: getCypnestPlateFiles(sheets) });
+        if (!response?.success) return alert(`DXF klasörü oluşturulamadı: ${response?.error || 'Bilinmeyen hata'}`);
+        closeModal('modal-cypnest-sheets');
+        showToast({
+            type: 'success', title: `${sheets.length} DXF hazır`, duration: 20000,
+            message: `CypNest'te mavi + okundan Plates Manage > Import Remnant File ile bu dosyaları seçin. Klasör: ${response.path}`,
+            actions: [{ label: 'Klasör yolunu kopyala', onClick: () => copyCypnestFolderPath(response.path) }]
+        });
+    } catch (error) {
+        alert(`DXF klasörü oluşturulamadı: ${error.message}`);
+    } finally {
+        button.disabled = false;
+    }
+};
+
+async function copyCypnestFolderPath(folder) {
+    try {
+        await navigator.clipboard.writeText(folder);
+        showToast({ type: 'success', title: 'Klasör yolu kopyalandı', message: "CypNest'in dosya penceresinde Dosya adı kutusuna yapıştırıp Enter'a basın." });
+    } catch {
+        alert(`Yol kopyalanamadı. Klasör: ${folder}`);
+    }
+}
+
 window.downloadCypnestSheetList = function() {
     const { group, sheets } = getSelectedCypnestSheets();
     if (!sheets.length) return alert('Aktarılacak en az bir sac seçin.');
@@ -10920,7 +10966,7 @@ window.downloadCypnestSheetList = function() {
         saveDB(true);
     }
     closeModal('modal-cypnest-sheets');
-    showToast({ type: 'success', title: 'Sac listesi hazır', message: `CypNest'te sac listesinden "Excel'den Toplu Ekle" ile ${name} dosyasını seçin.` });
+    showToast({ type: 'success', title: 'Sac listesi hazır', message: `CypNest'te Plates Manage > Add okundan "Import from Excel" ile ${name} dosyasını seçin.` });
 };
 
 // ===== src/60-fatura-tahsilat.js =====

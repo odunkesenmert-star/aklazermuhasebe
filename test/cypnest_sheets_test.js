@@ -1,4 +1,4 @@
-// Stoktaki sacların CypNest sac listesine aktarılması: gruplama, seçim, yön, Excel dosyasının yapısı.
+// Stoktaki sacların CypNest sac listesine aktarılması: gruplama, seçim, yön, DXF klasörü, Excel dosyasının yapısı.
 const assert = require('node:assert/strict'), fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
@@ -46,6 +46,20 @@ function readRows(files, window) {
     const boxes = [...d.querySelectorAll('#cypnest-sheet-rows [data-sheet-id]')]; assert.deepEqual(boxes.map(box => [box.dataset.sheetId, box.checked]), [['1', true], ['4', false], ['2', true]]);
     assert.equal(d.getElementById('cypnest-sheet-total').textContent, `2 satır · ${free + 1} sac`);
 
+    console.log('One DXF per stock row, with the quantity in its name');
+    await w.saveCypnestPlateFolder(); assert.match(alerts.at(-1), /masaüstü uygulamasında/);
+    const sent = [], toasts = []; let reply = { success: true, path: 'C:\\Belgeler\\CypNest\\5mm' };
+    w.electronAPI = { saveCypnestPlates: async payload => { sent.push(payload); return reply; } };
+    w.eval('showToast = config => window.__toast(config)'); w.__toast = config => toasts.push(config);
+    const plate = file => { const pairs = file.content.split('\r\n'), at = pairs.indexOf('$EXTMAX'); return [file.name, Number(pairs[at + 2]), Number(pairs[at + 4])]; };
+    await w.saveCypnestPlateFolder(); assert.equal(sent[0].title, '5mm_ST37');
+    assert.deepEqual([...sent[0].files].map(plate), [[`STK-1_${free}adet_ST37_5mm_1500x3000.dxf`, 1500, 3000], ['STK-2_Parca1_1adet_ST37_5mm_1500x860.dxf', 1500, 860]]);
+    assert.match(toasts.at(-1).message, /Import Remnant File/); assert.equal(d.getElementById('modal-cypnest-sheets').classList.contains('active'), false);
+    const odd = extra => ({ stock: sheet(1, extra), available: 2 }), names = [...w.getCypnestPlateFiles([odd({}), odd({}), odd({ kodu: '..\\Çelik/ş' }), odd({ kodu: '' })])].map(file => file.name);
+    assert.deepEqual(names, ['STK-1_2adet_ST37_5mm_1500x3000.dxf', 'STK-1_2adet_ST37_5mm_1500x3000_2.dxf', 'Celik-s_2adet_ST37_5mm_1500x3000.dxf', '2adet_ST37_5mm_1500x3000.dxf']);
+    w.openCypnestSheetExport(); reply = { success: false, error: 'Disk dolu' }; await w.saveCypnestPlateFolder(); assert.match(alerts.at(-1), /Disk dolu/);
+    assert.equal(d.getElementById('modal-cypnest-sheets').classList.contains('active'), true); assert.equal(d.getElementById('cypnest-sheet-save').disabled, false);
+
     console.log('The Excel file holds what CypNest expects');
     w.downloadCypnestSheetList(); const { name, content } = saved.at(-1); assert.match(name, /^CypNest-Sac-Listesi_5mm_ST37_\d{4}-\d\d-\d\d\.xlsx$/);
     const files = readZip(content, crc32); assert.match(files['xl/workbook.xml'], /<sheet name="ImportSheet"/);
@@ -56,7 +70,7 @@ function readRows(files, window) {
     w.openCypnestSheetExport(); assert.equal(select.value.startsWith('5|'), true, 'The last choice is kept');
     const count = saved.length, margin = d.getElementById('cypnest-sheet-margin');
     for (const wrong of ['', '-1', 'abc', '101']) { margin.value = wrong; w.downloadCypnestSheetList(); assert.match(alerts.at(-1), /Kenar boşluğu/); }
-    d.querySelectorAll('#cypnest-sheet-rows input').forEach(box => { box.checked = false; }); w.downloadCypnestSheetList(); assert.match(alerts.at(-1), /en az bir sac/); assert.equal(saved.length, count);
+    d.querySelectorAll('#cypnest-sheet-rows input').forEach(box => { box.checked = false; }); w.downloadCypnestSheetList(); assert.match(alerts.at(-1), /en az bir sac/); alerts.length = 0; await w.saveCypnestPlateFolder(); assert.match(alerts.at(-1), /en az bir sac/); assert.equal(saved.length, count);
     select.value = [...select.options][0].value; w.renderCypnestSheetExport(); margin.value = '2,5'; w.downloadCypnestSheetList();
     assert.deepEqual(readRows(readZip(saved.at(-1).content, crc32), w)[1], ['STK-3 1.5mm Celik & <ozel>', 1500, 3000, 2.5, 2]);
     assert.equal(w.validateAndNormalizeDB(JSON.stringify(db())).ayarlar.cypnestKenarBoslugu, 2.5); w.openCypnestSheetExport(); assert.equal(margin.value, '2.5');
