@@ -5,12 +5,16 @@ const path = require('path');
 const projectRoot = path.join(__dirname, '..');
 const packageData = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
 
-const requiredProjectFiles = packageData.build.files.filter(entry => !entry.startsWith('node_modules/'));
+const requiredProjectFiles = packageData.build.files.filter(entry => !/^!?node_modules\//.test(entry));
 requiredProjectFiles.forEach(relativePath => {
     const absolutePath = path.join(projectRoot, relativePath);
     assert.ok(fs.existsSync(absolutePath), `Paketleme için gerekli dosya eksik: ${relativePath}`);
     assert.ok(fs.statSync(absolutePath).isFile(), `Paketleme girdisi dosya olmalı: ${relativePath}`);
 });
+
+// The PDF reader needs exactly these two files; its optional drawing library must stay out of the package.
+['pdf.min.mjs', 'pdf.worker.min.mjs'].forEach(name => assert.ok(packageData.build.files.includes(`node_modules/pdfjs-dist/legacy/build/${name}`) && fs.existsSync(path.join(projectRoot, 'node_modules/pdfjs-dist/legacy/build', name)), `PDF okuyucu dosyası eksik: ${name}`));
+assert.ok(packageData.build.files.includes('!node_modules/@napi-rs/**'), 'PDF çizim kütüphanesi pakete girmemeli.');
 
 assert.strictEqual(packageData.build.asar, true, 'Uygulama kaynakları ASAR paketi içinde dağıtılmalı.');
 assert.strictEqual(packageData.build.mac.identity, undefined, 'macOS yapılandırması ad-hoc imzayı zorlamamalı.');

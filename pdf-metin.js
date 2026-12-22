@@ -10,8 +10,9 @@ async function readPdfText(filePath) {
     const stats = fs.statSync(filePath);
     if (!stats.isFile() || path.extname(filePath).toLowerCase() !== '.pdf') throw new Error('Yalnızca PDF dosyası okunabilir.');
     if (stats.size > MAX_PDF_BYTES) throw new Error('PDF 30 MB sınırını aşıyor.');
-    const library = path.join(__dirname, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.min.mjs');
-    const pdfjs = await import(pathToFileURL(library).href);
+    const library = name => pathToFileURL(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'legacy', 'build', name)).href;
+    const pdfjs = await import(library('pdf.min.mjs'));
+    pdfjs.GlobalWorkerOptions.workerSrc = library('pdf.worker.min.mjs');
     const task = pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(filePath)), verbosity: 0, isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
     try {
         const document = await task.promise;
