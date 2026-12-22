@@ -570,8 +570,7 @@ function getOrderStockUsage(order) {
 }
 
 function orderReservesStock(order, part = order) {
-    const status = order?.durum || 'Beklemede';
-    return part?.stokDusuldu !== true && (status === 'Beklemede' || status === 'Üretimde');
+    return part?.stokDusuldu !== true && isOpenOrder(order || {});
 }
 
 // An L-shaped sheet is kept as its outer size (en × boy) plus the size of the missing corner (kesikEn × kesikBoy).

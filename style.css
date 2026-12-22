@@ -7656,3 +7656,23 @@ body.print-preview-open .persistence-banner { display: none; }
 .cypnest-excel .btn { margin-bottom: 8px; }
 .cypnest-excel { margin-top: 12px; font-size: 12px; }
 .cypnest-excel summary { width: fit-content; padding: 4px 0; color: var(--text-muted); cursor: pointer; }
+
+/* İş takibi: aşama süzgeçleri, teslim tarihi ve teslim fişi */
+.order-stage-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.order-stage-filter { min-height: 38px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.order-stage-filter span { margin-left: 4px; color: var(--text-main); }
+.order-stage-filter:hover, .order-stage-filter.active { color: var(--primary); background: rgba(var(--primary-rgb), .08); border-color: rgba(var(--primary-rgb), .3); }
+.order-stage-filter.has-late span { color: var(--alert); }
+.order-due { display: inline-flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.order-due strong { font-size: 13px; font-weight: 600; }
+.order-due small { font-size: 11px; color: var(--text-muted); }
+.order-due.is-late small, .order-due.is-late strong { color: var(--alert); font-weight: 700; }
+.order-due.is-today small, .order-due.is-soon small { color: var(--warning); font-weight: 700; }
+.order-due.is-ready small { color: var(--info); font-weight: 700; }
+#dashboard-pending-tbody .order-due { display: flex; margin-top: 5px; }
+#order-tracking-fields small { display: block; margin-top: 5px; color: var(--text-muted); font-size: 12px; }
+.delivery-slip-lines { display: grid; gap: 8px; margin-bottom: 10px; }
+.delivery-slip-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 92px 42px; gap: 8px; align-items: center; }
+.delivery-slip-row .btn { min-width: 0; padding: 0; }
+@media (max-width: 560px) { .delivery-slip-row { grid-template-columns: minmax(0, 1fr) 82px 42px; } .delivery-slip-row > [data-field="ad"] { grid-column: 1 / -1; } }
+.badge.primary { background-color: rgba(var(--primary-rgb), 0.12); color: var(--primary); border: 1px solid rgba(var(--primary-rgb), 0.3); }

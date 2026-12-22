@@ -102,7 +102,7 @@ const DB_NUMERIC_FIELDS = {
         'subTotalBeforeDiscount', 'discountPercent', 'discountAmount', 'subTotal', 'taxRate', 'tax', 'total',
         'profitNetRevenue', 'costMaterial', 'costMachineMinutes', 'costMachineRate', 'costMachine',
         'costLaborHours', 'costLaborRate', 'costLabor', 'costExternal', 'costShipping', 'costOther',
-        'costScrapRecovery', 'costTotal', 'grossProfit', 'profitMargin'
+        'costScrapRecovery', 'costTotal', 'grossProfit', 'profitMargin', 'gercekSureDk'
     ],
     fireler: ['miktar', 'kg', 'mm', 'en', 'boy'],
     personeller: ['maas', 'varsayilanCalismaGunu'],
@@ -157,6 +157,11 @@ function normalizeDBRecord(key, item) {
                 : [];
         }
         if (record.quoteItems !== undefined) record.quoteItems = getQuoteItems(record);
+        if (record.terminTarihi !== undefined) record.terminTarihi = normalizeOrderDueDate(record.terminTarihi);
+        if (record.teslimFisi !== undefined) {
+            record.teslimFisi = normalizeDeliverySlip(record.teslimFisi);
+            if (!record.teslimFisi) delete record.teslimFisi;
+        }
         if (record.revizyonlar !== undefined) record.revizyonlar = getQuoteRevisions(record);
         if (record.stockLines !== undefined) {
             record.stockLines = Array.isArray(record.stockLines)

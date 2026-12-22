@@ -35,6 +35,8 @@ function calculateQuoteItem(line = {}) {
     if (priced.mode === 'cost') {
         Object.assign(item, { partsCost: priced.partsCost, laborHours: priced.laborHours, laborRate: priced.laborRate, marginPercent: priced.marginPercent, unitCost: priced.unitCost });
     }
+    const parts = normalizeItemParts(line.parts);
+    if (parts.length) item.parts = parts;
     if (stokId) {
         Object.assign(item, {
             stokId,
@@ -305,7 +307,7 @@ function getQuoteItemRowHTML(line = {}) {
     const text = value => value === undefined || value === null ? '' : escapeHTML(value);
     const unit = QUOTE_ITEM_UNITS.includes(line.unit) ? line.unit : 'adet';
     const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? text(line[field]) : fallback}" oninput="quoteItemChanged(this)"></div>`;
-    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" onkeydown="handleQuoteItemRowKey(event)">
+    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" data-parts="${text(line.parts?.length ? JSON.stringify(line.parts) : '')}" onkeydown="handleQuoteItemRowKey(event)">
         <div class="quote-item-main">
             <span class="quote-item-index" aria-hidden="true"></span>
             <div class="quote-item-name">
@@ -356,6 +358,7 @@ function readQuoteItemRow(row) {
     if (line.mode === 'cost') Object.assign(line, { partsCost: money('partsCost'), laborHours: number('laborHours'), laborRate: money('laborRate'), marginPercent: number('marginPercent') });
     if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: number('stockQuantity'), materialKey: row.dataset.materialKey || '' });
     if (row.dataset.stokId && row.dataset.remnants) line.remnants = JSON.parse(row.dataset.remnants);
+    if (row.dataset.parts) line.parts = JSON.parse(row.dataset.parts);
     return line;
 }
 

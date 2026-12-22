@@ -355,7 +355,7 @@ function getFilteredOrdersForReport() {
         rows = rows.filter(item => [item.orderNo, item.customerName, item.description, item.durum, item.quoteNo]
             .some(value => normalizeLookupText(value).includes(search)));
     }
-    return filterByReportDate('orders', rows);
+    return filterByReportDate('orders', filterOrdersByStage(rows));
 }
 
 function getFilteredProfitabilityOrders() {
@@ -424,8 +424,10 @@ function enhanceQuoteSections() {
 }
 
 const ORDER_STATUS_TRANSITIONS = {
-    'Beklemede': ['Üretimde', 'Teslim Edildi', 'İptal'],
-    'Üretimde': ['Teslim Edildi', 'İptal'],
+    'Beklemede': ['Üretimde', 'Hazır', 'Teslim Edildi', 'İptal'],
+    'Üretimde': ['Hazır', 'Teslim Edildi', 'İptal'],
+    // A finished job can go back to the machine, for example when a piece turns out to be missing.
+    'Hazır': ['Üretimde', 'Teslim Edildi', 'İptal'],
     'Teslim Edildi': ['İptal'],
     'İptal': []
 };
@@ -503,7 +505,7 @@ function getQuoteFingerprint(quoteData) {
         ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
             [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : []),
         ...(getQuoteItems(quoteData).length ? [getQuoteItems(quoteData).map(line =>
-            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
+            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : []), ...(line.parts ? [JSON.stringify(line.parts)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
     ]);
 }
 
@@ -580,6 +582,8 @@ function convertQuoteToOrder(quote) {
         stokRezerveMiktar: stockUsage?.quantity || 0,
         stokRezerveAlan: stockUsage?.field || '',
         stokRezervasyonTarihi: stockUsage || stockLines.length ? formatTRDateTime() : '',
+        // "5 iş günü" on the quote becomes a date the shop can follow; it can be changed under İş Takibi.
+        terminTarihi: getDueDateFromTerm(quote.teslimSuresi),
         statusHistory: [{ status: 'Beklemede', date: formatTRDateTime() }]
     };
     ['teklifNo', 'revizyonlar', 'ilkTarih', 'hatirlatmaTarihi'].forEach(field => delete order[field]);
@@ -623,7 +627,7 @@ window.approveQuoteAsOrder = function() {
         addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
         addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
         saveDB();
-        alert(`Teklif otomatik kaydedildi: ${getQuoteDisplayNo(quote)}\nİş Emri Oluşturuldu: ${order.orderNo}`);
+        alert(`Teklif otomatik kaydedildi: ${getQuoteDisplayNo(quote)}\nİş Emri Oluşturuldu: ${order.orderNo}${order.terminTarihi ? `\nTeslim tarihi: ${order.terminTarihi}` : ''}`);
     });
 }
 
@@ -639,7 +643,7 @@ window.approveSavedQuoteAsOrder = function(id) {
     addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
     saveDB();
     closeModal('modal-quote-detail');
-    alert(`İş emri oluşturuldu: ${order.orderNo}`);
+    alert(`İş emri oluşturuldu: ${order.orderNo}${order.terminTarihi ? `\nTeslim tarihi: ${order.terminTarihi}` : ''}`);
 };
 
 window.setQuoteStatus = function(id, status) {
@@ -1333,7 +1337,12 @@ function renderOrders() {
         updateNotifications(); // Update bell badge
         
         const orders = getFilteredOrdersForReport();
-        const reversedOrders = applyListSort('orders', [...orders].reverse(), {
+        renderOrderListFilters();
+        // Filtered lists answer "what comes first", so the nearest promised day is on top.
+        const listed = [...orders].reverse();
+        if (orderListFilter !== 'all') listed.sort(compareOrdersByDue);
+        const reversedOrders = applyListSort('orders', listed, {
+            due: item => { const due = getOrderDue(item).date; return due ? parseTRDate(due) : null; },
             number: item => item.orderNo || '',
             customer: item => item.customerName || '',
             description: item => item.description || item.islemTipi || '',
@@ -1373,19 +1382,21 @@ function renderOrders() {
                     <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:10px;">${operationMeta.shortLabel}</span>
                     ${o.islemTipi === 'hammadde' ? `${escapeHTML(o.kgAmount || 0)} KG Satış` : escapeHTML(o.description || '-')}
                 </td>
+                <td>${getOrderDueHTML(o)}</td>
                 <td style="text-align:right; font-weight:600; color:var(--success);">${formatCurrency(o.total)}</td>
-                <td style="text-align:center;"><span class="badge ${o.durum === 'Teslim Edildi' ? 'success' : 'warning'}">${escapeHTML(o.durum || 'Beklemede')}</span></td>
+                <td style="text-align:center;">${getOrderStatusBadge(o.durum)}</td>
                 <td style="text-align:right;">
                     <div class="order-action-stack">
                         <button class="btn btn-outline order-row-action-button" aria-label="Bağlı kayıtları aç" title="Bağlı teklif, cari, stok, fatura ve ödemeleri aç" onclick="openOrderHistory(${o.id})"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Bağlantılar</span></button>
                         <button class="btn btn-outline order-row-action-button" aria-label="Kârlılık detayını aç" title="İş emri kârlılık detayını aç" onclick="openOrderProfitability(${o.id})"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Kârlılık</span></button>
                         ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>` : ''}
-                        <button class="btn btn-outline order-row-action-button" aria-label="İş emri durumunu değiştir" title="İş emri durumunu değiştir" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Durumu Değiştir</span></button>
+                        ${o.durum === 'Hazır' || o.durum === 'Teslim Edildi' ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Teslim fişi hazırla" title="Teslim fişi hazırla ve yazdır" onclick="openDeliverySlip(${o.id})"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i><span>Teslim Fişi</span></button>` : ''}
+                        <button class="btn btn-outline order-row-action-button" aria-label="İş takibi: durum, teslim tarihi ve gerçek süre" title="Durum, teslim tarihi ve gerçek süre" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>İş Takibi</span></button>
                     </div>
                 </td>
             </tr>
         `;
-        }).join('') : renderTableEmptyState(7, 'Henüz iş emri kaydı yok.', 'Onaylanan teklifler iş emri olarak burada görünecek.', 'fa-clipboard-list');
+        }).join('') : (orderListFilter === 'all' ? renderTableEmptyState(8, 'Henüz iş emri kaydı yok.', 'Onaylanan teklifler iş emri olarak burada görünecek.', 'fa-clipboard-list') : renderTableEmptyState(8, 'Bu listede iş emri yok.', 'Hepsini görmek için Tümü düğmesine basın.', 'fa-clipboard-check'));
         updateReportSelectionUI('orders');
     } catch(e) {
         console.error("renderOrders error:", e);
@@ -1557,6 +1568,7 @@ window.openOrderProfitability = function(id) {
             ? 'Müşteri malzemesi olduğu için otomatik maliyet sıfırdır.'
             : (stock ? `${stock.cinsi || 'Stok'} birim maliyetinden başlangıç değeri oluşturuldu.` : 'Bağlı stok bulunmadığı için maliyeti manuel girin.');
     }
+    document.getElementById('profitability-minutes-help').textContent = getOrderTimeSummary(order);
     window.updateProfitabilityPreview();
     openModal('modal-order-profitability');
 };
@@ -1603,6 +1615,11 @@ window.saveOrderProfitability = function() {
         return alert('Fire geri kazanım değeri toplam maliyetten büyük olamaz.');
     }
 
+    // Minutes corrected here are the real machine time as well, so both windows always show the same number.
+    if (Number(order.gercekSureDk) > 0 || values.costMachineMinutes !== getOrderProfitability(order).costMachineMinutes) {
+        if (values.costMachineMinutes > 0) order.gercekSureDk = roundMoney(values.costMachineMinutes);
+        else delete order.gercekSureDk;
+    }
     applyOrderProfitability(order, values, 'Kesin');
     order.costUpdatedAt = formatTRDateTime();
     order.costConfirmedAt = order.costUpdatedAt;
@@ -1623,6 +1640,14 @@ window.openOrderStatusModal = function(id) {
     const allowedStatuses = [currentStatus, ...(ORDER_STATUS_TRANSITIONS[currentStatus] || [])];
     statusSelect.innerHTML = allowedStatuses.map(status => `<option value="${escapeHTML(status)}">${escapeHTML(status)}</option>`).join('');
     statusSelect.value = currentStatus;
+    document.getElementById('order-status-title').textContent = `İş Takibi · ${order.orderNo || 'İş emri'}`;
+    const cancelled = currentStatus === 'İptal', fields = document.getElementById('order-tracking-fields');
+    fields.dataset.orderId = String(order.id);
+    fields.hidden = cancelled;
+    const due = normalizeOrderDueDate(order.terminTarihi);
+    document.getElementById('input-order-due').value = due ? toDateInputValue(parseTRDate(due)) : '';
+    document.getElementById('input-order-minutes').value = Number(order.gercekSureDk) > 0 ? order.gercekSureDk : '';
+    updateOrderTimeHint();
     openModal('modal-order-status');
 }
 
@@ -1734,6 +1759,9 @@ window.openOrderHistory = function(id) {
         }
     }
     
+    const timeText = getOrderTimeSummary(order), dueText = normalizeOrderDueDate(order.terminTarihi);
+    if (dueText) infoText += `<br><span>Teslim tarihi: <strong>${escapeHTML(dueText)}</strong> · ${escapeHTML(getOrderDue(order).label)}</span>`;
+    if (timeText) infoText += `<br><span>Makine süresi: ${escapeHTML(timeText)}</span>`;
     if (infoText !== '') {
         matDetailsText.innerHTML = infoText;
         matInfoContainer.style.display = 'block';
@@ -1747,7 +1775,7 @@ window.openOrderHistory = function(id) {
         historyHTML = order.statusHistory.map(h => `
             <tr>
                 <td style="color:var(--text-muted);">${escapeHTML(h.date || '-')}</td>
-                <td><span class="badge ${h.status === 'Beklemede' ? 'warning' : (h.status === 'Üretimde' ? 'primary' : (h.status === 'Teslim Edildi' ? 'success' : 'alert'))}">${escapeHTML(h.status || '-')}</span></td>
+                <td>${getOrderStatusBadge(h.status || '-')}</td>
             </tr>
         `).join('');
     } else {
@@ -1759,7 +1787,7 @@ window.openOrderHistory = function(id) {
             </tr>
             <tr>
                 <td style="color:var(--text-muted);">${formatTRDate()}</td>
-                <td><span class="badge ${order.durum === 'Beklemede' ? 'warning' : (order.durum === 'Üretimde' ? 'primary' : (order.durum === 'Teslim Edildi' ? 'success' : 'alert'))}">${escapeHTML(order.durum || 'Beklemede')} (Güncel)</span></td>
+                <td>${getOrderStatusBadge(order.durum, ' (Güncel)')}</td>
             </tr>
         `;
     }
@@ -1775,8 +1803,16 @@ window.updateOrderStatus = function() {
     if (!order) return alert('İş emri bulunamadı.');
 
     const oldStatus = order.durum || 'Beklemede';
+    const tracking = newStatus === 'İptal' ? null : readOrderTrackingForm(order);
+    if (tracking?.error) return alert(tracking.error);
     if (oldStatus === newStatus) {
+        const changes = applyOrderTracking(order, tracking);
         closeModal('modal-order-status');
+        if (!changes.length) return;
+        addAuditLog('Güncellendi', 'İş Emri', order.id, `${order.orderNo || '-'} / ${changes.join(' / ')}`);
+        saveDB();
+        renderOrders();
+        showToast({ type: 'success', title: `${order.orderNo || 'İş emri'} güncellendi`, message: changes.join(' · ') });
         return;
     }
     const allowedTransitions = ORDER_STATUS_TRANSITIONS[oldStatus] || [];
@@ -1835,7 +1871,10 @@ window.updateOrderStatus = function() {
         }
 
         const impacts = [];
+        const trackingChanges = applyOrderTracking(order, tracking);
         order.durum = newStatus;
+        if (newStatus === 'Hazır') order.hazirTarihi = formatTRDateTime();
+        else if (newStatus === 'Üretimde') delete order.hazirTarihi;
         if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
         order.statusHistory.push({
             status: newStatus,
@@ -1917,13 +1956,16 @@ window.updateOrderStatus = function() {
         }
         if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
 
-        addAuditLog('Durum Değişti', 'İş Emri', order.id, `${order.orderNo || '-'} / ${oldStatus} -> ${newStatus}`);
+        addAuditLog('Durum Değişti', 'İş Emri', order.id, `${[order.orderNo || '-', `${oldStatus} -> ${newStatus}`, ...trackingChanges].join(' / ')}`);
         saveDB();
         renderStoklar();
         closeModal('modal-order-status');
         showImpactSummary(`${order.orderNo || 'İş emri'}: ${newStatus}`, impacts, {
             message: impacts.length ? 'İş emri ve bağlı kayıtlar güncellendi.' : 'İş emri durumu güncellendi; cari, kasa veya stok etkisi oluşmadı.',
-            actions: [{ label: 'Bağlı kayıtları aç', onClick: () => openOrderHistory(order.id) }]
+            actions: [
+                ...(newStatus === 'Hazır' || movingToDelivered ? [{ label: 'Teslim fişi hazırla', onClick: () => openDeliverySlip(order.id) }] : []),
+                { label: 'Bağlı kayıtları aç', onClick: () => openOrderHistory(order.id) }
+            ]
         });
     };
 

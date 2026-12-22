@@ -225,10 +225,12 @@ function buildCypnestQuoteItems(groups, customerId, margin = null) {
         const thickness = `${formatPrintQuantity(group.realThickness)} mm`;
         const customerMaterial = isCypnestCustomerMaterial(group);
         const key = `${thickness}|${customerMaterial}`;
-        if (!cutting.has(key)) cutting.set(key, { name: `Lazer Kesim ${thickness}`, unit: 'dk', quantity: 0, pieces: 0, customerMaterial });
+        if (!cutting.has(key)) cutting.set(key, { name: `Lazer Kesim ${thickness}`, unit: 'dk', quantity: 0, pieces: 0, customerMaterial, parts: new Map() });
         const cut = cutting.get(key);
         cut.quantity = roundMoney(cut.quantity + result.minutes);
         cut.pieces += result.pieces;
+        // The part list travels with the line and fills the delivery slip of the order.
+        group.nests.forEach(nest => nest.parts.forEach(part => cut.parts.set(part.name, (cut.parts.get(part.name) || 0) + part.quantity * nest.sheets)));
         const billed = !customerMaterial;
         if (!billed && !result.stock) return;
         const item = { name: `${customerMaterial ? 'Müşteri malzemesi ' : ''}${plainText(result.stock?.cinsi || group.material)} ${thickness}`, unit: billed ? 'KG' : 'plaka', quantity: billed ? result.billedKg : result.sheets };
@@ -238,8 +240,8 @@ function buildCypnestQuoteItems(groups, customerId, margin = null) {
         if (same) same.quantity = roundMoney(same.quantity + item.quantity);
         else materials.push(item);
     });
-    const cuts = [...cutting.values()].map(({ pieces, customerMaterial, ...item }) => ({
-        ...item, note: `${formatPrintQuantity(pieces)} parça${customerMaterial ? ' · malzeme müşteriden' : ''}`,
+    const cuts = [...cutting.values()].map(({ pieces, customerMaterial, parts, ...item }) => ({
+        ...item, parts: normalizeItemParts([...parts].map(([name, quantity]) => ({ name, quantity }))), note: `${formatPrintQuantity(pieces)} parça${customerMaterial ? ' · malzeme müşteriden' : ''}`,
         // A price given earlier for this thickness wins; otherwise the general cutting price is offered.
         unitPrice: suggestQuoteItemPrice(customerId, item, history) || suggestQuoteItemPrice(customerId, { ...item, name: 'Lazer Kesim' }, history)
     }));

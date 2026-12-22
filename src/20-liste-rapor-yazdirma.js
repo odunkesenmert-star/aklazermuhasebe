@@ -610,7 +610,7 @@ const LIST_SORT_STATE = {};
 
 const LIST_SORT_TABLES = Object.freeze({
     accounts: { tbodyId: 'accounts-tbody', columns: { 'Firma / Cari': 'name', 'İletişim': 'contact', 'Bakiye': 'balance', 'Durum': 'status' } },
-    orders: { tbodyId: 'orders-tbody', columns: { 'İş Emri No': 'number', 'Müşteri': 'customer', 'İş Açıklaması': 'description', 'Tutar': 'amount', 'Durum': 'status' } },
+    orders: { tbodyId: 'orders-tbody', columns: { 'İş Emri No': 'number', 'Müşteri': 'customer', 'İş Açıklaması': 'description', 'Teslim': 'due', 'Tutar': 'amount', 'Durum': 'status' } },
     inventory: { tbodyId: 'inventory-tbody', columns: { 'Kod': 'code', 'Cinsi / Kalite': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Miktar (Plaka)': 'quantity', 'Ağırlık (KG)': 'weight', 'Sahibi': 'owner', 'KG Birim Fiyatı (₺)': 'cost', 'Toplam Maliyet (₺)': 'totalCost' } },
     scraps: { tbodyId: 'scraps-tbody', columns: { 'Cinsi': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Sahibi': 'owner', 'Tarih': 'date' } },
     expenses: { tbodyId: 'expenses-tbody', columns: { 'Tarih': 'date', 'Kategori': 'category', 'Açıklama': 'description', 'Tutar': 'amount' } },
@@ -1193,7 +1193,7 @@ function getListReport(type) {
             type: 'orders',
             title: 'İş Emirleri',
             dateRangeLabel: getReportDateRangeLabel('orders'),
-            headers: ['İş Emri No', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Tutar', 'Durum'],
+            headers: ['İş Emri No', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Teslim Tarihi', 'Tutar', 'Durum'],
             rows: [...getFilteredOrdersForReport()].reverse().map(o => ({
                 id: String(o.id),
                 values: [
@@ -1201,6 +1201,7 @@ function getListReport(type) {
                     o.tarih || '-',
                     o.customerName || '-',
                     o.islemTipi === 'hammadde' ? `${o.kgAmount || 0} KG Satış` : (o.description || '-'),
+                    [getOrderDue(o).date, getOrderDue(o).label].filter(Boolean).join(' · ') || '-',
                     formatCurrency(o.total || 0),
                     o.durum || 'Beklemede'
                 ]

@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.11.1">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.11.1">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.11.1"></script>
-    <script src="app.js?v=1.11.1" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.12.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.12.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.12.0"></script>
+    <script src="app.js?v=1.12.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -122,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.11.1</strong>
+                <strong id="app-version">v1.12.0</strong>
             </div>
         </aside>
 
@@ -260,6 +260,15 @@
                                 <span id="dashboard-attention-count" class="dashboard-attention-count">Sorun yok</span>
                             </div>
                             <div class="dashboard-alert-list">
+                                <button type="button" id="dashboard-alert-orders" class="dashboard-alert-card overdue" onclick="openUrgentOrders()" hidden>
+                                    <div class="dashboard-alert-icon"><i class="fa-solid fa-truck-fast"></i></div>
+                                    <div>
+                                        <span>Teslim Tarihi</span>
+                                        <strong id="dash-order-due-count">0</strong>
+                                        <small id="dash-order-due-detail"></small>
+                                    </div>
+                                    <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
+                                </button>
                                 <button type="button" id="dashboard-alert-overdue" class="dashboard-alert-card overdue" onclick="navigateTo('accounts')">
                                     <div class="dashboard-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
                                     <div>
@@ -636,6 +645,7 @@
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('orders')" aria-label="Seçilen iş emirlerini yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
                             </div>
                         </div>
+                        <div id="orders-stage-filters" class="order-stage-filters" role="group" aria-label="İş emirlerini aşamaya göre süz"></div>
                         <div class="account-statement-panel report-date-panel" data-report-date-panel="orders">
                             <div class="account-statement-copy">
                                 <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> İş Emri Tarih Aralığı</div>
@@ -666,6 +676,7 @@
 	                                    <th>İş Emri No</th>
                                     <th>Müşteri</th>
                                     <th>İş Açıklaması</th>
+                                    <th>Teslim</th>
                                     <th>Tutar</th>
                                     <th>Durum</th>
                                     <th>İşlem</th>
@@ -2783,7 +2794,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.11.1</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.12.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER sürüm adresine bağlanılır.</small>
                             </div>
@@ -3042,15 +3053,52 @@
             </div>
             <input type="hidden" id="input-order-id">
             <div class="form-group">
-                <label>Durum Seç</label>
+                <label for="input-order-status">Durum</label>
                 <select id="input-order-status" class="form-control">
                     <option value="Beklemede">Beklemede</option>
                     <option value="Üretimde">Üretimde</option>
+                    <option value="Hazır">Hazır</option>
                     <option value="Teslim Edildi">Teslim Edildi</option>
                     <option value="İptal">İptal</option>
                 </select>
             </div>
+            <div id="order-tracking-fields">
+                <div class="form-group">
+                    <label for="input-order-due">Teslim tarihi</label>
+                    <input type="date" id="input-order-due" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="input-order-minutes">Gerçek makine süresi (dakika)</label>
+                    <input type="number" id="input-order-minutes" class="form-control" min="0" step="any" placeholder="Kesim bitince yazın" oninput="updateOrderTimeHint()">
+                    <small id="order-minutes-hint" aria-live="polite"></small>
+                    <small>Müşterinin fiyatını değiştirmez, yalnızca işin maliyetini ve kârını düzeltir.</small>
+                </div>
+            </div>
             <button class="btn btn-primary w-100 mt-4" onclick="updateOrderStatus()">Güncelle</button>
+        </div>
+    </div>
+
+    <!-- Teslim Fişi Modal -->
+    <div id="modal-delivery-slip" class="modal-overlay">
+        <div class="modal-content glass-panel">
+            <div class="flex-between mb-4">
+                <h3 id="delivery-slip-title">Teslim Fişi</h3>
+                <button type="button" class="btn-close" onclick="requestCloseModal('modal-delivery-slip')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <input type="hidden" id="delivery-slip-order-id">
+            <p class="finance-note">Müşteri: <strong id="delivery-slip-customer">-</strong></p>
+            <div class="form-row">
+                <div class="form-group"><label for="delivery-slip-date">Teslim tarihi</label><input type="date" id="delivery-slip-date" class="form-control"></div>
+                <div class="form-group"><label for="delivery-slip-receiver">Teslim alan</label><input type="text" id="delivery-slip-receiver" class="form-control" maxlength="120" placeholder="İsim, isteğe bağlı"></div>
+            </div>
+            <div id="delivery-slip-lines" class="delivery-slip-lines"></div>
+            <button type="button" class="btn btn-outline" onclick="addDeliverySlipLine()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Satır ekle</button>
+            <div class="info-slip-total"><span>Toplam</span><strong id="delivery-slip-total" aria-live="polite">-</strong></div>
+            <div class="form-group"><label for="delivery-slip-note">Not</label><textarea id="delivery-slip-note" class="form-control" rows="2" maxlength="500" placeholder="İsteğe bağlı"></textarea></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline modal-cancel-action" onclick="requestCloseModal('modal-delivery-slip')">Vazgeç</button>
+                <button type="button" class="btn btn-primary modal-submit-action" onclick="saveDeliverySlip()"><i class="fa-solid fa-print" aria-hidden="true"></i> Kaydet ve Yazdır</button>
+            </div>
         </div>
     </div>
 
@@ -3130,6 +3178,7 @@
                     <div class="form-group">
                         <label>Makine Süresi (Dakika)</label>
                         <input type="number" id="input-profit-machine-minutes" class="form-control" min="0" step="0.01" oninput="updateProfitabilityPreview()">
+                        <small id="profitability-minutes-help"></small>
                     </div>
                     <div class="form-group">
                         <label>Makine Dakika Maliyeti (₺)</label>

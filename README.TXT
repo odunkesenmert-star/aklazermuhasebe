@@ -374,3 +374,11 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - CypNest raporunda müşterinin stoktaki sacı seçilince malzeme KG toplamı ve "Müşteriye yazılacak" seçeneği görünmez; malzeme zaten ücretlendirilmiyordu.
 - Stokta aynı ölçüde L sac varsa CypNest raporu penceresi bunu her zaman hatırlatır; rapor L sacı da düz 1500 x 3000 yazar.
 - L sac seçilince kalan parça yazılmazsa sacın tamamının kullanılmış sayılacağı pencerede yazar.
+
+1.12.0 — İş takibi ve teslim fişi
+- İş emrine teslim tarihi yazılır. Teklifteki "5 iş günü", "1 hafta" gibi teslim süresinden kendiliğinden hesaplanır (hafta sonu atlanır, resmi tatiller hesaba katılmaz); İş Takibi penceresinden değiştirilir.
+- İş Emirleri listesinde Teslim sütunu ve Geciken, Bugün yetişecek, Hazır düğmeleri vardır. Geciken ve bugün yetişecek işler gösterge panelinde ve zil bildirimlerinde de görünür.
+- Yeni "Hazır" aşaması: iş bitti, müşterinin alması bekleniyor. Stok ayrılmış kalır; cari borcu ve stok düşümü teslimde yapılır. Gerekirse iş yeniden Üretimde aşamasına alınır.
+- Gerçek makine süresi İş Takibi penceresine yazılır ve teklifteki süreyle karşılaştırılır. Müşterinin fiyatını değiştirmez, işin maliyetini ve kârını düzeltir.
+- Teslim fişi: parça adları ve adetleri CypNest raporundan hazır gelir, değiştirilebilir, fiyat yazmaz, imza yeri vardır. Fatura veya sevk irsaliyesi yerine geçmez. Bu sürümden önce hazırlanan tekliflerde parça listesi bulunmaz, adlar elle yazılır.
+- Önceki sürümler "Hazır" aşamasını tanımaz. Aynı veriyi kullanan bütün bilgisayarlar güncellenmelidir.

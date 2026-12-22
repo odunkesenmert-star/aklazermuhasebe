@@ -305,7 +305,7 @@ window.renderStatModal = function() {
             isPayable ? 'fa-building-circle-exclamation' : 'fa-wallet');
     } else if (window.currentStatType === 'teklif') {
         tbody.innerHTML = paginatedItems.map(o => `
-            <tr><td>${escapeHTML(o.customerName || '-')}</td><td>${escapeHTML(o.description || '-')}</td><td>${formatCurrency(o.total)}</td><td><span class="badge warning">${escapeHTML(o.durum || 'Beklemede')}</span></td></tr>
+            <tr><td>${escapeHTML(o.customerName || '-')}</td><td>${escapeHTML(o.description || '-')}</td><td>${formatCurrency(o.total)}</td><td>${getOrderStatusBadge(o.durum)}</td></tr>
         `).join('') || renderTableEmptyState(4, 'Bekleyen iş bulunamadı.', 'Onaylanan teklifler bu listede görünecek.', 'fa-list-check');
     } else if (window.currentStatType === 'teslimat_hepsi') {
         tbody.innerHTML = paginatedItems.map(o => `
@@ -434,7 +434,7 @@ function renderDashboard() {
 
         const bekleyenAlacak = (db.cariler || []).reduce((acc, curr) => acc + (curr.bakiye > 0 ? curr.bakiye : 0), 0);
         const toplamBorc = (db.cariler || []).reduce((acc, curr) => acc + (curr.bakiye < 0 ? Math.abs(curr.bakiye) : 0), 0);
-        const onayliIslerCount = (db.isEmirleri || []).filter(o => o.durum === 'Onaylandı' || o.durum === 'Beklemede' || o.durum === 'Üretimde').length;
+        const onayliIslerCount = (db.isEmirleri || []).filter(o => o.durum === 'Onaylandı' || OPEN_ORDER_STATUSES.includes(o.durum)).length;
 
         const elIncome = document.getElementById('dash-stat-income');
         const elReceivables = document.getElementById('dash-stat-receivables');
@@ -448,7 +448,11 @@ function renderDashboard() {
 
         const dueAlerts = mergeDueAlerts(getCekSenetDueAlerts(), getPaymentPlanDueAlerts());
         const criticalStocks = getCriticalStockItems();
+        const urgentOrders = getUrgentOrders();
+        const urgentOrderCount = urgentOrders.late.length + urgentOrders.today.length;
         const dashboardAlertMap = [
+            ['dash-order-due-count', urgentOrderCount],
+            ['dash-order-due-detail', [[urgentOrders.late.length, 'gecikti'], [urgentOrders.today.length, 'bugün yetişecek']].filter(([count]) => count).map(([count, label]) => `${count} ${label}`).join(' · ')],
             ['dash-due-overdue-count', dueAlerts.overdue.length],
             ['dash-due-overdue-amount', isStatsVisible ? formatCurrency(sumRecordsAmount(dueAlerts.overdue)) : '***'],
             ['dash-due-today-count', dueAlerts.today.length],
@@ -464,6 +468,7 @@ function renderDashboard() {
         });
 
         const alertStates = [
+            ['dashboard-alert-orders', urgentOrderCount],
             ['dashboard-alert-overdue', dueAlerts.overdue.length],
             ['dashboard-alert-today', dueAlerts.today.length],
             ['dashboard-alert-week', dueAlerts.week.length],
@@ -534,7 +539,7 @@ function renderDashboard() {
         // Bekleyen İş Emirleri
         const pendingTbody = document.getElementById('dashboard-pending-tbody');
         if (pendingTbody) {
-            const pendingOrders = (db.isEmirleri || []).filter(o => o.durum === 'Beklemede' || o.durum === 'Üretimde').slice(0, 5);
+            const pendingOrders = (db.isEmirleri || []).filter(o => OPEN_ORDER_STATUSES.includes(o.durum)).sort(compareOrdersByDue).slice(0, 5);
             pendingTbody.innerHTML = pendingOrders.length ? pendingOrders.map(o => `
                 <tr>
                     <td>
@@ -545,7 +550,7 @@ function renderDashboard() {
                         <span class="dashboard-primary-text">${escapeHTML(o.description || '-')}</span>
                         <span class="dashboard-muted-text">${isStatsVisible ? formatCurrency(o.total || 0) : '***'}</span>
                     </td>
-                    <td><span class="badge warning">${escapeHTML(o.durum)}</span></td>
+                    <td>${getOrderStatusBadge(o.durum)}${getOrderDueHTML(o)}</td>
                 </tr>
             `).join('') : `
                 <tr>
@@ -918,7 +923,7 @@ window.switchView = function(target) {
 };
 
 window.updateNotifications = function() {
-    const orders = getDBArray('isEmirleri').filter(o => o.durum === 'Beklemede');
+    const orders = getAttentionOrders();
     const badge = document.getElementById('notification-badge');
     if (!badge) return;
     
@@ -932,7 +937,7 @@ window.updateNotifications = function() {
 };
 
 function updateSidebarBadges() {
-    const pendingOrders = getDBArray('isEmirleri').filter(order => order.durum === 'Beklemede').length;
+    const pendingOrders = getAttentionOrders().length;
     const criticalStocks = getCriticalStockItems().length;
     [
         ['nav-badge-orders', pendingOrders, `${pendingOrders} bekleyen iş emri`],
@@ -961,12 +966,12 @@ function updateSidebarBadges() {
 }
 
 window.openNotifications = function() {
-    const orders = getDBArray('isEmirleri').filter(o => o.durum === 'Beklemede');
+    const orders = getAttentionOrders();
     const list = document.getElementById('notification-list');
     if (!list) return;
     
     if (orders.length === 0) {
-        list.innerHTML = '<li style="padding: 15px; text-align: center; color: var(--text-muted);">Bekleyen iş emri bulunmuyor.</li>';
+        list.innerHTML = '<li style="padding: 15px; text-align: center; color: var(--text-muted);">Bekleyen veya geciken iş emri bulunmuyor.</li>';
     } else {
         list.innerHTML = orders.map(o => `
             <li style="padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor:pointer; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'" onclick="closeModal('modal-notifications'); location.hash='orders'; switchView('orders'); setTimeout(() => openOrderHistory(${o.id}), 100);">
@@ -976,6 +981,7 @@ window.openNotifications = function() {
                 </div>
                 <div style="font-size:14px; font-weight:500; color:var(--primary);">${escapeHTML(o.customerName || 'Bilinmeyen Müşteri')}</div>
                 <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${escapeHTML(o.description || '-')}</div>
+                <div style="margin-top:6px;">${getOrderDueHTML(o)}</div>
             </li>
         `).join('');
     }

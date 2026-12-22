@@ -659,7 +659,8 @@ function printOrderStatement(orderId) {
             ['Kullanım', usageText],
             ['Kesim süresi', order.islemTipi === 'lazer' && Number(order.minutes) > 0 ? `${formatPrintQuantity(order.minutes)} dk` : ''],
             ['Teklif', quote?.teklifNo || ''],
-            ['Teslim süresi', printableText(order.teslimSuresi)]
+            ['Teslim süresi', printableText(order.teslimSuresi)],
+            ['Planlanan teslim', normalizeOrderDueDate(order.terminTarihi)]
         ]))}
         <div class="section-heading"><h2>İş Kalemleri</h2><span>${lineItems.length} kalem</span></div>
         ${getPrintLineItemsHTML(lineItems, 'service-lines')}

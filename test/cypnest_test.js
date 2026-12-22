@@ -102,6 +102,7 @@ function writePDF(file, pages) {
     assert(quote, alerts.at(-1));
     assert.deepEqual(plain(quote.quoteItems.map(line => [line.name, line.note, line.quantity, line.unit, line.unitPrice])), [['Lazer Kesim 5 mm', '130 parça', 244.4, 'dk', 120], ['ST37 5 mm', '', usedKg, 'KG', 40]]);
     assert.deepEqual(plain([quote.quoteItems[1].stockQuantity, quote.quoteItems[1].remnants]), [2, [{ en: 1500, boy: 860, quantity: 1 }]]);
+    assert.deepEqual(plain(quote.quoteItems[0].parts), [{ name: 'flans-130adet', quantity: 130 }], 'The part list of the report stays with the cutting line');
     alerts.length = 0; w.saveQuote(); assert.match(alerts.at(-1), /zaten kaydedildi/);
     w.loadQuote(quote.id); alerts.length = 0; w.saveQuote(); assert.match(alerts.at(-1), /zaten kaydedildi/, 'Loading keeps the planned remnant');
     w.approveQuoteAsOrder();
