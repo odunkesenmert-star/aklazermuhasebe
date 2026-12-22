@@ -8,6 +8,7 @@ const CURRENT_SCHEMA_VERSION = 9;
 
 const defaultNumberingSettings = {
     sacKesim: { prefix: 'KES', next: 1, pad: 4, useYear: true },
+    bilgiFisi: { prefix: 'BLG', next: 1, pad: 4, useYear: true },
     hizliSatis: { prefix: 'SAT', next: 1, pad: 4, useYear: true },
     hareket: { prefix: 'HRK', next: 1, pad: 4, useYear: true },
     cari: { prefix: 'CAR', next: 1, pad: 4, useYear: false },
@@ -47,6 +48,7 @@ const defaultDB = {
     stoklar: [],
     islemler: [],
     teklifler: [],
+    bilgiFisleri: [],
     giderler: [],
     faturalar: [],
     isEmirleri: [],
@@ -76,7 +78,7 @@ const defaultDB = {
     }
 };
 
-const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
+const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'bilgiFisleri', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
 
 function createEmptyDatabase() {
     const fresh = JSON.parse(JSON.stringify(defaultDB));
@@ -87,6 +89,7 @@ function createEmptyDatabase() {
 }
 
 const DB_NUMERIC_FIELDS = {
+    bilgiFisleri: ['taxRate', 'subTotal', 'tax', 'total'],
     hizliSatislar: ['tutar', 'kdvOrani', 'kdvTutari', 'matrah', 'stokMiktar'],
     cariler: ['bakiye', 'ledgerOpeningBalance'],
     stoklar: ['miktar', 'kg', 'en', 'boy', 'maliyet', 'kritikSeviye'],
@@ -112,7 +115,7 @@ const DB_NUMERIC_FIELDS = {
 
 // Names the record a validation error is about, so the one bad entry can be found and fixed.
 function describeRecordForError(record = {}) {
-    const label = ['kodu', 'orderNo', 'teklifNo', 'faturaNo', 'satisNo', 'kesimNo', 'movementNo', 'adi', 'aciklama']
+    const label = ['kodu', 'orderNo', 'teklifNo', 'fisNo', 'faturaNo', 'satisNo', 'kesimNo', 'movementNo', 'adi', 'aciklama']
         .map(field => plainText(record[field]))
         .find(Boolean);
     const parts = [];
@@ -145,11 +148,18 @@ function normalizeDBRecord(key, item) {
             record[field] = Math.max(0, roundMoney(record[field]));
         });
     }
+    if (key === 'bilgiFisleri') Object.assign(record, normalizeInfoSlip(record));
     if (key === 'teklifler' || key === 'isEmirleri') {
         // Imported quotes and orders: machine lines must be a list of line objects, special terms plain text.
         if (record.machineLines !== undefined) {
             record.machineLines = Array.isArray(record.machineLines)
                 ? record.machineLines.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map(calculateMachineLine)
+                : [];
+        }
+        if (record.quoteItems !== undefined) record.quoteItems = getQuoteItems(record);
+        if (record.stockLines !== undefined) {
+            record.stockLines = Array.isArray(record.stockLines)
+                ? record.stockLines.filter(part => part && typeof part === 'object' && !Array.isArray(part) && part.stokId).map(normalizeOrderStockPart)
                 : [];
         }
         if (record.ozelKosullar !== undefined) {
@@ -183,6 +193,7 @@ const NUMBERING_RECORD_SOURCES = Object.freeze({
     hizliSatis: Object.freeze({ collection: 'hizliSatislar', field: 'satisNo' }),
     stok: Object.freeze({ collection: 'stoklar', field: 'kodu' }),
     teklif: Object.freeze({ collection: 'teklifler', field: 'teklifNo' }),
+    bilgiFisi: Object.freeze({ collection: 'bilgiFisleri', field: 'fisNo' }),
     isEmri: Object.freeze({ collection: 'isEmirleri', field: 'orderNo' }),
     fatura: Object.freeze({ collection: 'faturalar', field: 'faturaNo' }),
     cekSenet: Object.freeze({ collection: 'cekSenetler', field: 'belgeNo' }),

@@ -45,6 +45,7 @@ window.openAyarlarModal = function() {
         ['input-num-cari-prefix', 'cari'],
         ['input-num-stok-prefix', 'stok'],
         ['input-num-teklif-prefix', 'teklif'],
+        ['input-num-bilgi-fisi-prefix', 'bilgiFisi'],
         ['input-num-isemri-prefix', 'isEmri'],
         ['input-num-fatura-prefix', 'fatura'],
         ['input-num-ceksenet-prefix', 'cekSenet'],
@@ -126,6 +127,7 @@ window.saveAyarlar = function() {
         ['input-num-cari-prefix', 'cari'],
         ['input-num-stok-prefix', 'stok'],
         ['input-num-teklif-prefix', 'teklif'],
+        ['input-num-bilgi-fisi-prefix', 'bilgiFisi'],
         ['input-num-isemri-prefix', 'isEmri'],
         ['input-num-fatura-prefix', 'fatura'],
         ['input-num-ceksenet-prefix', 'cekSenet'],
@@ -788,6 +790,7 @@ function renderAll() {
         { name: 'QuoteHistory', fn: renderQuoteHistory },
         { name: 'FinanceFollowUp', fn: renderFinanceFollowUp },
         { name: 'QuickSales', fn: renderQuickSales },
+        { name: 'InfoSlips', fn: renderInfoSlips },
         { name: 'SheetCuts', fn: renderSheetCuts }
     ];
 
@@ -880,6 +883,7 @@ window.switchView = function(target) {
                     case 'accounts': renderCariler(); break;
                     case 'inventory': renderStoklar(); break;
                     case 'orders': renderOrders(); break;
+                    case 'infoslips': renderInfoSlips(); break;
                     case 'scraps': renderFireler(); renderSheetCuts(); break;
                     case 'expenses': renderExpenses(); break;
                     case 'profitability': renderProfitability(); break;
@@ -1199,6 +1203,7 @@ function getWorkspaceSearchItems(query) {
     const matches = item => terms.every(term => normalize(`${item.title} ${item.detail} ${item.kind}`).includes(term));
     const items = [
         { title: 'Yeni teklif oluştur', detail: 'Müşteri, malzeme ve fiyatlandırma', kind: 'İşlem', icon: 'fa-plus', run: () => navigateTo('quotation') },
+        { title: 'Yeni bilgi fişi', detail: 'Elle doldurulan, mali değeri olmayan çıktı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('infoslips', () => openInfoSlipModal()) },
         { title: 'Yeni cari ekle', detail: 'Müşteri veya tedarikçi kartı', kind: 'İşlem', icon: 'fa-user-plus', run: () => navigateToLinkedModule('accounts', () => openModal('modal-cari')) },
         { title: 'Yeni gider ekle', detail: 'İşletme gideri ve ödeme kaynağı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('expenses', () => openGiderModal()) },
         { title: 'Yeni fatura ekle', detail: 'Kesilen veya alınan fatura', kind: 'İşlem', icon: 'fa-file-circle-plus', run: () => navigateToLinkedModule('invoices', () => openFaturaModal()) },
@@ -1338,17 +1343,17 @@ function buildStockCheckFindings(database=db) {
             }catch(_){}
         }
     }
-    for(const order of database.isEmirleri||[]) {
-        if(!order.stokDusuldu)continue;
-        const stock=stocks.find(s=>String(s.id)===String(order.stokId));
+    for(const order of database.isEmirleri||[]) for(const part of getOrderStockParts(order)) {
+        if(!part.stokDusuldu)continue;
+        const stock=stocks.find(s=>String(s.id)===String(part.stokId));
         if(!stock){findings.push({severity:'error',category:'Stok',title:order.orderNo,detail:'Stok düşülen iş emrinin malzeme kartı bulunamadı.',target:'order',id:order.id});continue;}
-        if(order.stockTrackingVersion===2)for(const [amountKey,idKey,field] of [['stokDusulenKg','stockKgMovementId','kg'],['stokDusulenPlaka','stockPlateMovementId','miktar']]) {
-            if(!(Number(order[amountKey])>0))continue;
-            const m=movements.find(m=>m.id===order[idKey]);
-            if(!m||String(m.stokId)!==String(stock.id)||m.alan!==field||m.miktar!==-order[amountKey])add(stock,`${order.orderNo}: bağlı plaka / KG düşüm hareketi eksik veya tutarsız.`);
+        if(part.stockTrackingVersion===2)for(const [amountKey,idKey,field] of [['stokDusulenKg','stockKgMovementId','kg'],['stokDusulenPlaka','stockPlateMovementId','miktar']]) {
+            if(!(Number(part[amountKey])>0))continue;
+            const m=movements.find(m=>m.id===part[idKey]);
+            if(!m||String(m.stokId)!==String(stock.id)||m.alan!==field||m.miktar!==-part[amountKey])add(stock,`${order.orderNo}: bağlı plaka / KG düşüm hareketi eksik veya tutarsız.`);
         }
-        const field=order.stokDusulenAlan||(order.islemTipi==='hammadde'?'kg':'miktar');
-        if(field==='miktar'&&!order.sheetCutId&&!(Number(order.stokDusulenKg)>0)&&Number(stock.kg)>0)add(stock,`${order.orderNo}: plaka düşülmüş ancak KG düşümü kayıtlı değil.`,'review');
+        const field=part.stokDusulenAlan||getOrderStockField(part);
+        if(field==='miktar'&&!part.sheetCutId&&!(Number(part.stokDusulenKg)>0)&&Number(stock.kg)>0)add(stock,`${order.orderNo}: plaka düşülmüş ancak KG düşümü kayıtlı değil.`,'review');
     }
     return findings;
 }

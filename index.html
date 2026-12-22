@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.5.33">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.5.33">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.5.33"></script>
-    <script src="app.js?v=1.5.33" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.6.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.6.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.6.0"></script>
+    <script src="app.js?v=1.6.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -45,6 +45,9 @@
                         <ul class="nav-group-items" id="nav-group-operations" hidden>
                             <li><button type="button" class="nav-item" data-target="quotation" data-page-title="Teklif Motoru" onclick="location.hash='quotation'">
                                 <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i><span>Teklifler</span>
+                            </button></li>
+                            <li><button type="button" class="nav-item" data-target="infoslips" data-page-title="Bilgi Fişleri" onclick="location.hash='infoslips'">
+                                <i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Bilgi Fişleri</span>
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="orders" onclick="location.hash='orders'">
                                 <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i><span>İş Emirleri</span><strong id="nav-badge-orders" class="nav-count-badge" hidden>0</strong>
@@ -119,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.5.33</strong>
+                <strong id="app-version">v1.6.0</strong>
             </div>
         </aside>
 
@@ -373,7 +376,7 @@
                                     <span class="quote-form-kicker">Yeni kayıt</span>
                                     <h3>Yeni Teklif Hazırla</h3>
                                 </div>
-                                <span class="quote-form-step">1. Bilgileri gir</span>
+                                <button type="button" class="btn btn-outline quote-form-new" onclick="startNewQuote()"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> Formu Temizle</button>
                             </div>
                             <div class="quote-form-section">
                                 <div class="quote-section-heading">
@@ -383,21 +386,26 @@
                                         <span>Teklifin kime ve hangi iş için hazırlandığını seçin.</span>
                                     </div>
                                 </div>
+                            <div class="form-row quote-basics-row">
                             <div class="form-group">
-                                <label>İşlem Tipi</label>
+                                <label for="quote-type">Teklif Biçimi</label>
                                 <select id="quote-type" class="form-control" onchange="updateQuoteTypeUI()">
-                                    <option value="lazer">Lazer Kesim</option>
-                                    <option value="cnc_plazma">CNC Plazma</option>
-                                    <option value="bukum">Büküm</option>
-                                    <option value="hammadde">Hammadde Satışı</option>
-                                    <option value="makine">Makine İmalatı</option>
+                                    <option value="kalemli" selected>Kalemli teklif — satırları kendim oluşturayım</option>
+                                    <optgroup label="Tek işlemli eski formlar">
+                                        <option value="lazer">Lazer Kesim</option>
+                                        <option value="cnc_plazma">CNC Plazma</option>
+                                        <option value="bukum">Büküm</option>
+                                        <option value="hammadde">Hammadde Satışı</option>
+                                        <option value="makine">Makine İmalatı</option>
+                                    </optgroup>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label>Müşteri</label>
-                                <select id="quote-customer" class="form-control" onchange="updateQuoteMaterials(); updateQuoteMaterialPrice(true); calculateQuote()">
+                                <select id="quote-customer" class="form-control" onchange="updateQuoteMaterials(); updateQuoteMaterialPrice(true); refreshQuoteItemPrices(); calculateQuote()">
                                     <option value="">Seçiniz...</option>
                                 </select>
+                            </div>
                             </div>
                             <div class="form-group" id="quote-material-group">
                                 <label>Kullanılacak Malzeme Seçimi</label>
@@ -431,10 +439,21 @@
                                 <div class="quote-section-heading">
                                     <span class="quote-section-number">2</span>
                                     <div>
-                                        <strong>Fiyatlandırma</strong>
-                                        <span>İşlem tipine göre süre veya ağırlık, ücret, iskonto ve KDV bilgilerini girin.</span>
+                                        <strong>Kalemler ve Fiyat</strong>
+                                        <span>Listeden seçin ya da kendiniz yazın; miktar, birim ve fiyat her satırda size ait.</span>
                                     </div>
                                 </div>
+                            <div id="quote-item-fields" class="quote-item-fields">
+                                <div class="quote-item-quick" aria-label="Hızlı satır ekle">
+                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Lazer Kesim')">+ Lazer Kesim</button>
+                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Büküm')">+ Büküm</button>
+                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('CNC Plazma Kesim')">+ Plazma</button>
+                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Nakliye')">+ Nakliye</button>
+                                </div>
+                                <div class="quote-item-head" aria-hidden="true"><span></span><span>Ürün / hizmet</span><span>Miktar</span><span>Birim</span><span>Birim fiyat (₺)</span><span>Tutar</span><span></span></div>
+                                <div id="quote-item-lines" class="quote-item-lines" data-item-lines="quote"></div>
+                                <button type="button" class="btn btn-outline quote-machine-add" onclick="addQuoteItem()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Satır ekle</button>
+                            </div>
                             <div class="form-row" id="quote-lazer-fields">
                                 <div class="form-group">
                                     <label>Kesim Süresi (Dakika)</label>
@@ -464,16 +483,21 @@
                             <div class="form-row">
                                 <div class="form-group">
                                     <label>İskonto (%)</label>
-                                    <input type="number" id="quote-discount" class="form-control" value="0">
+                                    <input type="number" id="quote-discount" class="form-control" value="0" min="0" max="100" step="any" oninput="calculateQuote()">
                                 </div>
                                 <div class="form-group">
                                     <label>KDV Oranı (%)</label>
-                                    <select id="quote-tax-rate" class="form-control">
+                                    <select id="quote-tax-rate" class="form-control" onchange="calculateQuote()">
                                         <option value="20" selected>%20 (Standart)</option>
                                         <option value="10">%10 (İndirimli)</option>
                                         <option value="0">%0 (Muaf)</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div class="form-group" id="quote-agreed-group">
+                                <label for="quote-agreed-total">Anlaşılan Toplam (₺, KDV dahil) — isteğe bağlı</label>
+                                <input type="text" inputmode="decimal" id="quote-agreed-total" class="form-control" data-money="true" placeholder="Örn: 18.000 — fark iskonto olarak düşülür" oninput="calculateQuote()">
+                                <span class="field-help" id="quote-agreed-hint" aria-live="polite">Boş bırakırsanız toplam satırlardan hesaplanır.</span>
                             </div>
                             <button id="btn-calculate" class="btn btn-primary w-100 quote-calculate-btn" onclick="calculateQuote()"><i class="fa-solid fa-calculator"></i> Teklifi Hesapla</button>
                             </div>
@@ -580,6 +604,16 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Information Slips View -->
+                <div id="view-infoslips" class="view">
+                    <div class="flex-between mb-4"><p class="finance-note">Bilgi fişinin mali değeri yoktur; cari, stok ve kasayı etkilemez.</p><button type="button" class="btn btn-primary" onclick="openInfoSlipModal()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Yeni Bilgi Fişi</button></div>
+                    <div class="finance-panel">
+                        <div class="finance-filters"><label>Fiş ara<input id="info-slip-search" type="search" class="form-control" placeholder="Fiş no, isim veya ürün" oninput="filterInfoSlips()"></label></div>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Bilgi fişleri"><table class="data-table finance-table"><thead><tr><th scope="col">Fiş / Tarih</th><th scope="col">Kime / Kalemler</th><th scope="col" class="numeric-column">Toplam</th><th scope="col">İşlemler</th></tr></thead><tbody id="info-slip-tbody"></tbody></table></div>
+                        <div class="finance-pagination"><span id="info-slip-page-info" aria-live="polite"></span><div><button type="button" id="info-slip-prev" class="btn btn-outline" onclick="changeInfoSlipPage(-1)">Önceki</button><button type="button" id="info-slip-next" class="btn btn-outline" onclick="changeInfoSlipPage(1)">Sonraki</button></div></div>
                     </div>
                 </div>
 
@@ -2273,6 +2307,37 @@
         <div class="modal-actions"><button type="button" class="btn btn-outline" onclick="requestCloseModal('modal-sheet-cut')">Vazgeç</button><button type="button" class="btn btn-primary modal-submit-action" onclick="saveSheetCut()">Kesimi ve Parçaları Kaydet</button></div>
     </div></div>
 
+    <div id="modal-info-slip" class="modal-overlay">
+        <div class="modal-content glass-panel">
+            <div class="flex-between mb-4">
+                <h3 id="info-slip-title">Yeni Bilgi Fişi</h3>
+                <button class="btn-close" onclick="closeModal('modal-info-slip')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <input type="hidden" id="info-slip-id">
+            <div class="form-row info-slip-head">
+                <div class="form-group"><label for="info-slip-recipient">Kime</label><input type="text" id="info-slip-recipient" class="form-control" maxlength="120" list="info-slip-recipients" autocomplete="off" placeholder="İsim yazın ya da listeden seçin" onchange="fillInfoSlipPhone()"><datalist id="info-slip-recipients"></datalist></div>
+                <div class="form-group"><label for="info-slip-phone">Telefon</label><input type="text" id="info-slip-phone" class="form-control" maxlength="30" placeholder="WhatsApp için, isteğe bağlı"></div>
+                <div class="form-group"><label for="info-slip-date">Tarih *</label><input type="date" id="info-slip-date" class="form-control"></div>
+            </div>
+            <div class="quote-item-fields">
+                <div class="quote-item-head" aria-hidden="true"><span></span><span>Ürün / hizmet</span><span>Miktar</span><span>Birim</span><span>Birim fiyat (₺)</span><span>Tutar</span><span></span></div>
+                <div id="info-slip-lines" class="quote-item-lines" data-item-lines="info"></div>
+                <button type="button" class="btn btn-outline quote-machine-add" onclick="addQuoteItem('info-slip-lines')"><i class="fa-solid fa-plus" aria-hidden="true"></i> Satır ekle</button>
+            </div>
+            <div class="form-row info-slip-options">
+                <div class="form-group"><label for="info-slip-tax">KDV</label><select id="info-slip-tax" class="form-control" onchange="calculateInfoSlip()"><option value="0">Ekleme — yazdığım tutar geçerli</option><option value="20">%20 ekle</option><option value="10">%10 ekle</option></select></div>
+                <label class="info-slip-check"><input type="checkbox" id="info-slip-prices" checked onchange="calculateInfoSlip()"> Fiyatları göster</label>
+            </div>
+            <div class="form-group"><label for="info-slip-note">Not</label><textarea id="info-slip-note" class="form-control" rows="2" maxlength="500" placeholder="Fişin altında görünür, isteğe bağlı"></textarea></div>
+            <div class="info-slip-total"><span>Toplam</span><strong id="info-slip-total" aria-live="polite">₺0,00</strong></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline modal-cancel-action" onclick="requestCloseModal('modal-info-slip')"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Vazgeç</button>
+                <button type="button" class="btn btn-outline" onclick="saveInfoSlip(true)"><i class="fa-solid fa-print" aria-hidden="true"></i> Kaydet ve Yazdır</button>
+                <button type="button" class="btn btn-primary modal-submit-action" onclick="saveInfoSlip()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydet</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-quick-sale" class="modal-overlay">
         <div class="modal-content glass-panel">
             <div class="flex-between mb-4"><h3 id="quick-sale-title">Yeni Hızlı Satış</h3><button type="button" class="btn-close" onclick="requestCloseModal('modal-quick-sale')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
@@ -2588,6 +2653,7 @@
 
                             <div class="form-group"><label for="input-num-cari-prefix">Cari</label><input type="text" id="input-num-cari-prefix" class="form-control" placeholder="CAR" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="cari" data-prefix-input="input-num-cari-prefix"></small></div>
                             <div class="form-group"><label for="input-num-stok-prefix">Stok</label><input type="text" id="input-num-stok-prefix" class="form-control" placeholder="STK" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="stok" data-prefix-input="input-num-stok-prefix"></small></div>
+                            <div class="form-group"><label for="input-num-bilgi-fisi-prefix">Bilgi Fişi</label><input type="text" id="input-num-bilgi-fisi-prefix" class="form-control" placeholder="BLG" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="bilgiFisi" data-prefix-input="input-num-bilgi-fisi-prefix"></small></div>
                             <div class="form-group"><label for="input-num-teklif-prefix">Teklif</label><input type="text" id="input-num-teklif-prefix" class="form-control" placeholder="TEK" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="teklif" data-prefix-input="input-num-teklif-prefix"></small></div>
                             <div class="form-group"><label for="input-num-isemri-prefix">İş Emri</label><input type="text" id="input-num-isemri-prefix" class="form-control" placeholder="EMR" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="isEmri" data-prefix-input="input-num-isemri-prefix"></small></div>
                             <div class="form-group"><label for="input-num-fatura-prefix">Fatura</label><input type="text" id="input-num-fatura-prefix" class="form-control" placeholder="FTR" maxlength="12" oninput="renderNumberingExamples()"><small data-numbering-preview="fatura" data-prefix-input="input-num-fatura-prefix"></small></div>
@@ -2635,7 +2701,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.5.33</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.6.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER sürüm adresine bağlanılır.</small>
                             </div>

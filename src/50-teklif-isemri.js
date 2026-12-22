@@ -41,6 +41,15 @@ const QUOTE_OPERATION_TYPES = Object.freeze({
         descriptionHidden: true,
         operationSummaryHidden: true
     }),
+    kalemli: Object.freeze({
+        label: 'Kalemli Teklif',
+        shortLabel: 'Kalemli',
+        badgeClass: 'primary',
+        pricing: 'items',
+        summaryLabel: 'İşçilik ve Hizmet:',
+        descriptionPlaceholder: 'Örn: Konveyör şase işleri (boş bırakılabilir)',
+        materialHidden: true
+    }),
     makine: Object.freeze({
         label: 'Makine İmalatı',
         shortLabel: 'Makine',
@@ -87,11 +96,14 @@ function getMachineSummaryParts(lines) {
 
 // Machine names for lists and the auto description; a long list ends with "ve N makine daha" instead of a cut name.
 function getMachineLinesSummary(lines) {
-    const parts = getMachineSummaryParts(lines);
+    return joinSummaryParts(getMachineSummaryParts(lines), 'makine');
+}
+
+function joinSummaryParts(parts, noun) {
     const all = parts.join(', ');
     if (all.length <= 200) return all;
     for (let count = parts.length - 1; count >= 1; count -= 1) {
-        const text = `${parts.slice(0, count).join(', ')} ve ${parts.length - count} makine daha`;
+        const text = `${parts.slice(0, count).join(', ')} ve ${parts.length - count} ${noun} daha`;
         if (text.length <= 200) return text;
     }
     return all.slice(0, 200).trim();
@@ -143,9 +155,15 @@ function calculateQuoteAmounts({
     stokQty = 0,
     materialAmount = null,
     machineLines = [],
+    quoteItems = [],
+    agreedTotal = null,
     discountPercent = 0,
     taxRate = 0
 } = {}) {
+    if (getQuoteOperationMeta(islemTipi).pricing === 'items') {
+        const { agreed, ...amounts } = calculateItemAmounts(quoteItems.map(calculateQuoteItem), { discountPercent, taxRate, agreedTotal });
+        return amounts;
+    }
     let rawOperationCost = 0;
     let rawMaterialCost = 0;
 
@@ -216,15 +234,16 @@ function calculateMaterialCostForOrder(order) {
 function getOrderCostInputs(order) {
     const settings = getProfitabilitySettings();
     const hasValue = key => order?.[key] !== undefined && order?.[key] !== null && order?.[key] !== '';
+    const fromItems = getQuoteItems(order).length ? getQuoteItemsCostInputs(order) : null;
     return {
-        costMaterial: hasValue('costMaterial') ? order.costMaterial : calculateMaterialCostForOrder(order),
-        costMachineMinutes: hasValue('costMachineMinutes') ? order.costMachineMinutes : (order?.islemTipi === 'lazer' ? order.minutes : 0),
+        costMaterial: hasValue('costMaterial') ? order.costMaterial : (fromItems ? fromItems.costMaterial : calculateMaterialCostForOrder(order)),
+        costMachineMinutes: hasValue('costMachineMinutes') ? order.costMachineMinutes : (fromItems ? fromItems.costMachineMinutes : (order?.islemTipi === 'lazer' ? order.minutes : 0)),
         costMachineRate: hasValue('costMachineRate') ? order.costMachineRate : settings.makineDakikaMaliyeti,
-        costLaborHours: hasValue('costLaborHours') ? order.costLaborHours : 0,
-        costLaborRate: hasValue('costLaborRate') ? order.costLaborRate : settings.iscilikSaatMaliyeti,
+        costLaborHours: hasValue('costLaborHours') ? order.costLaborHours : (fromItems?.costLaborHours || 0),
+        costLaborRate: hasValue('costLaborRate') ? order.costLaborRate : (fromItems?.costLaborRate ?? settings.iscilikSaatMaliyeti),
         costExternal: hasValue('costExternal') ? order.costExternal : 0,
         costShipping: hasValue('costShipping') ? order.costShipping : 0,
-        costOther: hasValue('costOther') ? order.costOther : 0,
+        costOther: hasValue('costOther') ? order.costOther : (fromItems?.costOther || 0),
         costScrapRecovery: hasValue('costScrapRecovery') ? order.costScrapRecovery : 0
     };
 }
@@ -291,7 +310,11 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
     const operationCost = roundMoney(record.operationCost || 0), materialCost = roundMoney(record.materialCost || 0);
     const items = [];
     const machineLines = getMachineLines(record);
-    if (machineLines.length) {
+    const quoteItems = getQuoteItems(record);
+    if (quoteItems.length) {
+        // Free lines print as they were written; stock codes, costs and margins stay internal.
+        items.push(...quoteItems.map(line => ({ title: line.name || meta.label, description: line.note, chips: [], quantity: line.unit === 'sabit' ? null : line.quantity, unit: line.unit === 'sabit' ? '' : line.unit, unitPrice: line.unit === 'sabit' ? null : line.unitPrice, amount: line.amount })));
+    } else if (machineLines.length) {
         // Each machine is its own line; costs and margins stay internal.
         items.push(...machineLines.map(line => ({ title: line.name || meta.label, description: '', chips: [], quantity: line.quantity, unit: 'adet', unitPrice: line.unitPrice, amount: line.amount })));
     } else if (record.islemTipi === 'hammadde') {
@@ -305,7 +328,7 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
             unitPrice: byMinute ? record.rate : record.kgPrice, amount: operationCost
         });
     }
-    if (record.islemTipi !== 'hammadde' && materialCost > 0) {
+    if (!quoteItems.length && record.islemTipi !== 'hammadde' && materialCost > 0) {
         const quantity = Number(record.stokQty) || 0;
         const kgPrice = Number(record.materialKgPrice);
         const billedKg = Number(record.materialKg);
@@ -395,7 +418,8 @@ function enhanceQuoteSections() {
             button.innerHTML = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
             heading.appendChild(button);
         }
-        setQuoteSectionExpanded(section, index === 0);
+        // The customer and the lines are the quote itself; only the delivery terms start folded.
+        setQuoteSectionExpanded(section, index <= 1);
     });
 }
 
@@ -477,7 +501,9 @@ function getQuoteFingerprint(quoteData) {
         String(quoteData.ozelKosullar || ''),
         // Machine lines exist only on machine quotes.
         ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
-            [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : [])
+            [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : []),
+        ...(getQuoteItems(quoteData).length ? [getQuoteItems(quoteData).map(line =>
+            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0]), Number(quoteData.agreedTotal || 0)] : [])
     ]);
 }
 
@@ -518,7 +544,14 @@ function convertQuoteToOrder(quote) {
         return null;
     }
 
-    const stockUsage = getOrderStockUsage({ ...quote, durum: 'Beklemede' });
+    const stockLines = getQuoteItemsStockParts(getQuoteItems(quote));
+    const stockLinesError = getStockPartsError(stockLines);
+    if (stockLinesError) {
+        alert(`İş emri oluşturulamadı: ${stockLinesError}`);
+        return null;
+    }
+
+    const stockUsage = stockLines.length ? null : getOrderStockUsage({ ...quote, durum: 'Beklemede' });
     if (stockUsage) {
         const stock = getDBArray('stoklar').find(item => String(item.id) === String(quote.stokId));
         if (!stock) {
@@ -538,6 +571,7 @@ function convertQuoteToOrder(quote) {
     const orderNo = generateSerialNo('isEmri');
     const order = {
         ...quote,
+        ...(Array.isArray(quote.quoteItems) ? { quoteItems: getQuoteItems(quote), stockLines } : {}),
         id: createRecordId(),
         orderNo,
         tarih: formatTRDate(),
@@ -545,7 +579,7 @@ function convertQuoteToOrder(quote) {
         durum: 'Beklemede',
         stokRezerveMiktar: stockUsage?.quantity || 0,
         stokRezerveAlan: stockUsage?.field || '',
-        stokRezervasyonTarihi: stockUsage ? formatTRDateTime() : '',
+        stokRezervasyonTarihi: stockUsage || stockLines.length ? formatTRDateTime() : '',
         statusHistory: [{ status: 'Beklemede', date: formatTRDateTime() }]
     };
     delete order.teklifNo;
@@ -661,10 +695,11 @@ function getMaterialPriceSuggestion(customerId, stock, excludeQuoteId = null) {
     const cost = getStockCostPerKg(stock);
     if (String(customerId) === 'internal') return { price: cost, cost, source: 'cost' };
     const key = getMaterialPriceKey(stock);
+    const quotedPrice = quote => quote.materialKey === key && Number(quote.materialKgPrice) > 0 ? Number(quote.materialKgPrice)
+        : getQuoteItems(quote).find(item => item.materialKey === key && item.unit === 'KG' && item.unitPrice > 0)?.unitPrice;
     const previous = customerId && key ? [...getDBArray('teklifler')].reverse().find(quote =>
-        String(quote.customerId) === String(customerId) && quote.materialKey === key &&
-        Number(quote.materialKgPrice) > 0 && String(quote.id) !== String(excludeQuoteId)) : null;
-    if (previous) return { price: roundMoney(previous.materialKgPrice), cost, source: 'last', teklifNo: previous.teklifNo || '', tarih: previous.tarih || '' };
+        String(quote.customerId) === String(customerId) && String(quote.id) !== String(excludeQuoteId) && quotedPrice(quote) > 0) : null;
+    if (previous) return { price: roundMoney(quotedPrice(previous)), cost, source: 'last', teklifNo: previous.teklifNo || '', tarih: previous.tarih || '' };
     const margin = getProfitabilitySettings().malzemeKarOrani;
     return { price: roundMoney(cost * (1 + margin / 100)), cost, source: 'margin', margin };
 }
@@ -790,9 +825,23 @@ function readQuoteTermFields() {
     };
 }
 
+// Customer, discount, VAT and term checks shared by every quote form. Returns null after telling the user what is wrong.
+function checkQuoteCommonFields({ customerId, discountPercent, taxRate, gecerlilikGun, ozelKosullar }) {
+    const reject = message => { alert(message); return null; };
+    if (!customerId) return reject('Lütfen müşteri seçin!');
+    const cari = customerId === 'internal' ? null : db.cariler.find(c => c.id == customerId);
+    if (customerId !== 'internal' && !cari) return reject('Seçilen cari bulunamadı. Cari listesini yenileyip tekrar deneyin.');
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) return reject('İskonto oranı %0 ile %100 arasında olmalıdır.');
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) return reject('KDV oranı %0 ile %100 arasında olmalıdır.');
+    if (!Number.isSafeInteger(gecerlilikGun) || gecerlilikGun < 1 || gecerlilikGun > 365) return reject('Teklif geçerlilik süresi 1 ile 365 gün arasında olmalıdır.');
+    if (ozelKosullar.length > 8 || ozelKosullar.some(item => item.length > 220)) return reject('Teklife özel en fazla 8 koşul girin; her koşul en fazla 220 karakter olabilir.');
+    return { cari, customerName: customerId === 'internal' ? 'Kendi İşletmem (Firma İçi Üretim)' : cari.adi };
+}
+
 function getQuoteData() {
     const islemTipi = document.getElementById('quote-type') ? document.getElementById('quote-type').value : 'lazer';
     const operationMeta = getQuoteOperationMeta(islemTipi);
+    if (operationMeta.pricing === 'items') return getItemsQuoteData();
     const byMachineLines = operationMeta.pricing === 'lines';
     const customerId = document.getElementById('quote-customer').value;
     const description = plainText(document.getElementById('quote-description').value);
@@ -1032,7 +1081,7 @@ function printQuoteDocument(quoteData) {
             ['Hazırlayan', settings.hazirlayan]
         ]), db.ayarlar, 'Müşteri teklifi')}
         ${getPrintPartyHTML('Teklif Verilen', quoteData.customerName || quoteCari?.adi, quoteCari, getPrintFactsHTML('Teklif Bilgileri', [
-            ['Konu', getMachineQuoteSubject(quoteData)],
+            ['Konu', getRecordSubject(quoteData)],
             ['Teslim süresi', deliveryTime],
             ['Teslim şekli', settings.teslimSekli],
             ['Ödeme', paymentTerms],
@@ -1088,8 +1137,12 @@ window.loadQuote = function(id) {
     const machineLines = getMachineLines(quote);
     // Always replaced, so machine rows of a previously loaded quote cannot reappear on this one.
     setQuoteMachineLines(machineLines);
+    const quoteItems = getQuoteItems(quote);
+    setQuoteItems(document.getElementById('quote-item-lines'), quoteItems);
+    const agreedInput = document.getElementById('quote-agreed-total');
+    if (agreedInput) agreedInput.value = Number(quote.agreedTotal) > 0 ? quote.agreedTotal : '';
     // An auto-filled description is left empty so it follows later changes to the machine names.
-    document.getElementById('quote-description').value = machineLines.length ? getMachineQuoteSubject(quote) : (quote.description || '');
+    document.getElementById('quote-description').value = machineLines.length || quoteItems.length ? getRecordSubject(quote) : (quote.description || '');
     document.getElementById('quote-minutes').value = quote.minutes || 0;
     document.getElementById('quote-rate').value = quote.rate || 120;
     document.getElementById('quote-kg-amount').value = quote.kgAmount || 0;
@@ -1115,7 +1168,7 @@ window.loadQuote = function(id) {
         materialKgInput.dataset.manual = weightPriced ? 'true' : 'false';
     }
     document.getElementById('quote-kg-price').dataset.manual = 'true';
-    document.getElementById('quote-discount').value = quote.discountPercent ?? 0;
+    document.getElementById('quote-discount').value = Number(quote.agreedTotal) > 0 ? 0 : quote.discountPercent ?? 0;
     document.getElementById('quote-tax-rate').value = quote.taxRate ?? 20;
     const termDefaults = getDocumentSettings();
     document.getElementById('quote-teslim-suresi').value = quote.teslimSuresi ?? termDefaults.teslimSuresi;
@@ -1196,7 +1249,14 @@ window.showQuoteDetail = function(id) {
     ];
 
     const machineLines = getMachineLines(q);
-    if (machineLines.length) {
+    const quoteItems = getQuoteItems(q);
+    if (quoteItems.length) {
+        detailItems.splice(1, 1, ...quoteItems.map(line => ({
+            label: line.name,
+            value: escapeHTML(`${line.unit === 'sabit' ? '' : `${formatPrintQuantity(line.quantity)} ${line.unit} × ${formatCurrency(line.unitPrice)} = `}${formatCurrency(line.amount)}${line.stokId ? ` · stoktan ${formatPrintQuantity(line.stockQuantity)} ${line.stockField === 'kg' ? 'KG' : 'plaka'}` : ''}${line.mode === 'cost' ? ` · maliyet ${formatCurrency(line.unitCost)}` : ''}`)
+        })));
+        if (Number(q.agreedTotal) > 0) detailItems.push({ label: 'Anlaşılan toplam', value: formatCurrency(q.agreedTotal) });
+    } else if (machineLines.length) {
         // Machine lines replace the material amount; values are escaped because they render as HTML.
         detailItems.splice(1, 1, ...machineLines.map(line => ({
             label: line.name || 'Makine',
@@ -1261,7 +1321,7 @@ window.showQuoteDetail = function(id) {
                     <button class="btn-close" type="button" aria-label="Teklif detayını kapat" onclick="closeModal('modal-quote-detail')"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-            ${(machineLines.length ? getMachineQuoteSubject(q) : q.description) ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(machineLines.length ? getMachineQuoteSubject(q) : q.description)}</p></div>` : ''}
+            ${(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description) ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description)}</p></div>` : ''}
             <div class="quote-detail-facts">${detailCards}</div>
             <div class="quote-detail-total">
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
@@ -1270,6 +1330,7 @@ window.showQuoteDetail = function(id) {
             <div class="quote-detail-actions">
                 ${orderAction}
                 <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Forma Yükle</button>
+                ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Kalemli Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
@@ -1345,7 +1406,7 @@ function renderOrders() {
                     <div class="order-action-stack">
                         <button class="btn btn-outline order-row-action-button" aria-label="Bağlı kayıtları aç" title="Bağlı teklif, cari, stok, fatura ve ödemeleri aç" onclick="openOrderHistory(${o.id})"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Bağlantılar</span></button>
                         <button class="btn btn-outline order-row-action-button" aria-label="Kârlılık detayını aç" title="İş emri kârlılık detayını aç" onclick="openOrderProfitability(${o.id})"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Kârlılık</span></button>
-                        ${o.durum !== 'İptal' && sheetCutOrderUsage(o)?.field === 'miktar' ? `<button type="button" class="btn btn-outline order-row-action-button" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>` : ''}
+                        ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>` : ''}
                         <button class="btn btn-outline order-row-action-button" aria-label="İş emri durumunu değiştir" title="İş emri durumunu değiştir" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Durumu Değiştir</span></button>
                     </div>
                 </td>
@@ -1516,7 +1577,7 @@ window.openOrderProfitability = function(id) {
         status.dataset.status = getProfitabilityStatus(order);
     }
 
-    const stock = getDBArray('stoklar').find(item => String(item.id) === String(order.stokId));
+    const stock = getDBArray('stoklar').find(item => String(item.id) === String(getOrderStockParts(order)[0]?.stokId));
     const materialHelp = document.getElementById('profitability-material-help');
     if (materialHelp) {
         materialHelp.textContent = stock?.sahibiTipi === 'musteri'
@@ -1597,9 +1658,9 @@ function getOrderLinkedRecords(order) {
         String(item.id) === String(order.quoteId) || String(item.orderId) === String(order.id)
     ) || null;
     const cari = findCariByReference(order.customerId, order.customerName);
-    const stock = order.stokId && String(order.stokId) !== '0'
-        ? getDBArray('stoklar').find(item => String(item.id) === String(order.stokId)) || null
-        : null;
+    // An order made of lines may use several sheets; the linked-record card opens the first one.
+    const linkedStockId = getOrderStockParts(order)[0]?.stokId;
+    const stock = linkedStockId ? getDBArray('stoklar').find(item => String(item.id) === String(linkedStockId)) || null : null;
     const invoice = getDBArray('faturalar').find(item => String(item.orderId) === String(order.id)) || null;
     const payments = getDBArray('islemler').filter(item =>
         String(item.orderId) === String(order.id) && isIncomeMovement(item) && !item.reversedBy
@@ -1678,8 +1739,17 @@ window.openOrderHistory = function(id) {
     orderMachineLines.forEach(line => {
         infoText += `<span style="display:inline-block; margin-bottom:6px;">${escapeHTML(line.name || 'Makine')}: <strong>${escapeHTML(formatPrintQuantity(line.quantity))} adet</strong> × ${escapeHTML(formatCurrency(line.unitPrice))}</span><br>`;
     });
+    const orderItems = getQuoteItems(order);
+    orderItems.forEach(line => {
+        infoText += `<span style="display:inline-block; margin-bottom:6px;">${escapeHTML(line.name)}: <strong>${escapeHTML(line.unit === 'sabit' ? formatCurrency(line.amount) : `${formatPrintQuantity(line.quantity)} ${line.unit}`)}</strong>${line.unit === 'sabit' ? '' : ` × ${escapeHTML(formatCurrency(line.unitPrice))}`}</span><br>`;
+    });
+    if (orderItems.length) getOrderStockParts(order).forEach(part => {
+        const stock = getDBArray('stoklar').find(item => String(item.id) === String(part.stokId));
+        const usage = getOrderStockUsage(part);
+        if (stock && usage) infoText += `<span style="color:var(--primary);">${escapeHTML(getStockDisplayCode(stock))} ${escapeHTML(stock.cinsi || '-')} (${escapeHTML(stock.mm || '-')}mm)</span> &nbsp;&mdash;&nbsp; ${part.stokDusuldu ? 'Stoktan düşülen' : 'Düşülecek stok'}: <strong style="color:var(--warning);">${escapeHTML(`${formatPrintQuantity(usage.quantity)} ${usage.unit}`)}</strong><br>`;
+    });
     const materialTitle = document.getElementById('history-material-title');
-    if (materialTitle) materialTitle.textContent = orderMachineLines.length ? 'Makine Kalemleri' : 'Malzeme Bilgisi';
+    if (materialTitle) materialTitle.textContent = orderItems.length ? 'İş Kalemleri ve Malzeme' : (orderMachineLines.length ? 'Makine Kalemleri' : 'Malzeme Bilgisi');
     
     if (order.stokId && order.stokId !== "0") {
         const stok = db.stoklar.find(s => s.id == order.stokId);
@@ -1750,21 +1820,21 @@ window.updateOrderStatus = function() {
         if (linkedInvoice) return alert(`Bu iş emrine ${linkedInvoice.faturaNo || 'bir fatura'} bağlı. İş emrini iptal etmeden önce bağlı faturayı Faturalar bölümünden silin veya iptal edin.`);
     }
 
-    let stok = null;
-    let deductQty = 0;
-    let deductField = 'miktar';
-    if (movingToDelivered && !order.stokDusuldu && order.stokId && order.stokId !== '0') {
-        stok = db.stoklar.find(s => s.id == order.stokId);
+    // Every sheet the order still has to take; all of them are checked before anything is changed.
+    const stockParts = getOrderStockParts(order);
+    const pendingParts = movingToDelivered ? stockParts.filter(part => !part.stokDusuldu).map(part => ({ part, usage: getOrderStockUsage(part) })).filter(entry => entry.usage) : [];
+    for (const { part, usage } of pendingParts) {
+        const stok = db.stoklar.find(s => s.id == part.stokId);
         if (stok) {
-            deductQty = order.islemTipi === 'hammadde' ? (order.kgAmount || 0) : (order.stokQty || 0);
-            deductField = order.islemTipi === 'hammadde' ? 'kg' : 'miktar';
+            const deductQty = usage.quantity;
+            const deductField = usage.field;
             if (stok.originCutId && (deductField !== 'miktar' || !Number.isInteger(deductQty))) return alert('Kalan parçalar tam adetle kullanılır. Bölmek için Kesim / Kalan Parça işlemini kullanın.');
             const availableQty = getAvailableStockQuantity(stok, deductField, order.id);
             const physicalQty = Number(stok[deductField]) || 0;
             const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
-            const unitLabel = order.islemTipi === 'hammadde' ? 'KG' : 'adet/plaka';
+            const unitLabel = usage.unit;
             if (deductQty > availableQty) {
-                return alert(`Stok yetersiz: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Fiziki stok ${physicalQty}, diğer işlere rezerve ${reservedForOthers}, kullanılabilir ${availableQty} ${unitLabel}.`);
+                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Fiziki stok ${physicalQty}, diğer işlere rezerve ${reservedForOthers}, kullanılabilir ${availableQty} ${unitLabel}.`);
             }
         }
     }
@@ -1772,13 +1842,13 @@ window.updateOrderStatus = function() {
     const completeStatusUpdate = reflectToCari => {
         if (quickSaleSaving || sheetCutSaving || !getDBArray('isEmirleri').includes(order) || (order.durum || 'Beklemede') !== oldStatus) return alert('Kayıt değişti. İş emrini yeniden açın.');
         if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return alert('Önce Kesim Geçmişi bölümünden kesimi geri alın.');
-        let secondary=null;
-        if(movingToDelivered&&!order.stokDusuldu&&order.stokId&&String(order.stokId)!=='0'&&Number(order.islemTipi==='hammadde'?order.kgAmount:order.stokQty)!==0) {
-            stok=db.stoklar.find(s=>String(s.id)===String(order.stokId));
-            try { secondary=validateStockUsage(stok,deductField,deductQty,order.id); }
+        const deductions = [];
+        for (const { part, usage } of pendingParts) {
+            const stok = db.stoklar.find(s => String(s.id) === String(part.stokId));
+            try { deductions.push({ part, stok, usage, secondary: validateStockUsage(stok, usage.field, usage.quantity, order.id) }); }
             catch(error){return alert(error.message);}
         }
-        if(cancellingOrder&&order.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(order.stokId)))return alert('Stok kaydı eksik; iptal işlemi uygulanmadı.');
+        if(cancellingOrder&&stockParts.some(part=>part.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(part.stokId))))return alert('Stok kaydı eksik; iptal işlemi uygulanmadı.');
         let cariYansitilacak = null;
         if (movingToDelivered && !order.bakiyeCariyeYansitildi && reflectToCari && !isInternalOrder) {
             cariYansitilacak = findCariByReference(order.customerId, order.customerName);
@@ -1817,24 +1887,26 @@ window.updateOrderStatus = function() {
             impacts.push({ label: 'Cari', value: tutar });
         }
 
-        if (movingToDelivered && stok && !order.stokDusuldu && deductQty>0) {
+        const stockImpactLabel = stock => stockParts.length > 1 ? `Stok ${getStockDisplayCode(stock)}` : 'Stok';
+        for (const { part, stok, usage, secondary } of deductions) {
+            const deductField = usage.field, deductQty = usage.quantity;
             const oncekiStok = Number(stok[deductField]) || 0;
-            order.stockTrackingVersion=2;
+            part.stockTrackingVersion=2;
             if(secondary) {
                 const movementId=changeSheetStock(stok,secondary.field,-secondary.quantity,'İş Emri Teslim',order.orderNo);
-                if(secondary.field==='kg'){order.stokDusulenKg=secondary.quantity;order.stockKgMovementId=movementId;}
-                else{order.stokDusulenPlaka=secondary.quantity;order.stockPlateMovementId=movementId;}
+                if(secondary.field==='kg'){part.stokDusulenKg=secondary.quantity;part.stockKgMovementId=movementId;}
+                else{part.stokDusulenPlaka=secondary.quantity;part.stockPlateMovementId=movementId;}
             }
             stok[deductField] = roundMoney(oncekiStok - deductQty);
-            order.stokDusuldu = true;
-            order.stokDusulenMiktar = deductQty;
-            order.stokDusulenAlan = deductField;
+            part.stokDusuldu = true;
+            part.stokDusulenMiktar = deductQty;
+            part.stokDusulenAlan = deductField;
             addStokMovement(stok, {
                 tip: 'İş Emri Teslim', alan: deductField, miktar: -deductQty,
                 onceki: oncekiStok, sonraki: stok[deductField],
                 aciklama: `${order.orderNo || 'İş emri'} teslim edildi`, ref: order.orderNo || ''
             });
-            impacts.push({ label: 'Stok', value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
+            impacts.push({ label: stockImpactLabel(stok), value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
         }
 
         if (cancellingOrder && order.bakiyeCariyeYansitildi === true && cariIptalEdilecek) {
@@ -1848,27 +1920,27 @@ window.updateOrderStatus = function() {
             impacts.push({ label: 'Cari', value: -tutar });
         }
 
-        if (cancellingOrder && order.stokDusuldu === true && order.stokId && order.stokId !== '0') {
-            const restoreStok = db.stoklar.find(s => s.id == order.stokId);
+        for (const part of cancellingOrder ? stockParts.filter(item => item.stokDusuldu === true) : []) {
+            const restoreStok = db.stoklar.find(s => s.id == part.stokId);
             if (restoreStok) {
-                if (Number(order.stokDusulenKg) > 0) order.stockKgReversalId=changeSheetStock(restoreStok,'kg',order.stokDusulenKg,'İş Emri İptal',order.orderNo);
-                if (Number(order.stokDusulenPlaka) > 0) order.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',order.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
-                order.stokDusulenPlaka=0;
-                order.stokDusulenKg = 0;
-                const restoreField = order.stokDusulenAlan || (order.islemTipi === 'hammadde' ? 'kg' : 'miktar');
+                if (Number(part.stokDusulenKg) > 0) part.stockKgReversalId=changeSheetStock(restoreStok,'kg',part.stokDusulenKg,'İş Emri İptal',order.orderNo);
+                if (Number(part.stokDusulenPlaka) > 0) part.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',part.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
+                part.stokDusulenPlaka=0;
+                part.stokDusulenKg = 0;
+                const restoreField = part.stokDusulenAlan || getOrderStockField(part);
                 const oncekiStok = Number(restoreStok[restoreField]) || 0;
-                const restoreQty = order.stokDusulenMiktar || 0;
+                const restoreQty = part.stokDusulenMiktar || 0;
                 restoreStok[restoreField] = roundMoney(oncekiStok + restoreQty);
                 addStokMovement(restoreStok, {
                     tip: 'İş Emri İptal', alan: restoreField, miktar: restoreQty,
                     onceki: oncekiStok, sonraki: restoreStok[restoreField],
                     aciklama: `${order.orderNo || 'İş emri'} iptal edildi, stok geri alındı`, ref: order.orderNo || ''
                 });
-                impacts.push({ label: 'Stok', value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
+                impacts.push({ label: stockImpactLabel(restoreStok), value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
             }
-            order.stokDusuldu = false;
-            order.stokDusulenMiktar = 0;
-            order.stokDusulenAlan = '';
+            part.stokDusuldu = false;
+            part.stokDusulenMiktar = 0;
+            part.stokDusulenAlan = '';
         }
         if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
 
@@ -1999,7 +2071,14 @@ window.updateQuoteTypeUI = function() {
 
     const usesKgPricing = operationMeta.pricing === 'kg';
     const usesMachineLines = operationMeta.pricing === 'lines';
-    lazerFields.style.display = usesKgPricing || usesMachineLines ? 'none' : 'flex';
+    const usesItems = operationMeta.pricing === 'items';
+    lazerFields.style.display = usesKgPricing || usesMachineLines || usesItems ? 'none' : 'flex';
+    ['quote-item-fields', 'quote-agreed-group'].forEach(id => { const element = document.getElementById(id); if (element) element.hidden = !usesItems; });
+    document.querySelector('.quotation-layout')?.classList.toggle('is-items', usesItems);
+    const itemContainer = document.getElementById('quote-item-lines');
+    if (usesItems && itemContainer && !itemContainer.children.length) setQuoteItems(itemContainer, []);
+    const discountInput = document.getElementById('quote-discount');
+    if (discountInput && !usesItems) discountInput.disabled = false;
     kgFields.style.display = usesKgPricing ? 'flex' : 'none';
     const machineFields = document.getElementById('quote-machine-fields');
     if (machineFields) machineFields.hidden = !usesMachineLines;
@@ -2009,7 +2088,7 @@ window.updateQuoteTypeUI = function() {
         if (element) element.hidden = !!operationMeta.materialHidden;
     });
     const materialSummary = document.getElementById('summary-mat-container');
-    if (materialSummary) materialSummary.style.display = operationMeta.materialHidden ? 'none' : 'flex';
+    if (materialSummary) materialSummary.style.display = operationMeta.materialHidden && !usesItems ? 'none' : 'flex';
     const descriptionInput = document.getElementById('quote-description');
     if (descriptionInput) descriptionInput.placeholder = operationMeta.descriptionPlaceholder || 'Örn: 50 adet flanş kesimi';
     descContainer.style.display = operationMeta.descriptionHidden ? 'none' : 'block';
@@ -2063,7 +2142,7 @@ window.calculateQuote = function() {
     const discountPercent = readPreviewNumber(inputDiscount);
     const taxRatePercent = readPreviewNumber(selectTax, 20);
     const previewManualKg = getQuoteManualMaterialKg(type, stok);
-    const amounts = calculateQuoteAmounts({
+    const amounts = operationMeta.pricing === 'items' ? calculateItemsQuotePreview() : calculateQuoteAmounts({
         islemTipi: type,
         minutes: readPreviewNumber(inputMinutes),
         rate: readPreviewNumber(inputRate),

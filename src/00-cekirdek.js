@@ -513,11 +513,12 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
     quotation: {
         category: 'Operasyon',
         title: 'Teklif Merkezi',
-        description: 'Müşteri, malzeme ve fiyat bilgilerini adım adım tamamlayıp iş emrine dönüştürün.',
+        description: 'Satırları listeden seçin ya da kendiniz yazın; teklifi iş emrine dönüştürün.',
         context: 'Hesapla · Kaydet · Onayla',
         icon: 'fa-file-invoice-dollar',
         accent: '255, 51, 102'
     },
+    infoslips: { category: 'Operasyon', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
     orders: {
         category: 'Operasyon',
         title: 'İş Emirleri',
@@ -618,6 +619,7 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
 
 const MODAL_PRESENTATION = Object.freeze({
     'modal-sheet-cut': { icon: 'fa-scissors', accent: '37, 99, 235', width: 860, subtitle: 'Kullanılan sacı ve yeniden kullanılacak parçaları birlikte kaydedin.' },
+    'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
     'modal-fatura': { icon: 'fa-file-invoice', accent: '255, 51, 102', width: 620, subtitle: 'Faturayı ilgili cari ve varsa teslim edilmiş işle bağlayın.' },

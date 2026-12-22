@@ -642,9 +642,9 @@ function printOrderStatement(orderId) {
     const quote = getDBArray('teklifler').find(item => String(item.id) === String(order.quoteId));
     const operationMeta = getQuoteOperationMeta(order.islemTipi);
     const material = stock ? `${getStockPrintChips(stock).join(' · ')}${stock.sahibiTipi === 'musteri' ? ' (müşteri malzemesi)' : ''}` : (order.islemTipi === 'hammadde' || operationMeta.materialHidden ? '' : 'Müşteriden');
-    const usage = getOrderStockUsage(order);
+    const usageText = getOrderStockParts(order).map(getOrderStockUsage).filter(Boolean).map(usage => `${formatPrintQuantity(usage.quantity)} ${usage.unit}`).join(' + ');
     const lineItems = getWorkLineItems(order, description).map(item => ({ ...item }));
-    const machineOrder = getMachineLines(order).length > 0;
+    const machineOrder = getMachineLines(order).length > 0 || getQuoteItems(order).length > 0;
     if (!machineOrder && lineItems.length === 1 && !lineItems[0].description && lineItems[0].title !== description) lineItems[0].description = description;
     const deliveredOn = order.teslimTarihi || '';
 
@@ -654,9 +654,9 @@ function printOrderStatement(orderId) {
         ]), db.ayarlar, 'Üretim ve teslim')}
         ${getPrintPartyHTML('Müşteri', customerName, customerCari, getPrintFactsHTML('İş Bilgileri', [
             ['İşlem türü', operationMeta.label],
-            ['Konu', machineOrder ? getMachineQuoteSubject(order) : ''],
+            ['Konu', machineOrder ? getRecordSubject(order) : ''],
             ['Malzeme', material],
-            ['Kullanım', usage ? `${formatPrintQuantity(usage.quantity)} ${usage.unit}` : ''],
+            ['Kullanım', usageText],
             ['Kesim süresi', order.islemTipi === 'lazer' && Number(order.minutes) > 0 ? `${formatPrintQuantity(order.minutes)} dk` : ''],
             ['Teklif', quote?.teklifNo || ''],
             ['Teslim süresi', printableText(order.teslimSuresi)]

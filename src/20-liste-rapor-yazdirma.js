@@ -157,15 +157,15 @@ function formatPrintQuantity(value) {
 }
 
 // Line table shared by quotes, work orders, invoices and sales: # | description | quantity | unit price | amount.
-function getPrintLineItemsHTML(items, className = '') {
+function getPrintLineItemsHTML(items, className = '', { prices = true, amountNote = '(KDV hariç)' } = {}) {
     return `<table class="doc-lines ${className}" aria-label="Belge kalemleri">
-        <thead><tr><th scope="col">#</th><th scope="col">Açıklama</th><th scope="col" class="text-right">Miktar</th><th scope="col" class="text-right">Birim Fiyat</th><th scope="col" class="text-right">Tutar <span class="column-unit">(KDV hariç)</span></th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col">Açıklama</th><th scope="col" class="text-right">Miktar</th>${prices ? `<th scope="col" class="text-right">Birim Fiyat</th><th scope="col" class="text-right">Tutar${amountNote ? ` <span class="column-unit">${escapeHTML(amountNote)}</span>` : ''}</th>` : ''}</tr></thead>
         <tbody>${items.map((item, index) => `<tr>
             <td class="line-index">${String(index + 1).padStart(2, '0')}</td>
             <td><div class="line-title">${escapeHTML(item.title)}</div>${item.description ? `<div class="line-desc">${escapeHTML(item.description)}</div>` : ''}${item.chips?.length ? `<div class="chips">${item.chips.filter(Boolean).map(chip => `<span class="chip">${escapeHTML(chip)}</span>`).join('')}</div>` : ''}</td>
             <td class="number-cell line-qty">${item.quantity !== null && item.quantity !== undefined && formatPrintQuantity(item.quantity) ? `<strong>${escapeHTML(formatPrintQuantity(item.quantity))}</strong>${item.unit ? `<small>${escapeHTML(item.unit)}</small>` : ''}` : '—'}</td>
-            <td class="number-cell">${Number.isFinite(Number(item.unitPrice)) && item.unitPrice !== null ? escapeHTML(formatCurrency(item.unitPrice)) : '—'}</td>
-            <td class="number-cell line-amount">${escapeHTML(formatCurrency(item.amount || 0))}</td>
+            ${prices ? `<td class="number-cell">${Number.isFinite(Number(item.unitPrice)) && item.unitPrice !== null ? escapeHTML(formatCurrency(item.unitPrice)) : '—'}</td>
+            <td class="number-cell line-amount">${escapeHTML(formatCurrency(item.amount || 0))}</td>` : ''}
         </tr>`).join('')}</tbody>
     </table>`;
 }

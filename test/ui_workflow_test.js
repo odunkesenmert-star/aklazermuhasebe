@@ -56,7 +56,7 @@ assert(html.includes('id="settings-tab-update"') && html.includes('id="settings-
 assert(app.includes('function showImpactSummary'), 'İşlem etki özeti altyapısı eksik');
 assert(app.includes("{ label: 'Cari'"), 'Cari etki özeti eksik');
 assert(app.includes("{ label: 'Kasa'"), 'Kasa etki özeti eksik');
-assert(app.includes("{ label: 'Stok'"), 'Stok etki özeti eksik');
+assert(app.includes('{ label: stockImpactLabel('), 'Stok etki özeti eksik');
 assert(app.includes('window.undoManualCashMovement') && app.includes('reverseCashMovement(movement.id'), 'Manuel kasa hareketi ters kayıt akışı eksik');
 assert(app.includes('window.openEditCariMovement') && app.includes('saveCorrectedCariMovement'), 'Cari hareketinde Düzelt ve ters kayıtlı güncelleme akışı eksik');
 assert(app.includes('correctionOf: original.id') && app.includes("addAuditLog('Güncellendi', 'Cari İşlem'"), 'Cari düzeltme bağlantısı ve denetim kaydı eksik');

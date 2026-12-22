@@ -290,8 +290,8 @@ window.deleteStok = function(id) {
     if (!stok) return alert('Stok kaydı bulunamadı.');
 
     if (getDBArray('hizliSatislar').some(item => item.stokId == id)) return alert('Bu stok hızlı satış geçmişine bağlı olduğu için silinemez.');
-    const linkedOrders = getDBArray('isEmirleri').filter(item => item.stokId == id).length;
-    const linkedQuotes = getDBArray('teklifler').filter(item => item.stokId == id).length;
+    const linkedOrders = getDBArray('isEmirleri').filter(item => recordUsesStock(item, id)).length;
+    const linkedQuotes = getDBArray('teklifler').filter(item => recordUsesStock(item, id)).length;
     if (linkedOrders || linkedQuotes) {
         const details = [
             linkedOrders ? `${linkedOrders} iş emri` : '',
@@ -556,17 +556,22 @@ function getStockTrackQuantity(stok) {
     };
 }
 
+// "order" may be a one-type order or one stock part of an order made of lines (see getOrderStockParts).
+function getOrderStockField(order) {
+    return order.stockField || (order.islemTipi === 'hammadde' ? 'kg' : 'miktar');
+}
+
 function getOrderStockUsage(order) {
     if (!order || !order.stokId || String(order.stokId) === '0') return null;
-    const field = order.islemTipi === 'hammadde' ? 'kg' : 'miktar';
+    const field = getOrderStockField(order);
     const quantity = roundMoney(field === 'kg' ? order.kgAmount : order.stokQty);
     if (quantity <= 0) return null;
     return { field, quantity, unit: field === 'kg' ? 'KG' : 'adet/plaka' };
 }
 
-function orderReservesStock(order) {
+function orderReservesStock(order, part = order) {
     const status = order?.durum || 'Beklemede';
-    return order?.stokDusuldu !== true && (status === 'Beklemede' || status === 'Üretimde');
+    return part?.stokDusuldu !== true && (status === 'Beklemede' || status === 'Üretimde');
 }
 
 function isDimensionedSheet(stock) {
@@ -603,7 +608,8 @@ function validateStockUsage(stock, field, quantity, excludeOrderId=null) {
 // Plate/KG conversion depends on the card's count, weight and size, so an edit can turn a valid
 // KG reservation into more plates than exist. Every waiting order must remain deliverable.
 function getStockEditReservationError(stock, changes) {
-    const orders = getDBArray('isEmirleri').filter(order => orderReservesStock(order) && String(order.stokId) === String(stock.id));
+    const orders = getDBArray('isEmirleri').map(order => ({ order, part: getOrderStockPart(order, stock.id) }))
+        .filter(({ order, part }) => part && orderReservesStock(order, part));
     if (!orders.length) return '';
     const previous = { miktar: stock.miktar, kg: stock.kg, en: stock.en, boy: stock.boy, mm: stock.mm };
     try {
@@ -612,8 +618,8 @@ function getStockEditReservationError(stock, changes) {
             const reserved = getReservedStockQuantity(stock.id, field);
             if (reserved > (Number(stock[field]) || 0)) return `Aktif iş emirleri bu karttan ${reserved} ${field === 'kg' ? 'KG' : 'adet/plaka'} ayırıyor. Yeni değerlerle bu ayrım karşılanamıyor; önce iş emirlerini kontrol edin.`;
         }
-        for (const order of orders) {
-            const usage = getOrderStockUsage(order);
+        for (const { order, part } of orders) {
+            const usage = getOrderStockUsage(part);
             if (!usage) continue;
             try { validateStockUsage(stock, usage.field, usage.quantity, order.id); }
             catch (error) { return `${order.orderNo || 'İş emri'} yeni stok değerleriyle teslim edilemez: ${error.message}`; }
@@ -629,9 +635,10 @@ function getReservedStockQuantity(stokId, field = 'miktar', excludeOrderId = nul
     const stock=getDBArray('stoklar').find(s=>String(s.id)===String(stokId));
     const perPlate=Number(stock?.miktar)>0&&Number(stock?.kg)>0 ? Number(stock.kg)/Number(stock.miktar) : 0;
     return roundMoney(getDBArray('isEmirleri').reduce((total, order) => {
-        if (!orderReservesStock(order) || String(order.stokId) !== String(stokId)) return total;
+        const part = getOrderStockPart(order, stokId);
+        if (!part || !orderReservesStock(order, part)) return total;
         if (excludeOrderId !== null && String(order.id) === String(excludeOrderId)) return total;
-        const usage = getOrderStockUsage(order);
+        const usage = getOrderStockUsage(part);
         if(!usage)return total;
         if(usage.field===field)return total+usage.quantity;
         if(!perPlate)return total;
@@ -671,6 +678,11 @@ function getQuoteReservationOrderId() {
         taxRate: readNumber('quote-tax-rate'),
         total: quote.total
     };
+    if (getQuoteOperationMeta(formState.islemTipi).pricing === 'items') {
+        // The one-type fields are hidden on this form and carry no meaning for it.
+        Object.assign(formState, { minutes: 0, rate: 0, kgAmount: 0, kgPrice: 0, stokId: '0', stokQty: 0, quoteItems: readQuoteItems(), agreedTotal: getQuoteAgreedTotal() || 0, discountPercent: quote.discountPercent });
+        if (!formState.description) formState.description = getQuoteItemsSummary(getQuoteItems(formState));
+    }
     return getQuoteFingerprint(formState) === getQuoteFingerprint(quote) ? quote.orderId : null;
 }
 
@@ -787,7 +799,7 @@ function getQuoteFormStock() {
 // Sheet cutting records transfer whole sheets into individually identifiable remnants.
 let sheetCutPage = 1;
 
-function getActiveSheetCutForOrder(id) { return getDBArray('sacKesimleri').find(c => c.status === 'active' && String(c.orderId) === String(id)); }
+function getActiveSheetCutForOrder(id, stockId = null) { return getDBArray('sacKesimleri').find(c => c.status === 'active' && String(c.orderId) === String(id) && (stockId === null || String(c.stokId) === String(stockId))); }
 
 function isSheetCutStockLinked(id) {
     return getDBArray('stoklar').some(s => s.id == id && s.originCutId) || getDBArray('sacKesimleri').some(c => c.stokId == id);
@@ -802,7 +814,7 @@ function changeSheetStock(stock, field, delta, type, ref, tarih) {
 }
 
 function sheetCutOrderUsage(order) {
-    return order?.stokDusuldu ? { field: order.stokDusulenAlan || (order.islemTipi === 'hammadde' ? 'kg' : 'miktar'), quantity: Number(order.stokDusulenMiktar) } : getOrderStockUsage(order);
+    return order?.stokDusuldu ? { field: order.stokDusulenAlan || getOrderStockField(order), quantity: Number(order.stokDusulenMiktar) } : getOrderStockUsage(order);
 }
 
 function sheetCutInput() {
@@ -821,16 +833,18 @@ function validateSheetCutInput(input) {
     if (![Number(input.weight),Number(input.scrapKg)].every(n => Number.isFinite(n) && n >= 0)) throw new Error('Ağırlıklar geçerli ve negatif olmayan sayılar olmalıdır.');
     if (plainText(input.note).length > 300) throw new Error('Not en fazla 300 karakter olabilir.');
     const order = input.orderId ? getDBArray('isEmirleri').find(o => String(o.id) === String(input.orderId)) : null;
-    if (input.orderId && (!order || order.durum === 'İptal' || String(order.stokId) !== String(stock.id))) throw new Error('İş emri bu saca bağlı değil veya iptal edilmiş.');
+    // The sheet's own share of the order: an order made of lines may take several different sheets.
+    const part = order ? getOrderStockPart(order, stock.id) : null;
+    if (input.orderId && (!order || order.durum === 'İptal' || !part)) throw new Error('İş emri bu saca bağlı değil veya iptal edilmiş.');
     if (order) {
-        if (getActiveSheetCutForOrder(order.id)) throw new Error('Bu iş emrinin kesimi zaten kayıtlı. Kesim Geçmişi bölümünü kontrol edin.');
-        const usage = sheetCutOrderUsage(order);
+        if (getActiveSheetCutForOrder(order.id, stock.id)) throw new Error('Bu iş emrinin kesimi zaten kayıtlı. Kesim Geçmişi bölümünü kontrol edin.');
+        const usage = sheetCutOrderUsage(part);
         if (!usage || usage.field !== 'miktar' || usage.quantity !== quantity) throw new Error('Kesim adedi iş emrindeki plaka adediyle aynı olmalıdır.');
     }
-    const alreadyDeducted = order?.stokDusuldu === true;
+    const alreadyDeducted = part?.stokDusuldu === true;
     if (!alreadyDeducted && quantity > getAvailableStockQuantity(stock,'miktar',order?.id ?? null)) throw new Error('Kullanılabilir plaka yetersiz. Başka işlere ayrılan plakalar kullanılamaz.');
-    const weightAlreadyDeducted = alreadyDeducted && Number(order?.stokDusulenKg) > 0;
-    if (weightAlreadyDeducted && weight !== Number(order.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
+    const weightAlreadyDeducted = alreadyDeducted && Number(part?.stokDusulenKg) > 0;
+    if (weightAlreadyDeducted && weight !== Number(part.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
     const availableWeight = weightAlreadyDeducted ? 0 : Number(stock.kg) || 0;
     if (availableWeight > 0 && weight <= 0) throw new Error('Bu stokta ağırlık tutuluyor. Kesime giren toplam KG bilgisini girin.');
     if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, kullanılabilir stok ağırlığını aşamaz.');
@@ -847,7 +861,7 @@ function validateSheetCutInput(input) {
     if (area >= sourceArea) throw new Error('Kalan parçaların toplam alanı kesime giren alandan küçük olmalıdır.');
     const remainingKg = roundMoney(pieces.reduce((n,p) => n+p.kg,0));
     if (roundMoney(remainingKg + scrapKg) > weight) throw new Error('Kalan parçalar ve hurdanın ağırlığı kesime giren ağırlığı aşamaz.');
-    return { stock, order, alreadyDeducted, weightAlreadyDeducted, quantity, weight, scrapKg, pieces, area, sourceArea, remainingKg };
+    return { stock, order, part, alreadyDeducted, weightAlreadyDeducted, quantity, weight, scrapKg, pieces, area, sourceArea, remainingKg };
 }
 
 function registerSheetCutRemainders(cut, stock, pieces, remainingWeightManual=false) {
@@ -878,15 +892,15 @@ function prepareSheetCutCandidate(input, undoId = '') {
                 source.weightBasis='estimate';source.weightDensity=basis.density;
             }
         }
-        const v=validateSheetCutInput(input), {stock,order}=v;
+        const v=validateSheetCutInput(input), {stock,order,part}=v;
         const cut = { id:createRecordId(), kesimNo:generateSerialNo('sacKesim'), submitToken:input.token, status:'active', tarih:formatTRDate(),
             stokId:stock.id, sourceCode:stock.kodu, sourcePartNo:stock.partNo || null, sourceName:stock.cinsi, sourceEn:Number(stock.en), sourceBoy:Number(stock.boy), sourceMm:Number(stock.mm), quantity:v.quantity, consumedKg:v.weight,
             orderId:order?.id || null, orderNo:order?.orderNo || '', alreadyDeducted:v.alreadyDeducted, weightAlreadyDeducted:v.weightAlreadyDeducted, note:plainText(input.note), pieces:[], scrapKg:v.scrapKg, movements:[],
-            orderStockBefore:order ? { stokDusuldu:!!order.stokDusuldu, stokDusulenMiktar:order.stokDusulenMiktar || 0, stokDusulenAlan:order.stokDusulenAlan || '', stokDusulenKg:order.stokDusulenKg || 0 } : null };
+            orderStockBefore:part ? { stokDusuldu:!!part.stokDusuldu, stokDusulenMiktar:part.stokDusulenMiktar || 0, stokDusulenAlan:part.stokDusulenAlan || '', stokDusulenKg:part.stokDusulenKg || 0 } : null };
         if (!v.alreadyDeducted) cut.movements.push(changeSheetStock(stock,'miktar',-v.quantity,'Sac Kesimi',cut.kesimNo));
         if (v.weight && !v.weightAlreadyDeducted) cut.movements.push(changeSheetStock(stock,'kg',-v.weight,'Sac Kesimi',cut.kesimNo));
-        if (order && !v.alreadyDeducted) Object.assign(order,{stokDusuldu:true,stokDusulenMiktar:v.quantity,stokDusulenAlan:'miktar',stokDusulenKg:v.weight});
-        if (order) order.sheetCutId = cut.id;
+        if (part && !v.alreadyDeducted) Object.assign(part,{stokDusuldu:true,stokDusulenMiktar:v.quantity,stokDusulenAlan:'miktar',stokDusulenKg:v.weight});
+        if (part) part.sheetCutId = cut.id;
         registerSheetCutRemainders(cut,stock,v.pieces,input.remainingWeightManual);
         if (v.scrapKg > 0) {
             const scrap = { id:createRecordId(), cutId:cut.id, cinsi:stock.cinsi, mm:Number(stock.mm), en:0, boy:0, miktar:0, kg:v.scrapKg, tur:'hurda', sahibi:stock.sahibi || 'Biz', sahibiTipi:stock.sahibiTipi || 'biz', cariId:stock.cariId || '', isEmriId:order?.id || null, isEmriNo:order?.orderNo || '', neden:cut.kesimNo+' · Kesim hurdası', tarih:cut.tarih };
@@ -903,14 +917,14 @@ function sheetCutUndoError(cut, saleId = '') {
     const linkError=getSheetCutLinkError(cut); if(linkError)return linkError;
     if (!getDBArray('stoklar').some(s => s.id === cut.stokId)) return 'Kaynak stok bulunamadı.';
     if (cut.orderId) {
-        const order=getDBArray('isEmirleri').find(o => o.id === cut.orderId);
-        if (!order || order.sheetCutId !== cut.id || !order.stokDusuldu || String(order.stokId) !== String(cut.stokId) || Number(order.stokDusulenMiktar) !== cut.quantity) return 'Bağlı iş emrinin stok bilgisi değişmiş. Kesim geri alınamaz.';
+        const part=getOrderStockPart(getDBArray('isEmirleri').find(o => o.id === cut.orderId), cut.stokId);
+        if (!part || part.sheetCutId !== cut.id || !part.stokDusuldu || Number(part.stokDusulenMiktar) !== cut.quantity) return 'Bağlı iş emrinin stok bilgisi değişmiş. Kesim geri alınamaz.';
     }
     if ((cut.movements || []).some(id => !getDBArray('stokHareketleri').some(m => m.id === id))) return 'Kesimin stok hareketi eksik. Önce kayıtları kontrol edin.';
     for (const p of cut.pieces) {
         const stock=getDBArray('stoklar').find(s => s.id === p.stockId);
         if (!stock || stock.originCutId !== cut.id || stock.miktar !== p.quantity || roundMoney(stock.kg) !== p.kg || stock.isPasif) return `${p.code}: parça miktarı değişmiş veya kayıt eksik. Önce bağlı işlemleri geri alın.`;
-        if (getDBArray('sacKesimleri').some(c => c.status === 'active' && c.stokId === stock.id) || getDBArray('isEmirleri').some(o => String(o.stokId) === String(stock.id) && o.durum !== 'İptal') || getDBArray('teklifler').some(q => String(q.stokId) === String(stock.id)) || getDBArray('hizliSatislar').some(s => s.stokId === stock.id && s.status === 'active')) return `${p.code} başka bir işe, teklife veya satışa bağlı. Önce bağlı işlemleri kaldırın veya geri alın.`;
+        if (getDBArray('sacKesimleri').some(c => c.status === 'active' && c.stokId === stock.id) || getDBArray('isEmirleri').some(o => o.durum !== 'İptal' && recordUsesStock(o, stock.id)) || getDBArray('teklifler').some(q => recordUsesStock(q, stock.id)) || getDBArray('hizliSatislar').some(s => s.stokId === stock.id && s.status === 'active')) return `${p.code} başka bir işe, teklife veya satışa bağlı. Önce bağlı işlemleri kaldırın veya geri alın.`;
     }
     if (cut.scrapId && !getDBArray('fireler').some(f => f.id === cut.scrapId && f.cutId === cut.id && f.kg === cut.scrapKg)) return 'Kesime bağlı hurda kaydı eksik veya değiştirilmiş.';
     return '';
@@ -919,7 +933,7 @@ function sheetCutUndoError(cut, saleId = '') {
 function undoSheetCutRecords(id, saleId = '') {
     const cut=getDBArray('sacKesimleri').find(c => String(c.id) === String(id));
     const error=sheetCutUndoError(cut, saleId); if (error) throw new Error(error);
-    const stock=db.stoklar.find(s => s.id === cut.stokId), order=db.isEmirleri.find(o => o.id === cut.orderId);
+    const stock=db.stoklar.find(s => s.id === cut.stokId), order=db.isEmirleri.find(o => o.id === cut.orderId), part=getOrderStockPart(order, cut.stokId);
     const keepDeduction = !cut.alreadyDeducted && order?.durum === 'Teslim Edildi';
     for (const p of cut.pieces) {
         const remainder=db.stoklar.find(s => s.id === p.stockId);
@@ -929,9 +943,9 @@ function undoSheetCutRecords(id, saleId = '') {
     }
     if (!cut.alreadyDeducted && !keepDeduction) changeSheetStock(stock,'miktar',cut.quantity,'Kesim Geri Alma',cut.kesimNo);
     if (cut.consumedKg && !cut.weightAlreadyDeducted && !keepDeduction) changeSheetStock(stock,'kg',cut.consumedKg,'Kesim Geri Alma',cut.kesimNo);
-    if (order) {
-        if (!keepDeduction) Object.assign(order,cut.orderStockBefore);
-        delete order.sheetCutId;
+    if (part) {
+        if (!keepDeduction) Object.assign(part,cut.orderStockBefore);
+        delete part.sheetCutId;
     }
     if (cut.scrapId) db.fireler=db.fireler.filter(f => f.id !== cut.scrapId);
     cut.status='cancelled';cut.undoKeptOrderDeduction=keepDeduction;cut.closedAt=new Date().toISOString();
@@ -964,24 +978,24 @@ function openSheetCut(stockId='', orderId='') {
 
 function updateSheetCutOrders() {
     const id=document.getElementById('sheet-cut-stock').value;
-    const orders=getDBArray('isEmirleri').filter(o=>String(o.stokId)===id && o.durum!=='İptal' && sheetCutOrderUsage(o)?.field==='miktar' && !getActiveSheetCutForOrder(o.id));
-    document.getElementById('sheet-cut-order').innerHTML='<option value="">Bağımsız kesim (iş emrine bağlı değil)</option>'+orders.map(o=>`<option value="${o.id}">${escapeHTML(`${o.orderNo} · ${o.customerName || ''} · ${sheetCutOrderUsage(o).quantity} adet${o.stokDusuldu?' · Stok daha önce düşüldü':''}`)}</option>`).join('');
+    const orders=getDBArray('isEmirleri').map(o=>({o,part:getOrderStockPart(o,id)})).filter(({o,part})=>part && o.durum!=='İptal' && sheetCutOrderUsage(part)?.field==='miktar' && !getActiveSheetCutForOrder(o.id,id));
+    document.getElementById('sheet-cut-order').innerHTML='<option value="">Bağımsız kesim (iş emrine bağlı değil)</option>'+orders.map(({o,part})=>`<option value="${o.id}">${escapeHTML(`${o.orderNo} · ${o.customerName || ''} · ${sheetCutOrderUsage(part).quantity} adet${part.stokDusuldu?' · Stok daha önce düşüldü':''}`)}</option>`).join('');
     updateSheetCutSource();
 }
 
 function updateSheetCutSource() {
     const id=document.getElementById('sheet-cut-stock').value, orderId=document.getElementById('sheet-cut-order').value;
-    const stock=getDBArray('stoklar').find(s=>String(s.id)===id), order=getDBArray('isEmirleri').find(o=>String(o.id)===orderId);
-    const count=sheetCutOrderUsage(order)?.quantity || 1;
+    const stock=getDBArray('stoklar').find(s=>String(s.id)===id), order=getDBArray('isEmirleri').find(o=>String(o.id)===orderId), part=getOrderStockPart(order,id);
+    const count=sheetCutOrderUsage(part)?.quantity || 1;
     document.getElementById('sheet-cut-quantity').value=count;document.getElementById('sheet-cut-quantity').readOnly=!!order;
-    document.getElementById('sheet-cut-weight').value=Number(order?.stokDusulenKg)>0 ? order.stokDusulenKg : stock && !order?.stokDusuldu && Number(stock.miktar)>0 ? roundMoney((Number(stock.kg)||0)*count/Number(stock.miktar)) : '';
+    document.getElementById('sheet-cut-weight').value=Number(part?.stokDusulenKg)>0 ? part.stokDusulenKg : stock && !part?.stokDusuldu && Number(stock.miktar)>0 ? roundMoney((Number(stock.kg)||0)*count/Number(stock.miktar)) : '';
     const weightField=document.getElementById('sheet-cut-weight');weightField.dataset.estimate='false';
     if(stock && !order && !(Number(stock.kg)>0)) {
         try {weightField.value=roundMoney(sheetWeightBasis(stock).total*count/Number(stock.miktar));weightField.dataset.estimate='true';} catch(_) {}
     }
     document.getElementById('sheet-cut-weight').dataset.manual='false';
-    document.getElementById('sheet-cut-weight').readOnly=Number(order?.stokDusulenKg)>0;
-    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Kullanılabilir: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${order?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
+    document.getElementById('sheet-cut-weight').readOnly=Number(part?.stokDusulenKg)>0;
+    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Kullanılabilir: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${part?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
     if(weightField.dataset.estimate==='true')document.getElementById('sheet-cut-source-info').textContent+=' KG ölçülerden tahmini hesaplandı.';
     updateSheetCutSummary();
 }
@@ -1025,9 +1039,12 @@ function renderSheetCuts() {
 }
 
 function openOrderSheetCut(id) {
+    const order=getDBArray('isEmirleri').find(o=>o.id==id);
+    // With several sheets the first one without a recorded cut is opened; the others follow one by one.
+    const waiting=getOrderStockParts(order).find(part=>sheetCutOrderUsage(part)?.field==='miktar'&&!getActiveSheetCutForOrder(id,part.stokId));
+    if(waiting)return openSheetCut(waiting.stokId,order.id);
     const cut=getActiveSheetCutForOrder(id);
     if(cut)return showSheetCutHistory(cut.id);
-    const order=getDBArray('isEmirleri').find(o=>o.id==id);if(order)openSheetCut(order.stokId,order.id);
 }
 
 function showSheetCutHistory(id) {
@@ -1045,7 +1062,7 @@ function getSheetCutLinkError(cut,database=db) {
     if(movements.some(m=>!m||m.stokId!==cut.stokId))return 'Kesimin kaynak stok hareketi eksik veya farklı stoğa bağlı.';
     const total=field=>roundMoney(movements.filter(m=>m.alan===field).reduce((n,m)=>n+m.miktar,0));
     if(total('miktar')!==(cut.alreadyDeducted?0:-cut.quantity)||total('kg')!==(cut.weightAlreadyDeducted?0:-cut.consumedKg))return 'Kesimde düşülen adet veya KG kayıtla eşleşmiyor.';
-    if(cut.orderId){const order=(database.isEmirleri || []).find(o=>o.id===cut.orderId);if(!order||order.sheetCutId!==cut.id||!order.stokDusuldu||String(order.stokId)!==String(cut.stokId)||Number(order.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü tutarsız.';}
+    if(cut.orderId){const part=getOrderStockPart((database.isEmirleri || []).find(o=>o.id===cut.orderId),cut.stokId);if(!part||part.sheetCutId!==cut.id||!part.stokDusuldu||Number(part.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü tutarsız.';}
     for(const p of cut.pieces){
         const remainder=(database.stoklar || []).find(s=>s.id===p.stockId), movement=(database.stokHareketleri || []).find(m=>m.id===p.movementId);
         if(!remainder||remainder.originCutId!==cut.id||!movement||movement.stokId!==p.stockId||movement.alan!=='miktar'||movement.miktar!==p.quantity)return 'Kalan parçanın stok kaydı veya giriş hareketi eksik.';
@@ -1258,7 +1275,7 @@ function sheetPurchaseUndoError(movement) {
     for(const line of sheetPurchaseLines(p)) {
         const stock=getDBArray('stoklar').find(s=>s.id===line.stockId);
         if(!stock || stock.purchaseMovementId!==movement.id || stock.isPasif || Number(stock.miktar)!==line.quantity || roundMoney(stock.kg)!==line.weight)return 'Alınan sacın miktarı değişmiş. Önce bağlı kullanımları geri alın.';
-        if(getDBArray('sacKesimleri').some(c=>c.status==='active'&&c.stokId===stock.id)||getDBArray('isEmirleri').some(o=>String(o.stokId)===String(stock.id)&&o.durum!=='İptal')||getDBArray('teklifler').some(q=>String(q.stokId)===String(stock.id))||getDBArray('hizliSatislar').some(q=>q.status==='active'&&q.stokId===stock.id))return 'Sac kesime, satışa, teklife veya iş emrine bağlı. Önce bağlı işlemleri geri alın.';
+        if(getDBArray('sacKesimleri').some(c=>c.status==='active'&&c.stokId===stock.id)||getDBArray('isEmirleri').some(o=>o.durum!=='İptal'&&recordUsesStock(o,stock.id))||getDBArray('teklifler').some(q=>recordUsesStock(q,stock.id))||getDBArray('hizliSatislar').some(q=>q.status==='active'&&q.stokId===stock.id))return 'Sac kesime, satışa, teklife veya iş emrine bağlı. Önce bağlı işlemleri geri alın.';
     }
     if(movement.bakiyeDegisimi!==-p.total||roundMoney(movement.tutar)!==p.total)return 'Alımın cari tutarı tutarsız.';
     if(p.paid>0){const accountBlock=getCashMovementBlockReason(p.cashMovementId);if(accountBlock)return accountBlock;}
