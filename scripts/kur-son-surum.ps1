@@ -1,7 +1,7 @@
 ﻿# dist klasöründeki güncel kurulumu bu bilgisayara kurar; masaüstü kısayolu yeni sürümü açar.
-# Program açıksa zorla kapatmaz: -BekleDakika kadar kapanmasını bekler, kapanmazsa hiçbir şey yapmadan çıkar.
-# Kullanım: powershell -ExecutionPolicy Bypass -File scripts\kur-son-surum.ps1 -BekleDakika 30
-param([int]$BekleDakika = 0)
+# Program açıksa kapatır: önce normal kapanmasını ister, 20 saniyede kapanmazsa sonlandırır. Açıksa kurulumdan
+# sonra yeniden açar. Kaydedilmiş veriler korunur; o an doldurulan ve henüz kaydedilmemiş form kaybolur.
+# Kullanım: powershell -ExecutionPolicy Bypass -File scripts\kur-son-surum.ps1
 $ErrorActionPreference = 'Stop'
 
 $kok = Split-Path -Parent $PSScriptRoot
@@ -16,12 +16,20 @@ if (-not (Test-Path $kurulum)) { Write-Host "HATA: $surum kurulum dosyası dist 
 $onceki = Get-KuruluSurum
 Write-Host "Kurulu sürüm: $onceki  ->  Kurulacak: $surum"
 
-$sonAn = (Get-Date).AddMinutes($BekleDakika)
-$bildirildi = $false
-while (Get-Process -Name 'AK LAZER ERP' -ErrorAction SilentlyContinue) {
-    if ((Get-Date) -ge $sonAn) { Write-Host 'DURDU: Program açık. İşinizi kaydedip programı kapatın, sonra yeniden deneyin. Hiçbir şey değiştirilmedi.'; exit 2 }
-    if (-not $bildirildi) { Write-Host "BEKLIYOR: AK LAZER ERP açık. Kapattığınızda kurulum kendiliğinden başlayacak (en fazla $BekleDakika dakika)."; $bildirildi = $true }
-    Start-Sleep -Seconds 2
+function Get-Acik { @(Get-Process -Name 'AK LAZER ERP' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program }) }
+$acikti = (Get-Acik).Count -gt 0
+if ($acikti) {
+    Write-Host 'Program açık, kapatılıyor...'
+    Get-Acik | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [void]$_.CloseMainWindow() }
+    $sonAn = (Get-Date).AddSeconds(20)
+    while ((Get-Acik).Count -and (Get-Date) -lt $sonAn) { Start-Sleep -Milliseconds 500 }
+    if ((Get-Acik).Count) {
+        Write-Host 'Normal kapanmadı, sonlandırılıyor.'
+        Get-Acik | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+    if ((Get-Acik).Count) { Write-Host 'HATA: Program kapatılamadı. Kurulum yapılmadı.'; exit 2 }
+    Write-Host 'Program kapandı.'
 }
 
 $ozet = ''
@@ -46,3 +54,4 @@ if ($ozet -and (Get-FileHash $veri).Hash -ne $ozet) { Write-Host 'UYARI: Veri do
 $kisayol = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AK LAZER ERP.lnk'
 $hedef = if (Test-Path $kisayol) { (New-Object -ComObject WScript.Shell).CreateShortcut($kisayol).TargetPath } else { 'bulunamadı' }
 Write-Host "TAMAM: Kurulu sürüm $yeni. Masaüstü kısayolu: $hedef"
+if ($acikti) { Start-Process -FilePath $program; Write-Host 'Program yeniden açıldı.' }
