@@ -1,0 +1,149 @@
+// CypNest raporundan teklif: PDF okuma, tablo çözümleme, kullanılan sac, kalan parça, kesim formu ve DXF.
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { JSDOM } = require('jsdom');
+const { readPdfText } = require('../pdf-metin');
+
+// A made-up report laid out like CypNest's: [x, y, text] per page.
+const nestPage = (name, facts, parts, top = 218) => [
+    [51, 680, name], [51, 316, 'Material: SPCC'], [154, 316, `Thickness: ${facts.mm}mm`], [286, 316, `Cut number: ${facts.sheets || 1}`], [349, 316, `Single cut time: ${facts.time}`],
+    [51, 300, 'Cut length: 127,97m'], [51, 283, 'Pierce Qty: 1007'], [221, 283, 'Pierce time: 38min43s'],
+    [51, 267, `Plate size: ${facts.plate}`], [313, 267, `Nested plate size: ${facts.used}`], [51, 251, `Parts:${parts.length} Types,total ${facts.total} parts`],
+    [51, 234, 'ID'], [98, 234, 'Part Name'], [214, 234, 'Thumbnail'], [283, 234, 'Part Size'], [375, 234, 'Part Weight'], [468, 234, 'Part Qty'],
+    ...rowsOf(parts, top), [289, 26, '1 / 2']];
+const rowsOf = (parts, top) => parts.flatMap(([id, partName, size, kg, qty], index) => [[468, top - index * 55, qty], [375, top - index * 55, `${kg} Kg`], [283, top - index * 55, size.slice(0, 17)], ...(size.length > 17 ? [[283, top - index * 55 - 11, size.slice(17)]] : []), [98, top - index * 55, partName], [51, top - index * 55, String(id)]]);
+const pageItems = page => page.map(([x, y, text]) => ({ x, y, text }));
+
+function writePDF(file, pages) {
+    const objects = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    pages.forEach((page, i) => {
+        const body = page.map(([x, y, text]) => `BT /F1 9 Tf ${x} ${y} Td (${text.replace(/[()\\]/g, '\\$&')}) Tj ET`).join('\n');
+        objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    });
+    let pdf = '%PDF-1.4\n'; const offsets = [];
+    objects.forEach((object, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${object}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    fs.writeFileSync(file, pdf, 'latin1');
+}
+
+(async () => {
+    const dom = new JSDOM(fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''), { url: 'http://cypnest.local', runScripts: 'dangerously', pretendToBeVisual: true });
+    const w = dom.window, d = w.document, alerts = [];
+    w.alert = message => alerts.push(String(message));
+    let accept = true; w.confirm = () => accept; w.console.warn = () => {};
+    const script = d.createElement('script'); script.textContent = fs.readFileSync('app.js', 'utf8'); d.body.append(script);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const db = () => w.eval('db'), plain = value => JSON.parse(JSON.stringify(value));
+    const set = (id, value) => { d.getElementById(id).value = String(value); };
+    const file = (name, ...pages) => ({ name, pages: pages.map(pageItems) });
+    const group = () => w.eval('cypnestImport.groups[0]');
+
+    // --- A real PDF file goes through the desktop reader ---
+    const first = nestPage('IS1_Result1', { mm: '5,00', time: '1h37min22s', plate: '1500,00mm*3000,00mm', used: '1436,00mm*2125,48mm', total: 53 }, [[2, 'flans-130adet', '236,00mm*236,00mm', '1,37', '53 / 130']]);
+    const second = nestPage('IS1_Result2', { mm: '5,00', time: '2h27min2s', plate: '1500,00mm*3000,00mm', used: '1436,00mm*2958,09mm', total: 77 }, [[2, 'flans-130adet', '236,00mm*236,00mm', '1,37', '77 / 130']]);
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cypnest-')), pdfPath = path.join(folder, 'rapor.pdf');
+    writePDF(pdfPath, [first, second]);
+    const read = w.parseCypnestReport(await readPdfText(pdfPath), 'rapor.pdf');
+    assert.deepEqual(plain(read.map(nest => [nest.name, nest.thickness, nest.seconds, nest.plate, nest.parts.length, nest.parts[0].quantity, nest.parts[0].width])), [['IS1_Result1', 5, 5842, [1500, 3000], 1, 53, 236], ['IS1_Result2', 5, 8822, [1500, 3000], 1, 77, 236]]);
+    fs.writeFileSync(path.join(folder, 'bozuk.pdf'), 'PDF değil');
+    await assert.rejects(readPdfText(path.join(folder, 'bozuk.pdf')));
+    fs.writeFileSync(path.join(folder, 'veri.txt'), 'x');
+    await assert.rejects(readPdfText(path.join(folder, 'veri.txt')), /Yalnızca PDF/);
+    fs.rmSync(folder, { recursive: true, force: true });
+
+    // --- Table rows keep their own quantity, also on a continuation page and with wrapped sizes ---
+    const long = [nestPage('IS2_Result1', { mm: '2,00', time: '29min33s', plate: '1270,00mm*1510,00mm', used: '1268,00mm*1504,97mm', total: 5 }, [[1, 'A', '680,00mm*680,00mm', '2,27', '2 / 2']]),
+        [...rowsOf([[2, 'B', '40,00mm*30,00mm', '0,01', '1 / 1'], [3, 'C', '1200,00mm*1130,00mm', '0,05', '2 / 2']], 795), [289, 26, '2 / 2']]];
+    const table = w.parseCypnestReport(long.map(pageItems))[0];
+    assert.deepEqual(plain(table.parts.map(part => [part.name, part.width, part.height, part.kg, part.quantity])), [['A', 680, 680, 2.27, 2], ['B', 40, 30, 0.01, 1], ['C', 1200, 1130, 0.05, 2]]);
+    assert.equal(w.parseCypnestDuration('26h3min27s'), 93807);
+    assert.equal(w.parseCypnestDuration('38min'), 2280);
+    assert.deepEqual([w.getThicknessFromName('130xadetx8mm'), w.getThicknessFromName('9-2adet-4mm'), w.getThicknessFromName('1,5 mm DKP'), w.getThicknessFromName('300mm levha'), w.getThicknessFromName('KAPAK')], [8, 4, 1.5, null, null]);
+
+    // --- Remnant: the larger straight strip, or nothing when it is scrap ---
+    assert.deepEqual(plain(w.getPlannedRemnant([1500, 3000], [1436, 2125.48])), { en: 1500, boy: 860 });
+    assert.deepEqual(plain(w.getPlannedRemnant([1300, 850], [700, 800])), { en: 590, boy: 850 }, 'A strip along the width is kept too');
+    assert.equal(w.getPlannedRemnant([1500, 3000], [1498, 2950]), null);
+
+    // --- Warnings ---
+    const warned = files => plain(w.buildCypnestImport(files).warnings).join('\n');
+    assert.match(warned([file('a.pdf', first)]), /flans-130adet 53\/130/);
+    assert.equal(warned([file('a.pdf', first), file('b.pdf', second)]), '', 'The whole job has no missing parts');
+    assert.match(warned([file('a.pdf', first), file('kopya.pdf', first), file('b.pdf', second)]), /bir kez sayıldı/);
+    assert.match(warned([file('a.pdf', [[10, 10, 'Fatura']]), { name: 'x.pdf', error: 'okunamadı' }]), /CypNest raporu olarak okunamadı[\s\S]*x\.pdf: okunamadı/);
+
+    // --- Into the quote: used sheet from stock, planned remnant, order, cut and DXF ---
+    w.eval(`db=createEmptyDatabase();db.cariler=[{id:10,kodu:'CAR-0010',adi:'Müşteri',bakiye:0,ledgerOpeningBalance:0}];
+        db.stoklar=[{id:5,kodu:'STK-5MM-01',cinsi:'ST37',mm:5,en:1500,boy:3000,ebat:'1500x3000',miktar:4,kg:706.4,maliyet:40,sahibiTipi:'biz',sahibi:'Biz'}];
+        db.stokHareketleri=[{id:1,stokId:5,tip:'Stok Girişi',alan:'miktar',miktar:4,onceki:0,sonraki:4},{id:2,stokId:5,tip:'Stok Girişi',alan:'kg',miktar:706.4,onceki:0,sonraki:706.4}];`);
+    w.renderCariler(); w.startNewQuote(); set('quote-customer', 10);
+    w.showCypnestImport([file('a.pdf', first), file('b.pdf', second)]);
+    assert.equal(group().source, 'stock:5', 'The matching sheet in stock is chosen');
+    const usedKg = w.roundMoney(176.6 * (2 - 860 / 3000));
+    assert.match(d.querySelector('[data-result]').textContent, new RegExp(`244,4 dk kesim · 130 parça · Kullanılan ${String(usedKg).replace('.', ',')} KG · parçalar 178,1 KG · tam plaka 353,2 KG`));
+    w.applyCypnestImport();
+    const quote = w.saveQuote();
+    assert(quote, alerts.at(-1));
+    assert.deepEqual(plain(quote.quoteItems.map(line => [line.name, line.note, line.quantity, line.unit, line.unitPrice])), [['Lazer Kesim 5 mm', '130 parça', 244.4, 'dk', 120], ['ST37 5 mm', '', usedKg, 'KG', 40]]);
+    assert.deepEqual(plain([quote.quoteItems[1].stockQuantity, quote.quoteItems[1].remnants]), [2, [{ en: 1500, boy: 860, quantity: 1 }]]);
+    alerts.length = 0; w.saveQuote(); assert.match(alerts.at(-1), /zaten kaydedildi/);
+    w.loadQuote(quote.id); alerts.length = 0; w.saveQuote(); assert.match(alerts.at(-1), /zaten kaydedildi/, 'Loading keeps the planned remnant');
+    w.approveQuoteAsOrder();
+    const order = db().isEmirleri[0];
+    assert.equal(w.getAvailableStockQuantity(db().stoklar[0]), 2);
+    w.openOrderSheetCut(order.id);
+    const cutRow = d.querySelector('#sheet-cut-rows .sheet-cut-row');
+    assert.deepEqual([...cutRow.querySelectorAll('input')].map(input => input.value), ['1500', '860', '1'], 'The cut form opens with the planned remnant');
+    const cut = await w.commitSheetCut(w.sheetCutInput());
+    assert(cut.success, cut.error);
+    const remnant = db().stoklar.find(stock => stock.originCutId);
+    assert.deepEqual([remnant.en, remnant.boy, remnant.miktar], [1500, 860, 1]);
+    assert.deepEqual(Array.from(w.buildAccountCheckReport().findings, finding => finding.detail), []);
+
+    // The next job can be nested on that remnant and finds it in stock.
+    const onRemnant = nestPage('IS3_Result1', { mm: '5,00', time: '10min0s', plate: '860,00mm*1500,00mm', used: '850,00mm*700,00mm', total: 1 }, [[1, 'kapak', '100,00mm*100,00mm', '0,39', '1 / 1']]);
+    w.startNewQuote(); set('quote-customer', 10); w.showCypnestImport([file('c.pdf', onRemnant)]);
+    assert.equal(group().source, `stock:${remnant.id}`);
+    w.closeModal('modal-cypnest');
+
+    // --- Wrong thickness: asked about, and the weight follows the corrected one ---
+    const wrong = nestPage('IS4_Result1', { mm: '5,00', time: '20min0s', plate: '1000,00mm*2000,00mm', used: '990,00mm*1000,00mm', total: 10 }, [[1, 'flans-10adet-8mm', '236,00mm*236,00mm', '1,00', '10 / 10']]);
+    w.startNewQuote(); set('quote-customer', 10); w.showCypnestImport([file('d.pdf', wrong)]);
+    assert.match(d.querySelector('.cypnest-alert').textContent, /8 mm yazıyor, rapor 5 mm/);
+    w.applyCypnestImport(); assert.match(alerts.at(-1), /sac cinsini yazın/);
+    w.updateCypnestGroup(0, 'material', 'ST37');
+    accept = false; w.applyCypnestImport();
+    assert.equal(w.readQuoteItems().length, 0, 'Nothing is added until the thickness is confirmed');
+    accept = true;
+    w.updateCypnestGroup(0, 'realThickness', 8);
+    assert.equal(w.calculateCypnestGroup(group()).partsKg, 16);
+    assert.equal(w.calculateCypnestGroup(group()).fullKg, 125.6);
+    w.updateCypnestGroup(0, 'billing', 'parts');
+    w.applyCypnestImport();
+    assert.deepEqual(plain(w.readQuoteItems().map(line => [line.name, line.quantity])), [['Lazer Kesim 8 mm', 20], ['ST37 8 mm', 16]]);
+
+    // Customer material: only the cutting is charged. A remnant larger than the sheet is refused.
+    w.startNewQuote(); set('quote-customer', 10); w.showCypnestImport([file('d.pdf', wrong)]);
+    w.updateCypnestGroup(0, 'realThickness', 8); w.updateCypnestGroup(0, 'source', 'customer'); w.applyCypnestImport();
+    assert.deepEqual(plain(w.readQuoteItems().map(line => [line.name, line.note])), [['Lazer Kesim 8 mm', '10 parça · malzeme müşteriden']]);
+    w.showCypnestImport([file('d.pdf', wrong)]); w.updateCypnestGroup(0, 'material', 'ST37'); w.updateCypnestRemnant(0, 0, 'boy', 5000); w.applyCypnestImport();
+    assert.match(alerts.at(-1), /sığmıyor/);
+
+    // Repeated sheets count every time, and names from the file cannot inject markup.
+    const repeated = nestPage('IS5_Result1', { mm: '3,00', sheets: 3, time: '6min48s', plate: '1250,00mm*2500,00mm', used: '1230,00mm*2460,00mm', total: 4 }, [[1, '<img src=x>', '500,00mm*100,00mm', '1,00', '4 / 15']]);
+    w.showCypnestImport([file('<b>e</b>.pdf', repeated)]);
+    assert.deepEqual([w.calculateCypnestGroup(group()).minutes, w.calculateCypnestGroup(group()).pieces], [20.4, 12]);
+    assert.match(d.getElementById('cypnest-warnings').textContent, /<img src=x> 12\/15/);
+    assert.equal(d.querySelector('#modal-cypnest img, #modal-cypnest b'), null);
+
+    // --- DXF: one closed rectangle in millimetres ---
+    const dxf = w.buildSheetDXF(1500, 860).split('\r\n');
+    const values = code => dxf.flatMap((line, index) => index % 2 === 0 && line === String(code) ? [dxf[index + 1]] : []);
+    assert.equal(values(0).filter(entity => entity === 'VERTEX').length, 4);
+    assert.deepEqual([Math.max(...values(10).map(Number)), Math.max(...values(20).map(Number)), dxf.at(-2)], [860, 1500, 'EOF']);
+    assert.throws(() => w.buildSheetDXF(0, 100), /ölçüsü gerekli/);
+    assert.equal(w.getSheetDXFName({ kodu: 'STK-5MM-01', originCutId: 1, partNo: 2, cinsi: 'Çelik / özel', mm: 5, en: 1500, boy: 860 }), 'STK-5MM-01_Parca2_Celik-ozel_5mm_1500x860.dxf');
+
+    dom.window.close();
+    console.log('CypNest: PDF text, part table, durations, remnants, warnings, stock match, billing, thickness correction, planned cut, account check and DXF passed.');
+})().catch(error => { console.error(error); process.exit(1); });

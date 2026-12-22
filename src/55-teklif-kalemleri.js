@@ -42,8 +42,22 @@ function calculateQuoteItem(line = {}) {
             stockQuantity: Math.max(0, roundMoney(line.stockQuantity)),
             materialKey: plainText(line.materialKey)
         });
+        const remnants = normalizeRemnants(line.remnants);
+        if (remnants.length) item.remnants = remnants;
     }
     return item;
+}
+
+// Sheet sizes are written without a thousands separator: 1500×860, not 1.500×860.
+function formatSheetSide(value) {
+    return String(roundMoney(value)).replace('.', ',');
+}
+
+// Pieces expected to be left over from the sheets of a line; they prepare the sheet-cut form of the order.
+function normalizeRemnants(remnants) {
+    return (Array.isArray(remnants) ? remnants : []).slice(0, 50)
+        .map(piece => ({ en: roundMoney(piece?.en), boy: roundMoney(piece?.boy), quantity: Math.round(Number(piece?.quantity) || 0) }))
+        .filter(piece => piece.en > 0 && piece.boy > 0 && piece.quantity > 0);
 }
 
 function getQuoteItems(record) {
@@ -123,6 +137,7 @@ function getQuoteItemsStockParts(items) {
         const part = parts.get(key);
         const amountField = part.stockField === 'kg' ? 'kgAmount' : 'stokQty';
         part[amountField] = roundMoney(part[amountField] + item.stockQuantity);
+        if (item.remnants?.length) part.remnants = [...(part.remnants || []), ...item.remnants];
     });
     return [...parts.values()];
 }
@@ -142,6 +157,7 @@ function normalizeOrderStockPart(part) {
     ['stokQty', 'kgAmount', 'stokDusulenMiktar', 'stokDusulenKg', 'stokDusulenPlaka'].forEach(field => {
         if (normalized[field] !== undefined) normalized[field] = Math.max(0, roundMoney(normalized[field]));
     });
+    if (normalized.remnants !== undefined) normalized.remnants = normalizeRemnants(normalized.remnants);
     return normalized;
 }
 
@@ -280,7 +296,7 @@ function getQuoteItemRowHTML(line = {}) {
     const text = value => value === undefined || value === null ? '' : escapeHTML(value);
     const unit = QUOTE_ITEM_UNITS.includes(line.unit) ? line.unit : 'adet';
     const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? text(line[field]) : fallback}" oninput="quoteItemChanged(this)"></div>`;
-    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" onkeydown="handleQuoteItemRowKey(event)">
+    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" onkeydown="handleQuoteItemRowKey(event)">
         <div class="quote-item-main">
             <span class="quote-item-index" aria-hidden="true"></span>
             <div class="quote-item-name">
@@ -330,6 +346,7 @@ function readQuoteItemRow(row) {
     };
     if (line.mode === 'cost') Object.assign(line, { partsCost: money('partsCost'), laborHours: number('laborHours'), laborRate: money('laborRate'), marginPercent: number('marginPercent') });
     if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: number('stockQuantity'), materialKey: row.dataset.materialKey || '' });
+    if (row.dataset.stokId && row.dataset.remnants) line.remnants = JSON.parse(row.dataset.remnants);
     return line;
 }
 
@@ -367,7 +384,7 @@ function updateQuoteItemPreview(container) {
         if (item.stokId) {
             const unitText = item.stockField === 'kg' ? 'KG' : 'plaka';
             row.querySelector('[data-stock-unit]').textContent = unitText;
-            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}` : 'Stok kaydı bulunamadı';
+            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
             const cost = stock && stock.sahibiTipi !== 'musteri' ? getStockCostPerKg(stock) : 0;
             if (cost > 0 && item.unit === 'KG' && item.unitPrice > 0 && item.mode !== 'cost') {
                 const margin = roundMoney((item.unitPrice / cost - 1) * 100);

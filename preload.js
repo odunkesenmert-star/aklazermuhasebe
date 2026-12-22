@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     savePDF: (payload) => ipcRenderer.invoke('pdf-kaydet', payload),
     sharePDFWhatsApp: (payload) => ipcRenderer.invoke('pdf-whatsapp-paylas', payload),
     archiveAttachment: (payload) => ipcRenderer.invoke('belge-arsivle', payload),
+    readCypnestReports: () => ipcRenderer.invoke('cypnest-pdf-sec'),
     openAttachment: (filePath) => ipcRenderer.invoke('belge-ac', filePath),
     getAppVersion: () => ipcRenderer.invoke('app-surumu'),
     checkForUpdates: () => ipcRenderer.invoke('guncelleme-kontrol'),

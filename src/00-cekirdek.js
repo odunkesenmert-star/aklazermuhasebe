@@ -619,6 +619,7 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
 
 const MODAL_PRESENTATION = Object.freeze({
     'modal-sheet-cut': { icon: 'fa-scissors', accent: '37, 99, 235', width: 860, subtitle: 'Kullanılan sacı ve yeniden kullanılacak parçaları birlikte kaydedin.' },
+    'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },

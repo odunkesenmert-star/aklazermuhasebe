@@ -741,6 +741,7 @@ function renderStoklar() {
                 <td style="text-align:right;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(getStockTotalCost(stok))}</td>
                 <td style="text-align:right;"><div class="table-actions">
                     <button class="btn btn-outline table-action-button" aria-label="Sac kesimi ve kalan parça oluştur" title="Kesim / Kalan Parça" onclick="openSheetCut(${stok.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan</button>
+                    ${isDimensionedSheet(stok) ? `<button class="btn btn-outline table-action-button" aria-label="Sacın DXF dosyasını indir" title="CypNest'te plaka olarak kullanmak için DXF indir" onclick="downloadSheetDXF(${stok.id})"><i class="fa-solid fa-vector-square" aria-hidden="true"></i> DXF</button>` : ''}
                     ${stok.originCutId ? `<button type="button" class="btn btn-outline table-action-button" aria-label="Kesim geçmişini aç" title="Kesim Geçmişi" onclick="showSheetCutHistory(${stok.originCutId})"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Kesim Geçmişi</button>` : `<button class="btn btn-outline table-action-button" aria-label="Stok kaydını düzenle" title="Düzenle" onclick="openStokDuzenleModal(${stok.id})"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>`}
                     <button class="btn btn-danger table-action-button" aria-label="Stok kaydını sil" title="Sil" onclick="deleteStok(${stok.id})"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                 </div></td>
@@ -973,6 +974,13 @@ function openSheetCut(stockId='', orderId='') {
     document.getElementById('sheet-cut-scrap').value=0;document.getElementById('sheet-cut-note').value='';document.getElementById('sheet-cut-error').hidden=true;
     updateSheetCutOrders();
     if(orderId){document.getElementById('sheet-cut-order').value=orderId;updateSheetCutSource();}
+    // Leftovers planned on the quote (e.g. from the CypNest report) are filled in; they are measured before saving.
+    const planned=orderId?getOrderStockPart(getDBArray('isEmirleri').find(o=>String(o.id)===String(orderId)),stockId)?.remnants||[]:[];
+    if(planned.length){
+        document.getElementById('sheet-cut-rows').innerHTML='';
+        planned.forEach(piece=>{addSheetCutRow();const row=document.getElementById('sheet-cut-rows').lastElementChild;Object.entries(piece).forEach(([field,value])=>{const input=row.querySelector(`[data-field="${field}"]`);if(input)input.value=value;});});
+        updateSheetCutSummary();
+    }
     openModal('modal-sheet-cut');
 }
 
@@ -1018,7 +1026,7 @@ async function saveSheetCut() {
     const unlock=beginModalSubmit('modal-sheet-cut');if(!unlock)return;
     try {const result=await commitSheetCut(sheetCutInput());if(!result.success){const error=document.getElementById('sheet-cut-error');error.textContent=result.error;error.hidden=false;error.scrollIntoView?.({block:'nearest'});return;}
         closeModal('modal-sheet-cut');location.hash='scraps';switchView('scraps');renderAll();
-        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
+        showToast({type:result.backupWarning?'warning':'success',title:'Kesim kaydedildi',duration:12000,actions:result.cut.pieces.slice(0,3).map(p=>({label:`DXF ${formatSheetSide(p.en)}×${formatSheetSide(p.boy)}`,onClick:()=>downloadSheetDXF(p.stockId)})),message:`${result.cut.kesimNo} · Kalan parçalar stokta kullanıma hazır.${result.backupWarning?' Otomatik yedek alınamadı.':''}`});
     }finally{unlock();}
 }
 

@@ -329,3 +329,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Eski teklifler kendi formunda açılır ve aynı şekilde basılır. Teklif detayındaki Kalemli Aç düğmesi eski teklifi yeni forma aktarır.
 - Operasyon > Bilgi Fişleri: elle doldurulan, yazdırılan veya WhatsApp ile paylaşılan bilgi fişi. Fiyatlar gizlenebilir, KDV isteğe bağlı eklenir. Cari, stok ve kasayı etkilemez; mali değeri yoktur, fatura veya fiş yerine geçmez.
 - Bu sürümde alınan yedek 1.5.33 ve daha eski sürümlerde açılmamalıdır; bilgi fişleri kaybolur ve kalemli teklifler doğru görünmez. Bütün bilgisayarları güncelleyin.
+
+1.7.0 — CypNest raporundan teklif ve kalan parça DXF'i
+- Teklif formundaki "CypNest PDF'inden doldur" düğmesi, CypNest'in kesim raporlarını (Single Report) okur. Bir işin bütün PDF'leri birlikte seçilir; kesim süresi, parça sayısı, plaka ve ağırlıklar toplanıp teklif satırlarına yazılır. Aynı yerleşim iki dosyada varsa bir kez sayılır.
+- Malzeme için kullanılan sac (varsayılan), parça ağırlığı veya tam plaka seçilir. Uygun kalınlık ve ölçüdeki sac stoktan önerilir; malzeme müşteriden de olabilir.
+- Parça adındaki kalınlık rapordakiyle tutmazsa, işin parçaları eksikse veya süre olağan dışıysa uyarı verilir. Kalınlık düzeltilince ağırlık yeniden hesaplanır; kesim süresi rapordaki değer olarak kalır, doğru süre için CypNest'ten yeni rapor alınmalıdır.
+- Kalan parça düz kesime göre hesaplanır: son parçadan sonra 10 mm pay bırakılır, 100 mm'den dar kalan hurda sayılır. Ölçü değiştirilebilir. İş emrinde Kesim / Kalan Parça açıldığında bu ölçü hazır gelir; kaydetmeden önce sac ölçülmelidir.
+- Stok listesinde ölçülü her sacın DXF dosyası indirilir (mm, dikdörtgen). Kalan parçayı CypNest'te plaka olarak kullanmak içindir.

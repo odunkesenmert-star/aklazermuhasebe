@@ -464,6 +464,31 @@ app.whenReady().then(() => {
         }
     });
 
+    // CypNest reports are chosen in a system dialog, so the page never names a file to read.
+    ipcMain.handle('cypnest-pdf-sec', async event => {
+        try {
+            assertTrustedSender(event);
+            const { filePaths, canceled } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+                title: 'CypNest raporlarını seçin (bir işin bütün PDF\'leri)',
+                filters: [{ name: 'CypNest PDF raporu', extensions: ['pdf'] }],
+                properties: ['openFile', 'multiSelections']
+            });
+            if (canceled || !filePaths?.length) return { success: false, canceled: true };
+            if (filePaths.length > 40) return { success: false, error: 'Bir seferde en fazla 40 PDF seçebilirsiniz.' };
+            const { readPdfText } = require('./pdf-metin');
+            const files = [];
+            for (const filePath of filePaths) {
+                const name = path.basename(filePath);
+                try { files.push({ name, pages: await readPdfText(filePath) }); }
+                catch (error) { files.push({ name, error: error.message || 'PDF okunamadı.' }); }
+            }
+            return { success: true, files };
+        } catch (error) {
+            console.error('CypNest raporu okuma hatası:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('belge-ac', async (event, filePath) => {
         try {
             assertTrustedSender(event);

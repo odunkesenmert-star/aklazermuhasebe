@@ -503,7 +503,7 @@ function getQuoteFingerprint(quoteData) {
         ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
             [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : []),
         ...(getQuoteItems(quoteData).length ? [getQuoteItems(quoteData).map(line =>
-            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0]), Number(quoteData.agreedTotal || 0)] : [])
+            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
     ]);
 }
 

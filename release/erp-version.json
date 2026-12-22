@@ -1,9 +1,9 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "releaseDate": "2026-12-22",
-  "notes": "Teklifler satır satır serbestçe hazırlanır: listeden seçin ya da kendiniz yazın. Elle doldurulan Bilgi Fişi eklendi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "CypNest PDF raporundan teklif doldurulur; kullanılan sac ve kalan parça hesaplanır, sacların DXF dosyası indirilir. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.6.0-x64.exe",
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.7.0-x64.exe",
     "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
   },
   "downloadPage": "https://aklazer.com.tr/erp/"

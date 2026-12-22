@@ -7604,3 +7604,22 @@ body.print-preview-open .persistence-banner { display: none; }
     .quote-item-cost { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .info-slip-head { grid-template-columns: 1fr; }
 }
+
+/* CypNest raporundan teklif */
+.cypnest-groups { display: grid; gap: 14px; }
+.cypnest-group { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); }
+.cypnest-group h4 { margin: 0; font-size: 15px; }
+.cypnest-warnings:not(:empty) { display: grid; gap: 6px; margin-bottom: 14px; }
+.cypnest-warnings p,
+.cypnest-alert { margin: 0; padding: 9px 12px; border: 1px solid rgba(var(--danger-rgb), 0.35); border-radius: var(--radius-sm); background: rgba(var(--danger-rgb), 0.08); font-size: 13px; }
+.cypnest-warnings i,
+.cypnest-alert i { color: var(--alert); }
+.cypnest-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.cypnest-fields label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.cypnest-sheets { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cypnest-sheets th { padding: 4px 8px 6px 0; color: var(--text-muted); font-size: 11px; text-align: left; }
+.cypnest-sheets td { padding: 4px 8px 4px 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.cypnest-remnant { display: inline-flex; align-items: center; gap: 6px; }
+.cypnest-remnant .form-control { width: 96px; min-height: 34px; padding: 4px 8px; text-align: right; }
+.cypnest-result { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cypnest-result.is-warning { color: var(--alert); }

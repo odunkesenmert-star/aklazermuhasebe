@@ -1,0 +1,31 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const MAX_PDF_BYTES = 30 * 1024 * 1024;
+const MAX_PDF_PAGES = 80;
+
+// Reads the text of a PDF with its position on the page. Nothing in the file is executed or rendered.
+async function readPdfText(filePath) {
+    const stats = fs.statSync(filePath);
+    if (!stats.isFile() || path.extname(filePath).toLowerCase() !== '.pdf') throw new Error('Yalnızca PDF dosyası okunabilir.');
+    if (stats.size > MAX_PDF_BYTES) throw new Error('PDF 30 MB sınırını aşıyor.');
+    const library = path.join(__dirname, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.min.mjs');
+    const pdfjs = await import(pathToFileURL(library).href);
+    const task = pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(filePath)), verbosity: 0, isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
+    try {
+        const document = await task.promise;
+        if (document.numPages > MAX_PDF_PAGES) throw new Error(`PDF ${MAX_PDF_PAGES} sayfadan uzun.`);
+        const pages = [];
+        for (let number = 1; number <= document.numPages; number += 1) {
+            const content = await (await document.getPage(number)).getTextContent();
+            pages.push(content.items.filter(item => typeof item.str === 'string' && item.str.trim())
+                .map(item => ({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), text: item.str.trim() })));
+        }
+        return pages;
+    } finally {
+        await task.destroy();
+    }
+}
+
+module.exports = { readPdfText };
