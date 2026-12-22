@@ -10507,13 +10507,27 @@ function getThicknessFromName(name) {
     return values.length === 1 ? values[0] : null;
 }
 
-// One straight cut across the sheet: keep the strip beyond the parts, along the length or along the width,
-// whichever leaves the larger piece.
-function getPlannedRemnant([width, length], [usedWidth, usedLength]) {
+// Straight cuts: first the larger strip beyond the parts, along the length or along the width. When the parts leave
+// an L, a second cut keeps the piece beside them.
+function getPlannedRemnants([width, length], [usedWidth, usedLength]) {
     const keep = value => Math.floor((value - REMNANT_CUT_ALLOWANCE_MM) / 5) * 5;
-    const options = [{ en: width, boy: keep(length - usedLength) }, { en: keep(width - usedWidth), boy: length }]
-        .filter(piece => piece.en >= REMNANT_MIN_SIDE_MM && piece.boy >= REMNANT_MIN_SIDE_MM);
-    return options.sort((a, b) => b.en * b.boy - a.en * a.boy)[0] || null;
+    const usable = piece => piece.en >= REMNANT_MIN_SIDE_MM && piece.boy >= REMNANT_MIN_SIDE_MM;
+    const top = { en: width, boy: keep(length - usedLength) }, side = { en: keep(width - usedWidth), boy: length };
+    const [first] = [top, side].filter(usable).sort((a, b) => b.en * b.boy - a.en * a.boy);
+    if (!first) return [];
+    const second = first === top ? { en: side.en, boy: keep(length - top.boy) } : { en: keep(width - side.en), boy: top.boy };
+    return [first, second].filter(usable);
+}
+
+const isKeptRemnant = ({ en, boy }) => en > 0 && boy > 0;
+
+// Pieces fit when each lies inside the sheet and the two can be separated by one straight line.
+function getRemnantFitError([width, length], pieces) {
+    const turned = pieces.map(({ en, boy }) => [[en, boy], [boy, en]].filter(([x, y]) => x <= width && y <= length));
+    if (turned.some(options => !options.length)) return `kalan parça ${width}×${length} mm plakaya sığmıyor.`;
+    if (pieces.reduce((sum, { en, boy }) => sum + en * boy, 0) >= width * length) return 'kalan parça plakanın tamamı olamaz.';
+    if (pieces.length === 2 && !turned[0].some(a => turned[1].some(b => a[0] + b[0] <= width || a[1] + b[1] <= length))) return `iki kalan parça birlikte ${width}×${length} mm plakaya sığmıyor.`;
+    return '';
 }
 
 function buildCypnestImport(files) {
@@ -10548,14 +10562,14 @@ function buildCypnestImport(files) {
     nests.forEach(nest => {
         const key = `${nest.thickness}|${nest.plate.join('x')}`;
         if (!groups.has(key)) groups.set(key, { key, thickness: nest.thickness, plate: nest.plate, nests: [], realThickness: nest.thickness, material: '', source: 'typed', billing: 'used' });
-        groups.get(key).nests.push({ ...nest, remnant: getPlannedRemnant(nest.plate, nest.used) || { en: 0, boy: 0 } });
+        groups.get(key).nests.push({ ...nest, remnants: getPlannedRemnants(nest.plate, nest.used) });
     });
     const list = [...groups.values()].sort((a, b) => a.thickness - b.thickness);
     list.forEach(group => {
         const named = [...new Set(group.nests.flatMap(nest => nest.parts.map(part => getThicknessFromName(part.name))).filter(value => value !== null))];
         group.namedThickness = named.length === 1 && Math.abs(named[0] - group.thickness) > 0.01 ? named[0] : null;
     });
-    return { groups: list, warnings };
+    return { groups: list, warnings, margin: null, keepMargin: !getProfitabilitySettings().malzemeKarOrani };
 }
 
 function formatCypnestDuration(seconds) {
@@ -10582,18 +10596,17 @@ function calculateCypnestGroup(group) {
     const plateKg = stock && getStockPlateWeight(stock) > 0 ? getStockPlateWeight(stock) : width * length * group.realThickness * density / 1e9;
     const result = { stock, sheets: 0, seconds: 0, pieces: 0, partsKg: 0, usedKg: 0, fullKg: 0, remnants: [], unknownMaterial, error: '' };
     group.nests.forEach(nest => {
-        const { en, boy } = nest.remnant;
-        const kept = en > 0 && boy > 0;
-        if (kept && !((en <= width && boy <= length) || (en <= length && boy <= width))) result.error = `${nest.name}: kalan parça ${width}×${length} mm plakaya sığmıyor.`;
-        else if (kept && en * boy >= width * length) result.error = `${nest.name}: kalan parça plakanın tamamı olamaz.`;
+        const kept = nest.remnants.filter(isKeptRemnant);
+        const fitError = getRemnantFitError(group.plate, kept);
+        if (fitError) result.error = `${nest.name}: ${fitError}`;
         result.sheets += nest.sheets;
         result.seconds += nest.seconds * nest.sheets;
         result.pieces += nest.parts.reduce((sum, part) => sum + part.quantity, 0) * nest.sheets;
         // CypNest weighs the parts with the thickness it was given, as mild steel.
         result.partsKg += nest.parts.reduce((sum, part) => sum + part.kg * part.quantity, 0) * nest.sheets * (group.realThickness / nest.thickness) * (density / 7850);
         result.fullKg += plateKg * nest.sheets;
-        result.usedKg += plateKg * nest.sheets * (1 - (kept ? en * boy / (width * length) : 0));
-        if (kept) result.remnants.push({ en, boy, quantity: nest.sheets });
+        result.usedKg += plateKg * nest.sheets * (1 - kept.reduce((sum, { en, boy }) => sum + en * boy, 0) / (width * length));
+        kept.forEach(({ en, boy }) => result.remnants.push({ en, boy, quantity: nest.sheets }));
     });
     ['partsKg', 'usedKg', 'fullKg'].forEach(field => { result[field] = roundMoney(result[field]); });
     result.minutes = roundMoney(result.seconds / 60);
@@ -10601,7 +10614,15 @@ function calculateCypnestGroup(group) {
     return result;
 }
 
-function buildCypnestQuoteItems(groups, customerId) {
+// Sale price of our own sheet: a margin typed in the window wins, otherwise the usual suggestion
+// (this customer's last price, then purchase cost plus the default margin).
+function getCypnestMaterialPrice(stock, customerId, margin = null) {
+    const suggestion = getMaterialPriceSuggestion(customerId, stock, activeQuoteId);
+    if (!suggestion || margin === null || suggestion.source === 'cost' || !(suggestion.cost > 0)) return suggestion;
+    return { price: roundMoney(suggestion.cost * (1 + margin / 100)), cost: suggestion.cost, source: 'typed', margin };
+}
+
+function buildCypnestQuoteItems(groups, customerId, margin = null) {
     const history = getQuoteItemHistory(customerId);
     const cutting = new Map(), materials = [];
     groups.forEach(group => {
@@ -10617,7 +10638,7 @@ function buildCypnestQuoteItems(groups, customerId) {
         if (!billed && !result.stock) return;
         const item = { name: `${customerMaterial ? 'Müşteri malzemesi ' : ''}${plainText(result.stock?.cinsi || group.material)} ${thickness}`, unit: billed ? 'KG' : 'plaka', quantity: billed ? result.billedKg : result.sheets };
         if (result.stock) Object.assign(item, { stokId: result.stock.id, stockField: 'miktar', stockQuantity: result.sheets, materialKey: getMaterialPriceKey(result.stock), remnants: result.remnants });
-        item.unitPrice = billed ? suggestQuoteItemPrice(customerId, item, history) : 0;
+        item.unitPrice = !billed ? 0 : (item.stokId && getCypnestMaterialPrice(result.stock, customerId, margin)?.price) || suggestQuoteItemPrice(customerId, item, history);
         const same = !item.stokId && materials.find(other => !other.stokId && other.name === item.name);
         if (same) same.quantity = roundMoney(same.quantity + item.quantity);
         else materials.push(item);
@@ -10675,9 +10696,11 @@ function renderCypnestImport() {
             </div>
             <table class="cypnest-sheets"><thead><tr><th scope="col">Yerleşim</th><th scope="col">Plaka</th><th scope="col">Süre</th><th scope="col">Parça</th><th scope="col">Kalan parça (mm)</th></tr></thead><tbody>
                 ${group.nests.map((nest, nestIndex) => `<tr><td>${escapeHTML(nest.name)}</td><td>${nest.sheets}</td><td>${escapeHTML(formatCypnestDuration(nest.seconds))}</td><td>${nest.parts.reduce((sum, part) => sum + part.quantity, 0)}</td>
-                    <td><span class="cypnest-remnant"><input type="number" class="form-control" min="0" step="any" aria-label="Kalan en (mm)" value="${escapeHTML(nest.remnant.en)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, 'en', this.value)"> × <input type="number" class="form-control" min="0" step="any" aria-label="Kalan boy (mm)" value="${escapeHTML(nest.remnant.boy)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, 'boy', this.value)"></span></td></tr>`).join('')}
+                    <td><div class="cypnest-remnants">${nest.remnants.map((piece, pieceIndex) => `<span class="cypnest-remnant"><input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça en (mm)" value="${escapeHTML(piece.en)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'en', this.value)"> × <input type="number" class="form-control" min="0" step="any" aria-label="${pieceIndex + 1}. kalan parça boy (mm)" value="${escapeHTML(piece.boy)}" oninput="updateCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex}, 'boy', this.value)"><button type="button" class="quote-item-link" aria-label="${pieceIndex + 1}. kalan parçayı çıkar" onclick="removeCypnestRemnant(${index}, ${nestIndex}, ${pieceIndex})">Kaldır</button></span>`).join('')}
+                    ${nest.remnants.length < 2 ? `<button type="button" class="quote-item-link" onclick="addCypnestRemnant(${index}, ${nestIndex})">+ Kalan parça ekle</button>` : ''}</div></td></tr>`).join('')}
             </tbody></table>
             <p class="cypnest-result" data-result aria-live="polite"></p>
+            <p class="cypnest-price" data-price aria-live="polite" hidden></p>
             ${usesStock ? '<p class="field-help">Kalan ölçü, iş emrinde Kesim / Kalan Parça açılınca hazır gelir; kesimden sonra ölçüp düzeltebilirsiniz.</p>' : ''}
         </section>`;
     }).join('');
@@ -10692,9 +10715,43 @@ function updateCypnestResults() {
         output.classList.toggle('is-warning', !!result.error);
         output.textContent = result.error || `${formatPrintQuantity(result.minutes)} dk kesim · ${result.pieces} parça${customerMaterial ? '' : ` · Kullanılan ${formatPrintQuantity(result.usedKg)} KG · parçalar ${formatPrintQuantity(result.partsKg)} KG · tam plaka ${formatPrintQuantity(result.fullKg)} KG`}${result.unknownMaterial && !customerMaterial ? ' · Cins yazılmadı, çelik ağırlığıyla hesaplandı' : ''}`;
     });
+    updateCypnestPrices(results);
     const minutes = roundMoney(results.reduce((sum, result) => sum + result.minutes, 0));
     const kg = roundMoney(results.reduce((sum, result, index) => sum + (cypnestImport.groups[index].source === 'customer' ? 0 : result.billedKg), 0));
     document.getElementById('cypnest-total').textContent = `Toplam ${formatPrintQuantity(minutes)} dk kesim${kg ? ` · ${formatPrintQuantity(kg)} KG malzeme` : ''}`;
+}
+
+function updateCypnestPrices(results) {
+    const customerId = document.getElementById('quote-customer').value;
+    const suggestions = results.map(({ stock }) => stock && stock.sahibiTipi !== 'musteri' ? getCypnestMaterialPrice(stock, customerId, cypnestImport.margin) : null);
+    document.querySelectorAll('#cypnest-groups [data-price]').forEach((output, index) => {
+        const suggestion = suggestions[index];
+        output.hidden = !(suggestion?.cost > 0);
+        if (output.hidden) return;
+        if (suggestion.source === 'typed' && !isValidMaterialMargin(suggestion.margin)) { output.textContent = 'Kâr oranı %0 ile %1000 arasında olmalıdır.'; return; }
+        const source = { last: `müşterinin son fiyatı${suggestion.teklifNo ? ` (${suggestion.teklifNo})` : ''}`, cost: 'alış fiyatı' }[suggestion.source] || `%${formatPrintQuantity(suggestion.margin)} kâr`;
+        output.textContent = `Malzeme fiyatı: alış ${formatCurrency(suggestion.cost)}/KG → satış ${formatCurrency(suggestion.price)}/KG · ${source}`;
+    });
+    const panel = document.getElementById('cypnest-margin-panel');
+    panel.hidden = !suggestions.some(suggestion => suggestion?.cost > 0 && suggestion.source !== 'cost');
+    const input = document.getElementById('cypnest-margin');
+    if (document.activeElement !== input) input.value = cypnestImport.margin ?? getProfitabilitySettings().malzemeKarOrani;
+    document.getElementById('cypnest-keep-margin').checked = cypnestImport.keepMargin;
+}
+
+window.updateCypnestMargin = function(value) {
+    if (!cypnestImport) return;
+    // An emptied field goes back to the usual suggestion.
+    cypnestImport.margin = plainText(value) === '' ? null : Number(value);
+    updateCypnestResults();
+};
+
+window.updateCypnestKeepMargin = function(checked) {
+    if (cypnestImport) cypnestImport.keepMargin = !!checked;
+};
+
+function isValidMaterialMargin(margin) {
+    return Number.isFinite(margin) && margin >= 0 && margin <= 1000;
 }
 
 window.updateCypnestGroup = function(index, field, value, render = true) {
@@ -10710,11 +10767,25 @@ window.updateCypnestGroup = function(index, field, value, render = true) {
     if (render) renderCypnestImport(); else updateCypnestResults();
 };
 
-window.updateCypnestRemnant = function(index, nestIndex, side, value) {
-    const nest = cypnestImport?.groups[index]?.nests[nestIndex];
-    if (!nest) return;
-    nest.remnant[side] = Math.max(0, Number(value) || 0);
+window.updateCypnestRemnant = function(index, nestIndex, pieceIndex, side, value) {
+    const piece = cypnestImport?.groups[index]?.nests[nestIndex]?.remnants[pieceIndex];
+    if (!piece) return;
+    piece[side] = Math.max(0, Number(value) || 0);
     updateCypnestResults();
+};
+
+window.addCypnestRemnant = function(index, nestIndex) {
+    const nest = cypnestImport?.groups[index]?.nests[nestIndex];
+    if (!nest || nest.remnants.length >= 2) return;
+    nest.remnants.push({ en: 0, boy: 0 });
+    renderCypnestImport();
+};
+
+window.removeCypnestRemnant = function(index, nestIndex, pieceIndex) {
+    const nest = cypnestImport?.groups[index]?.nests[nestIndex];
+    if (!nest?.remnants[pieceIndex]) return;
+    nest.remnants.splice(pieceIndex, 1);
+    renderCypnestImport();
 };
 
 window.applyCypnestImport = function() {
@@ -10729,8 +10800,11 @@ window.applyCypnestImport = function() {
                 { title: 'Kalınlık Doğru mu?', confirmLabel: `${label} doğru, devam et`, danger: false });
         }
     }
+    const { margin, keepMargin } = cypnestImport;
+    const marginUsed = margin !== null && !document.getElementById('cypnest-margin-panel').hidden;
+    if (marginUsed && !isValidMaterialMargin(margin)) return alert('Malzeme kâr oranı %0 ile %1000 arasında olmalıdır.');
     const customerId = document.getElementById('quote-customer').value;
-    const items = buildCypnestQuoteItems(cypnestImport.groups, customerId);
+    const items = buildCypnestQuoteItems(cypnestImport.groups, customerId, marginUsed ? margin : null);
     const recalculated = cypnestImport.groups.some(group => group.realThickness !== group.thickness);
     const container = document.getElementById('quote-item-lines');
     document.getElementById('quote-type').value = 'kalemli';
@@ -10738,8 +10812,14 @@ window.applyCypnestImport = function() {
     const existing = readQuoteItems(container);
     if (existing.length + items.length > QUOTE_ITEM_LIMITS.lines) return alert(`Teklif en fazla ${QUOTE_ITEM_LIMITS.lines} satır olabilir.`);
     setQuoteItems(container, [...existing, ...items]);
-    // Prices that were only suggested may still follow a customer chosen afterwards.
-    getQuoteItemRows(container).slice(existing.length).forEach(row => { row.dataset.priceManual = 'false'; });
+    // Prices that were only suggested may still follow a customer chosen afterwards; a typed margin stays.
+    getQuoteItemRows(container).slice(existing.length).forEach(row => { row.dataset.priceManual = marginUsed && row.dataset.stokId ? 'true' : 'false'; });
+    const profitability = getProfitabilitySettings();
+    if (marginUsed && keepMargin && roundMoney(margin) !== profitability.malzemeKarOrani) {
+        db.ayarlar.karlilik = { ...profitability, malzemeKarOrani: roundMoney(margin) };
+        addAuditLog('Güncellendi', 'Kârlılık Ayarları', 'ayarlar', `Malzeme kâr oranı: %${formatPrintQuantity(roundMoney(margin))}`);
+        saveDB();
+    }
     cypnestImport = null;
     closeModal('modal-cypnest');
     calculateQuote();

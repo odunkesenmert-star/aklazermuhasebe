@@ -7606,8 +7606,8 @@ body.print-preview-open .persistence-banner { display: none; }
 }
 
 /* CypNest raporundan teklif */
-.cypnest-groups { display: grid; gap: 14px; }
-.cypnest-group { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); }
+.cypnest-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.cypnest-group { display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: auto; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); }
 .cypnest-group h4 { margin: 0; font-size: 15px; }
 .cypnest-warnings:not(:empty) { display: grid; gap: 6px; margin-bottom: 14px; }
 .cypnest-warnings p,
@@ -7619,6 +7619,13 @@ body.print-preview-open .persistence-banner { display: none; }
 .cypnest-sheets { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cypnest-sheets th { padding: 4px 8px 6px 0; color: var(--text-muted); font-size: 11px; text-align: left; }
 .cypnest-sheets td { padding: 4px 8px 4px 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.cypnest-remnants { display: grid; gap: 6px; justify-items: start; }
+.cypnest-price { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cypnest-margin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; font-size: 13px; font-weight: 600; }
+.cypnest-margin[hidden],
+.cypnest-price[hidden] { display: none; }
+.cypnest-margin .form-control { width: 96px; min-height: 36px; padding: 4px 8px; text-align: right; }
+.cypnest-keep { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; }
 .cypnest-remnant { display: inline-flex; align-items: center; gap: 6px; }
 .cypnest-remnant .form-control { width: 96px; min-height: 34px; padding: 4px 8px; text-align: right; }
 .cypnest-result { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

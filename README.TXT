@@ -356,3 +356,8 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Adet dosya adındadır. CypNest her DXF'i 1 adet ekler; fazlası Qty sütununa elle yazılır. Kalınlık ve malzeme CypNest'te seçilir.
 - Excel listesi aynı pencerede ikinci seçenektir. CypNest bu dosyayı yalnızca Microsoft Excel kurulu bilgisayarda okur.
 - Teklif ve ödeme hatırlatma pencerelerindeki metni kopyala düğmeleri masaüstü programında çalışır.
+
+1.10.0 — L şeklinde kalan sac ve malzeme kârı
+- CypNest raporundan teklifte, parçalar sacın bir köşesinde kaldıysa iki kalan parça birden önerilir. İkisi de iş emrinde Kesim / Kalan Parça penceresine hazır gelir. "Kaldır" ile çıkarılır, "+ Kalan parça ekle" ile eklenir; çıkarılan parça kullanılan saca sayılır.
+- Aynı pencerede sacın alış ve satış KG fiyatı görünür; malzeme kârı (%) oradan yazılır. İşaretlenirse oran sonraki tekliflerde de önerilir (Ayarlar > Malzeme Kâr Oranı ile aynı ayardır).
+- Kâr yazılmazsa müşteriye verilen son fiyat, o yoksa alış fiyatı + ayardaki kâr önerilir.

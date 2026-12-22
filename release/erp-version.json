@@ -1,9 +1,9 @@
 {
-  "version": "1.9.1",
+  "version": "1.10.0",
   "releaseDate": "2026-12-22",
-  "notes": "Stoktaki saclar CypNest için DXF klasörü olarak yazılır, Excel gerekmez; metni kopyala düğmeleri düzeltildi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "L şeklinde kalan sacda iki parça birden önerilir; malzeme kârı CypNest penceresinden yazılır. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.9.1-x64.exe",
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.10.0-x64.exe",
     "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
   },
   "downloadPage": "https://aklazer.com.tr/erp/"
