@@ -7623,3 +7623,13 @@ body.print-preview-open .persistence-banner { display: none; }
 .cypnest-remnant .form-control { width: 96px; min-height: 34px; padding: 4px 8px; text-align: right; }
 .cypnest-result { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cypnest-result.is-warning { color: var(--alert); }
+.quote-quick-items { display: contents; }
+.quote-item-option { display: flex; align-items: stretch; }
+.quote-item-suggestions .quote-item-forget { width: 34px; flex: none; align-items: center; justify-content: center; color: var(--text-muted); }
+.quote-item-suggestions .quote-item-forget:hover { color: var(--alert); background: rgba(var(--danger-rgb), 0.1); }
+.quote-revisions { display: grid; gap: 6px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+.quote-revisions > span { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.quote-revisions > div { display: grid; grid-template-columns: 90px 1fr auto auto; align-items: baseline; gap: 14px; font-variant-numeric: tabular-nums; }
+.ready-item-rows { display: grid; gap: 8px; margin-bottom: 12px; }
+.ready-item-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 140px auto; gap: 8px; }
+#quote-followup-tbody small { display: block; margin-top: 3px; color: var(--text-muted); }

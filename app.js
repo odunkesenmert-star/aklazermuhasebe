@@ -622,6 +622,8 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
 const MODAL_PRESENTATION = Object.freeze({
     'modal-sheet-cut': { icon: 'fa-scissors', accent: '37, 99, 235', width: 860, subtitle: 'Kullanılan sacı ve yeniden kullanılacak parçaları birlikte kaydedin.' },
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
+    'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
+    'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
@@ -1249,6 +1251,7 @@ function normalizeDBRecord(key, item) {
                 : [];
         }
         if (record.quoteItems !== undefined) record.quoteItems = getQuoteItems(record);
+        if (record.revizyonlar !== undefined) record.revizyonlar = getQuoteRevisions(record);
         if (record.stockLines !== undefined) {
             record.stockLines = Array.isArray(record.stockLines)
                 ? record.stockLines.filter(part => part && typeof part === 'object' && !Array.isArray(part) && part.stokId).map(normalizeOrderStockPart)
@@ -1443,6 +1446,8 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     });
     normalized.ayarlar.karlilik.malzemeKarOrani = Math.min(1000, Math.max(0, roundMoney(normalized.ayarlar.karlilik.malzemeKarOrani)));
     normalized.ayarlar.belge = getDocumentSettings(normalized.ayarlar);
+    if (normalized.ayarlar.hazirKalemler !== undefined) normalized.ayarlar.hazirKalemler = Array.isArray(normalized.ayarlar.hazirKalemler) ? normalizeReadyItems(normalized.ayarlar.hazirKalemler) : undefined;
+    if (normalized.ayarlar.gizliKalemler !== undefined) normalized.ayarlar.gizliKalemler = Array.isArray(normalized.ayarlar.gizliKalemler) ? normalized.ayarlar.gizliKalemler.filter(key => typeof key === 'string').slice(-500) : [];
     initializeInvoiceDocuments(normalized);
     syncInvoicePaymentStates(normalized);
     normalized.schemaVersion = CURRENT_SCHEMA_VERSION;
@@ -7623,7 +7628,7 @@ function convertQuoteToOrder(quote) {
         stokRezervasyonTarihi: stockUsage || stockLines.length ? formatTRDateTime() : '',
         statusHistory: [{ status: 'Beklemede', date: formatTRDateTime() }]
     };
-    delete order.teklifNo;
+    ['teklifNo', 'revizyonlar', 'ilkTarih', 'hatirlatmaTarihi'].forEach(field => delete order[field]);
     applyOrderProfitability(order, {}, 'Tahmini');
     db.isEmirleri.push(order);
 
@@ -7637,63 +7642,35 @@ function convertQuoteToOrder(quote) {
 window.saveQuote = function() {
     const quoteData = getQuoteData();
     if (!quoteData) return;
-
-    const fingerprint = getQuoteFingerprint(quoteData);
-    const activeQuote = getDBArray('teklifler').find(quote => quote.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(quote, quoteData))
-        || findMatchingPendingQuote(fingerprint, quoteData);
-    if (activeQuote) {
-        activeQuoteId = activeQuote.id;
-        activeQuoteFingerprint = fingerprint;
-        alert(`Bu teklif zaten kaydedildi: ${activeQuote.teklifNo}`);
-        return activeQuote;
-    }
-
-    const quote = createQuoteRecord(quoteData);
-    db.teklifler.push(quote);
-    activeQuoteId = quote.id;
-    activeQuoteFingerprint = fingerprint;
-    addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / ${formatCurrency(quote.total)}`);
-    saveDB();
-    alert(`Teklif kaydedildi: ${quote.teklifNo}`);
-    return quote;
+    let saved;
+    resolveQuoteForSave(quoteData, (quote, how, undo, remember) => {
+        remember(quote);
+        saved = quote;
+        updateQuoteFormHeading();
+        if (how === 'same') return alert(`Bu teklif zaten kaydedildi: ${getQuoteDisplayNo(quote)}`);
+        addQuoteSaveAudit(quote, how);
+        saveDB();
+        alert(how === 'revised' ? `Teklif güncellendi ve kaydedildi: ${getQuoteDisplayNo(quote)}` : `Teklif kaydedildi: ${quote.teklifNo}`);
+    });
+    return saved;
 }
 
 window.approveQuoteAsOrder = function() {
     const quoteData = getQuoteData();
     if (!quoteData) return;
-
-    const fingerprint = getQuoteFingerprint(quoteData);
-    let quote = getDBArray('teklifler').find(item => item.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(item, quoteData))
-        || findMatchingPendingQuote(fingerprint, quoteData);
-    // If the work order cannot be opened (stock, customer...), an automatically created quote is taken back
-    // together with its number, so a failed approval leaves no orphan quote behind.
-    let rollbackQuote = null;
-    if (!quote) {
-        const numberingBefore = JSON.parse(JSON.stringify(db.ayarlar?.numaralandirma ?? null));
-        const auditCountBefore = getDBArray('denetimKayitlari').length;
-        quote = createQuoteRecord(quoteData);
-        db.teklifler.push(quote);
-        addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / otomatik kayıt`);
-        const created = quote;
-        rollbackQuote = () => {
-            db.teklifler = getDBArray('teklifler').filter(item => item !== created);
-            if (db.ayarlar && numberingBefore !== null) db.ayarlar.numaralandirma = numberingBefore;
-            if (Array.isArray(db.denetimKayitlari)) db.denetimKayitlari.length = auditCountBefore;
-        };
-    }
-
-    const order = convertQuoteToOrder(quote);
-    if (!order) {
-        rollbackQuote?.();
-        return;
-    }
-
-    activeQuoteId = quote.id;
-    activeQuoteFingerprint = fingerprint;
-    addAuditLog('Onaylandı', 'Teklif', quote.id, `${quote.teklifNo} -> ${order.orderNo}`);
-    addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
-    saveDB();
-    alert(`Teklif otomatik kaydedildi: ${quote.teklifNo}\nİş Emri Oluşturuldu: ${order.orderNo}`);
+    resolveQuoteForSave(quoteData, (quote, how, undo, remember) => {
+        addQuoteSaveAudit(quote, how, 'otomatik kayıt');
+        const order = convertQuoteToOrder(quote);
+        // If the work order cannot be opened (stock, customer...), the automatic save is taken back as well,
+        // so a failed approval leaves neither an orphan quote nor an unwanted revision behind.
+        if (!order) return undo();
+        remember(quote);
+        updateQuoteFormHeading();
+        addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
+        addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
+        saveDB();
+        alert(`Teklif otomatik kaydedildi: ${getQuoteDisplayNo(quote)}\nİş Emri Oluşturuldu: ${order.orderNo}`);
+    });
 }
 
 window.approveSavedQuoteAsOrder = function(id) {
@@ -8116,7 +8093,7 @@ function printQuoteDocument(quoteData) {
 
     const contentHTML = `
         ${getPrintBrandHTML('Fiyat Teklifi', getPrintMetaHTML([
-            ...(quoteData.teklifNo ? [['Teklif No', quoteData.teklifNo]] : []),
+            ...(quoteData.teklifNo ? [['Teklif No', getQuoteDisplayNo(quoteData)]] : []),
             ['Teklif Tarihi', documentDate],
             ['Geçerlilik', validUntil, true],
             ['Hazırlayan', settings.hazirlayan]
@@ -8220,6 +8197,7 @@ window.loadQuote = function(id) {
 
     activeQuoteId = quote.id;
     activeQuoteFingerprint = getQuoteFingerprint(quote);
+    updateQuoteFormHeading();
     updateQuoteMaterialPrice(false);
     
     // Auto calculate to update the UI
@@ -8259,7 +8237,7 @@ function renderQuoteHistory() {
         return `
         <div class="glass-panel quote-history-item" style="padding:12px; margin-bottom:8px; font-size:13px; cursor:pointer;" onclick="showQuoteDetail(${q.id})">
             <div class="flex-between">
-                <strong>${escapeHTML(q.teklifNo || 'Teklif')} - ${escapeHTML(q.customerName)}</strong>
+                <strong>${escapeHTML(getQuoteDisplayNo(q))} - ${escapeHTML(q.customerName)}</strong>
                 <span>${escapeHTML(q.tarih)}</span>
             </div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top:2px;">
@@ -8353,7 +8331,7 @@ window.showQuoteDetail = function(id) {
                     <span class="quote-detail-kicker">Teklif detayı</span>
                     <h3>${escapeHTML(q.customerName || 'Müşteri belirtilmedi')}</h3>
                     <div class="quote-detail-meta">
-                        <span><i class="fa-solid fa-hashtag"></i>${escapeHTML(q.teklifNo || '-')}</span>
+                        <span><i class="fa-solid fa-hashtag"></i>${escapeHTML(getQuoteDisplayNo(q))}</span>
                         <span><i class="fa-regular fa-calendar"></i>${escapeHTML(q.tarih || '-')}</span>
                     </div>
                 </div>
@@ -8368,15 +8346,15 @@ window.showQuoteDetail = function(id) {
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
                 <strong>${formatCurrency(q.total)}</strong>
             </div>
+            ${getQuoteRevisionsHTML(q)}
             <div class="quote-detail-actions">
                 ${orderAction}
-                <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Forma Yükle</button>
+                <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Düzenle</button>
                 ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Kalemli Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
                 <span>Durumu güncelle</span>
-                <button class="btn btn-outline" type="button" onclick="setQuoteStatus(${q.id}, 'Revize Edildi')"><i class="fa-solid fa-rotate"></i> Revize</button>
                 ${q.durum === 'Reddedildi' ? '' : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
             </div>`}
         </div>`;
@@ -9436,7 +9414,11 @@ function suggestQuoteItemPrice(customerId, item, history = getQuoteItemHistory(c
         if (item.unit === 'KG') return suggestion.price;
         return item.unit === 'plaka' ? roundMoney(suggestion.price * getStockPlateWeight(stock)) || null : null;
     }
+    // This customer's last price, then the price on the ready-made list, then the last price given to anyone.
     const remembered = findRememberedItem(history, item.name, item.unit);
+    if (remembered?.source === 'customer') return remembered.unitPrice;
+    const ready = getReadyItems().find(entry => getReadyItemKey(entry) === getReadyItemKey(item));
+    if (ready?.unitPrice && Array.isArray(db.ayarlar?.hazirKalemler)) return ready.unitPrice;
     if (remembered) return remembered.unitPrice;
     const service = QUOTE_SERVICE_ITEMS.find(entry => entry.unit === item.unit && normalizeSearchText(entry.name) === normalizeSearchText(item.name));
     return service?.fallbackPrice || null;
@@ -9464,16 +9446,17 @@ function buildStockQuoteItem(stock, customerId) {
 function getQuoteItemSuggestions(customerId, allowStock = true) {
     const history = getQuoteItemHistory(customerId);
     const priceText = (price, unit) => price > 0 ? `${formatCurrency(price)}${unit === 'sabit' ? '' : ` / ${unit}`}` : 'Fiyatı siz yazın';
-    const services = QUOTE_SERVICE_ITEMS.map(service => {
+    const readyItems = getReadyItems(), hidden = getHiddenItemKeys();
+    const services = readyItems.map(service => {
         const item = { name: service.name, unit: service.unit, quantity: service.unit === 'sabit' ? 1 : '' };
         const unitPrice = suggestQuoteItemPrice(customerId, item, history);
-        return { group: 'Hizmetler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
+        return { group: 'Hazır kalemler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
     });
-    const serviceKeys = new Set(QUOTE_SERVICE_ITEMS.map(service => `${normalizeSearchText(service.name)}|${service.unit}`));
+    const serviceKeys = new Set([...readyItems.map(getReadyItemKey), ...hidden]);
     const remembered = [...new Map([...history.own, ...[...history.general].filter(([key]) => !history.own.has(key))])]
         .filter(([key]) => !serviceKeys.has(key))
         .map(([, entry]) => ({
-            group: 'Daha önce kullandıklarım', label: entry.name, detail: `${priceText(entry.unitPrice, entry.unit)}${entry.tarih ? ` · ${entry.tarih}` : ''}`,
+            group: 'Daha önce kullandıklarım', removable: true, label: entry.name, detail: `${priceText(entry.unitPrice, entry.unit)}${entry.tarih ? ` · ${entry.tarih}` : ''}`,
             item: { name: entry.name, note: entry.note || '', unit: entry.unit, quantity: entry.unit === 'sabit' ? 1 : '', unitPrice: entry.unitPrice }
         }));
     const excludeOrderId = allowStock ? getQuoteReservationOrderId() : null;
@@ -9710,9 +9693,9 @@ window.addQuoteItem = function(containerId = 'quote-item-lines', line = {}) {
     return row;
 };
 
-window.addQuoteService = function(name, containerId = 'quote-item-lines') {
+window.addQuoteService = function(name, containerId = 'quote-item-lines', unit = '') {
     const { customerId } = getItemEditorContext(document.getElementById(containerId));
-    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hizmetler' && entry.label === name);
+    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır kalemler' && entry.label === name && (!unit || entry.item.unit === unit));
     if (suggestion) addQuoteItem(containerId, suggestion.item);
 };
 
@@ -9761,7 +9744,7 @@ window.openQuoteItemSuggestions = function(input) {
     list.innerHTML = openItemSuggestions.map((entry, index) => {
         const heading = entry.group !== group ? `<div class="quote-item-group" role="presentation">${escapeHTML(entry.group)}</div>` : '';
         group = entry.group;
-        return `${heading}<button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>`;
+        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} kalemini listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('.quote-item-suggestions').forEach(other => { if (other !== list) other.hidden = true; });
     list.hidden = false;
@@ -9942,10 +9925,11 @@ window.startNewQuote = function() {
     setQuoteItems(document.getElementById('quote-item-lines'), []);
     applyQuoteTermDefaults(true);
     updateQuoteTypeUI();
+    updateQuoteFormHeading();
     document.getElementById('quote-customer').focus();
 };
 
-// Opens an older one-type quote as free lines, so it can be extended with other work and saved as a new quote.
+// Opens an older one-type quote as free lines, so it can be extended with other work and saved as a revision.
 window.loadQuoteAsItems = function(id) {
     const quote = getDBArray('teklifler').find(item => item.id === id);
     if (!quote) return;
@@ -9963,10 +9947,301 @@ window.loadQuoteAsItems = function(id) {
     });
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), lines);
-    activeQuoteId = null;
     activeQuoteFingerprint = '';
     updateQuoteTypeUI();
 };
+
+// ===== src/56-teklif-takip.js =====
+// AK LAZER ERP — Teklif revizyonları, teklif takibi ve hatırlatma, hazır kalem listesi.
+// Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
+
+// --- Revisions: a changed quote keeps its number; every earlier state stays readable and printable ---
+function getQuoteDisplayNo(quote) {
+    return `${quote?.teklifNo || 'Teklif'}${Number(quote?.revizyon) > 0 ? ` · Rev. ${quote.revizyon}` : ''}`;
+}
+
+function getQuoteRevisions(quote) {
+    return (Array.isArray(quote?.revizyonlar) ? quote.revizyonlar : []).filter(entry => entry && typeof entry === 'object' && entry.veri && typeof entry.veri === 'object' && !Array.isArray(entry.veri));
+}
+
+// Replaces the content of a saved quote and returns a function that puts everything back.
+function reviseQuote(quote, quoteData) {
+    const original = JSON.parse(JSON.stringify(quote));
+    const { revizyonlar, ...previous } = original;
+    const restore = content => {
+        Object.keys(quote).forEach(key => delete quote[key]);
+        Object.assign(quote, content);
+    };
+    restore({
+        ...quoteData,
+        id: original.id, teklifNo: original.teklifNo,
+        tarih: formatTRDate(), ilkTarih: original.ilkTarih || original.tarih,
+        durum: 'Revize Edildi', durumTarihi: formatTRDateTime(),
+        revizyon: (Number(original.revizyon) || 0) + 1,
+        revizyonlar: [...getQuoteRevisions(original), { revizyon: Number(original.revizyon) || 0, kapanis: formatTRDateTime(), veri: previous }]
+    });
+    return () => restore(original);
+}
+
+// Finds what the form content should be saved as: the quote it already is, a new revision, or a new quote.
+// `proceed` receives the quote, how it was saved, and an undo for a step that fails afterwards.
+function resolveQuoteForSave(quoteData, proceed) {
+    const fingerprint = getQuoteFingerprint(quoteData);
+    const quotes = getDBArray('teklifler');
+    const remember = quote => { activeQuoteId = quote.id; activeQuoteFingerprint = fingerprint; };
+    const same = quotes.find(quote => quote.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(quote, quoteData))
+        || findMatchingPendingQuote(fingerprint, quoteData);
+    if (same) return proceed(same, 'same', () => {}, remember);
+
+    const auditCount = getDBArray('denetimKayitlari').length;
+    const undoAudit = () => { if (Array.isArray(db.denetimKayitlari)) db.denetimKayitlari.length = auditCount; };
+    const saveAsNew = () => {
+        const numbering = JSON.parse(JSON.stringify(db.ayarlar?.numaralandirma ?? null));
+        const created = createQuoteRecord(quoteData);
+        db.teklifler.push(created);
+        proceed(created, 'new', () => {
+            db.teklifler = getDBArray('teklifler').filter(item => item !== created);
+            if (db.ayarlar && numbering !== null) db.ayarlar.numaralandirma = numbering;
+            undoAudit();
+        }, remember);
+    };
+    const active = quotes.find(quote => quote.id === activeQuoteId && !quote.orderId && String(quote.customerId) === String(quoteData.customerId));
+    if (!active) return saveAsNew();
+    const next = (Number(active.revizyon) || 0) + 1;
+    // The form keeps the last quote on screen, so a different job for the same customer looks like a change of it.
+    confirmAction(`Formdaki bilgiler ${getQuoteDisplayNo(active)} teklifinden farklı (${formatCurrency(active.total)} → ${formatCurrency(quoteData.total)}). Aynı işin değişikliğiyse revizyon, başka bir işse yeni teklif olarak kaydedin.`, () => {
+        if (!getDBArray('teklifler').includes(active) || active.orderId) return alert('Teklif bu sırada değişti. Listeden yeniden açın.');
+        const undo = reviseQuote(active, quoteData);
+        proceed(active, 'revised', () => { undo(); undoAudit(); }, remember);
+    }, { title: 'Teklif Nasıl Kaydedilsin?', confirmLabel: `Revizyon ${next} olarak kaydet`, alternateLabel: 'Yeni teklif olarak kaydet', danger: false, onAlternate: saveAsNew });
+}
+
+function addQuoteSaveAudit(quote, how, note = '') {
+    if (how === 'new') addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / ${note || formatCurrency(quote.total)}`);
+    if (how === 'revised') addAuditLog('Güncellendi', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} / ${formatCurrency(quote.total)}`);
+}
+
+function getQuoteRevisionsHTML(quote) {
+    const revisions = getQuoteRevisions(quote);
+    if (!revisions.length) return '';
+    return `<div class="quote-revisions"><span>Önceki sürümler</span>${revisions.map((entry, index) => `<div>
+        <strong>${entry.revizyon ? `Rev. ${escapeHTML(entry.revizyon)}` : 'İlk teklif'}</strong><span>${escapeHTML(entry.veri.tarih || '-')}</span><span>${escapeHTML(formatCurrency(entry.veri.total))}</span>
+        <button type="button" class="quote-item-link" onclick="printQuoteRevision(${escapeJSStringForAttr(quote.id)}, ${index})">Yazdır</button></div>`).reverse().join('')}</div>`;
+}
+
+window.printQuoteRevision = function(id, index) {
+    const quote = getDBArray('teklifler').find(item => String(item.id) === String(id));
+    const entry = getQuoteRevisions(quote)[index];
+    if (!entry) return alert('Teklif sürümü bulunamadı.');
+    printQuoteDocument({ ...entry.veri, teklifNo: quote.teklifNo, revizyon: entry.revizyon });
+};
+
+// Shows whether the form is a fresh quote or an edit of a saved one.
+function updateQuoteFormHeading() {
+    const kicker = document.getElementById('quote-form-state');
+    if (!kicker) return;
+    const active = getDBArray('teklifler').find(quote => quote.id === activeQuoteId);
+    kicker.textContent = !active ? 'Yeni kayıt' : `${getQuoteDisplayNo(active)}${active.orderId ? ' · iş emrine dönüştü' : ' açık'}`;
+}
+
+// --- Follow-up: quotes that still wait for an answer ---
+const QUOTE_SOON_DAYS = 3;
+
+const QUOTE_WAITING_DAYS = 3;
+
+const QUOTE_EXPIRED_KEEP_DAYS = 30;
+
+function getQuoteFollowUps(now = new Date()) {
+    const day = date => Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+    const today = day(now);
+    return getDBArray('teklifler').filter(quote => !quote.orderId && !['Onaylandı', 'Reddedildi'].includes(quote.durum) && String(quote.customerId) !== 'internal').map(quote => {
+        const start = parseTRDate(quote.tarih);
+        if (!plainText(quote.tarih) || Number.isNaN(start.getTime())) return null;
+        const validDays = Number(quote.gecerlilikGun) > 0 ? Number(quote.gecerlilikGun) : getDocumentSettings().teklifGecerlilikGun;
+        const daysLeft = day(start) + validDays - today;
+        const contacted = plainText(quote.hatirlatmaTarihi) ? parseTRDate(quote.hatirlatmaTarihi) : start;
+        const silentDays = today - day(Number.isNaN(contacted.getTime()) ? start : contacted);
+        const state = daysLeft < 0 ? 'expired' : daysLeft <= QUOTE_SOON_DAYS ? 'soon' : silentDays >= QUOTE_WAITING_DAYS ? 'waiting' : 'fresh';
+        return { quote, daysLeft, silentDays, state };
+    }).filter(entry => entry && entry.daysLeft >= -QUOTE_EXPIRED_KEEP_DAYS)
+        .sort((a, b) => ['soon', 'waiting', 'expired', 'fresh'].indexOf(a.state) - ['soon', 'waiting', 'expired', 'fresh'].indexOf(b.state) || a.daysLeft - b.daysLeft);
+}
+
+function getQuoteFollowUpLabel({ quote, state, daysLeft, silentDays }) {
+    if (state === 'expired') return `Süresi ${-daysLeft} gün önce doldu`;
+    if (state === 'soon') return daysLeft === 0 ? 'Bugün son gün' : `${daysLeft} gün kaldı`;
+    return silentDays > 0 ? `${silentDays} gündür cevap yok` : plainText(quote.hatirlatmaTarihi) ? 'Bugün hatırlatıldı' : 'Bugün hazırlandı';
+}
+
+function renderQuoteFollowUpCard() {
+    const card = document.getElementById('dashboard-alert-quotes');
+    if (!card) return;
+    const entries = getQuoteFollowUps();
+    const count = state => entries.filter(entry => entry.state === state).length;
+    const parts = [[count('soon'), 'süresi doluyor'], [count('waiting'), 'cevap bekliyor'], [count('expired'), 'süresi doldu']].filter(([value]) => value);
+    const attention = parts.reduce((sum, [value]) => sum + value, 0);
+    card.hidden = attention === 0;
+    document.getElementById('dash-quote-count').textContent = attention;
+    document.getElementById('dash-quote-detail').textContent = parts.map(([value, label]) => `${value} ${label}`).join(' · ');
+}
+
+window.openQuoteFollowUps = function() {
+    renderQuoteFollowUps();
+    openModal('modal-quote-followup');
+};
+
+function renderQuoteFollowUps() {
+    const body = document.getElementById('quote-followup-tbody');
+    if (!body) return;
+    const badge = { soon: 'overdue', waiting: 'review', expired: 'overdue', fresh: 'success' };
+    body.innerHTML = getQuoteFollowUps().map(entry => {
+        const { quote } = entry, id = escapeJSStringForAttr(quote.id);
+        return `<tr><td><strong>${escapeHTML(quote.customerName || '-')}</strong><small>${escapeHTML(getQuoteDisplayNo(quote))} · ${escapeHTML(quote.tarih)}</small></td>
+            <td class="number-cell">${escapeHTML(formatCurrency(quote.total))}</td>
+            <td><span class="finance-status ${badge[entry.state]}">${escapeHTML(getQuoteFollowUpLabel(entry))}</span>${plainText(quote.hatirlatmaTarihi) ? `<small>Son hatırlatma: ${escapeHTML(quote.hatirlatmaTarihi)}</small>` : ''}</td>
+            <td><div class="finance-row-actions"><button type="button" class="btn btn-primary" onclick="openQuoteReminder(${id})">Hatırlat</button>
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-quote-followup'); showQuoteDetail(${id})">Aç</button>
+                <button type="button" class="btn btn-outline" onclick="rejectQuoteFromFollowUp(${id})">Olmadı</button></div></td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="finance-empty"><strong>Cevap bekleyen teklif yok.</strong></td></tr>';
+}
+
+window.rejectQuoteFromFollowUp = function(id) {
+    const quote = getDBArray('teklifler').find(item => String(item.id) === String(id));
+    if (!quote) return;
+    confirmAction(`${getQuoteDisplayNo(quote)} (${quote.customerName}) reddedildi olarak işaretlensin mi?`, () => {
+        setQuoteStatus(quote.id, 'Reddedildi');
+        renderQuoteFollowUps();
+        renderQuoteFollowUpCard();
+    }, { title: 'Teklif Olmadı', confirmLabel: 'Reddedildi Yap' });
+};
+
+window.openQuoteReminder = function(id) {
+    const quote = getDBArray('teklifler').find(item => String(item.id) === String(id));
+    if (!quote) return alert('Teklif bulunamadı.');
+    const entry = getQuoteFollowUps().find(item => item.quote === quote);
+    const lastDay = addDaysToTRDate(quote.tarih, Number(quote.gecerlilikGun) > 0 ? Number(quote.gecerlilikGun) : getDocumentSettings().teklifGecerlilikGun);
+    const subject = getRecordSubject(quote);
+    const validity = entry?.state === 'expired' ? 'Teklifimizin geçerlilik süresi doldu; ilgileniyorsanız fiyatı güncelleyebiliriz.' : `Teklifimiz ${lastDay} tarihine kadar geçerlidir.`;
+    document.getElementById('quote-reminder-id').value = quote.id;
+    document.getElementById('quote-reminder-text').value = `Merhaba ${quote.customerName},\n\n${quote.tarih} tarihli ${getQuoteDisplayNo(quote)} numaralı${subject ? ` "${subject}" konulu` : ''} teklifimizi değerlendirebildiniz mi?\nToplam: ${formatCurrency(quote.total)} (KDV dahil)\n${validity}\n\nSorularınız varsa yardımcı olmak isteriz.\n${getCompanyName()}`;
+    openModal('modal-quote-reminder');
+};
+
+// The message is only prepared: WhatsApp opens with the text written, and the user presses send there.
+window.sendQuoteReminder = async function(channel) {
+    const quote = getDBArray('teklifler').find(item => String(item.id) === document.getElementById('quote-reminder-id').value);
+    if (!quote) return alert('Teklif bulunamadı.');
+    const text = document.getElementById('quote-reminder-text').value.trim();
+    if (!text) return alert('Mesaj metni boş olamaz.');
+    if (channel === 'whatsapp') {
+        if (!window.electronAPI?.openWhatsAppMessage) return alert('WhatsApp yalnızca masaüstü uygulamasında açılır. Metni kopyalayabilirsiniz.');
+        const cari = findCariByReference(quote.customerId, quote.customerName);
+        const result = await window.electronAPI.openWhatsAppMessage({ phone: cari?.tel || cari?.telefon || '', text });
+        if (!result?.success) return alert(`WhatsApp açılamadı: ${result?.error || 'Bilinmeyen hata'}`);
+        showToast({ type: result.phoneMatched ? 'success' : 'warning', title: 'WhatsApp açıldı', message: result.phoneMatched ? 'Mesajı kontrol edip WhatsApp\'ta gönderin.' : 'Müşterinin telefonu kayıtlı değil; kişiyi WhatsApp\'ta seçin.' });
+    } else {
+        try { await navigator.clipboard.writeText(text); showToast({ type: 'success', title: 'Metin kopyalandı', message: 'İstediğiniz uygulamaya yapıştırabilirsiniz.' }); }
+        catch (_) { return alert('Metin kopyalanamadı. Metni seçip Ctrl+C ile kopyalayın.'); }
+    }
+    quote.hatirlatmaTarihi = formatTRDate();
+    saveDB();
+    closeModal('modal-quote-reminder');
+    renderQuoteFollowUps();
+    renderQuoteFollowUpCard();
+};
+
+// --- Ready-made items: the user's own list, managed in Ayarlar ---
+const READY_ITEM_LIMIT = 100;
+
+function normalizeReadyItems(items) {
+    const seen = new Set();
+    return items.filter(item => item && typeof item === 'object').map(item => ({
+        name: plainText(item.name).slice(0, 120), unit: QUOTE_ITEM_UNITS.includes(item.unit) ? item.unit : 'adet', unitPrice: Math.max(0, roundMoney(item.unitPrice)) || null
+    })).filter(item => {
+        const key = getReadyItemKey(item);
+        if (!item.name || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    }).slice(0, READY_ITEM_LIMIT);
+}
+
+function getReadyItemKey(item) {
+    return `${normalizeSearchText(item.name)}|${item.unit}`;
+}
+
+// Until the user edits the list it holds the standard services.
+function getReadyItems() {
+    const saved = db?.ayarlar?.hazirKalemler;
+    return Array.isArray(saved) ? normalizeReadyItems(saved) : QUOTE_SERVICE_ITEMS.map(item => ({ name: item.name, unit: item.unit, unitPrice: item.fallbackPrice || null }));
+}
+
+function getHiddenItemKeys() {
+    return new Set(Array.isArray(db?.ayarlar?.gizliKalemler) ? db.ayarlar.gizliKalemler.map(String) : []);
+}
+
+window.forgetQuoteItem = function(event, index) {
+    event.preventDefault();
+    event.stopPropagation();
+    const entry = openItemSuggestions[index];
+    if (!entry?.item) return;
+    db.ayarlar.gizliKalemler = [...getHiddenItemKeys(), getReadyItemKey(entry.item)];
+    saveDB(true);
+    const input = event.target.closest('.quote-item-name').querySelector('[data-field="name"]');
+    openQuoteItemSuggestions(input);
+    showToast({ type: 'success', title: 'Listeden kaldırıldı', message: `"${entry.label}" artık önerilmez. Kayıtlı teklifler değişmedi.` });
+};
+
+function renderQuickQuoteItems() {
+    const container = document.getElementById('quote-quick-items');
+    if (!container) return;
+    container.innerHTML = getReadyItems().slice(0, 6).map((item, index) => `<button type="button" class="btn btn-outline" data-ready-index="${index}" onclick="addReadyQuoteItem(${index})">+ ${escapeHTML(item.name)}</button>`).join('');
+}
+
+window.addReadyQuoteItem = function(index) {
+    const item = getReadyItems()[index];
+    if (item) addQuoteService(item.name, 'quote-item-lines', item.unit);
+};
+
+function getReadyItemRowHTML(item = {}) {
+    return `<div class="ready-item-row" data-ready-item>
+        <input type="text" class="form-control" data-field="name" maxlength="120" aria-label="Ürün veya hizmet adı" placeholder="Örn: Kaynaklı ayak" value="${escapeHTML(item.name || '')}">
+        <select class="form-control" data-field="unit" aria-label="Birim">${QUOTE_ITEM_UNITS.map(unit => `<option value="${unit}"${unit === (item.unit || 'adet') ? ' selected' : ''}>${unit}</option>`).join('')}</select>
+        <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺)" placeholder="Boşsa son fiyat" value="${escapeHTML(item.unitPrice || '')}">
+        <button type="button" class="btn btn-outline" aria-label="Kalemi sil" title="Kalemi sil" onclick="this.closest('[data-ready-item]').remove()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>`;
+}
+
+function renderReadyItemSettings() {
+    const container = document.getElementById('ready-item-rows');
+    if (container) container.innerHTML = getReadyItems().map(getReadyItemRowHTML).join('');
+}
+
+window.addReadyItemRow = function() {
+    const container = document.getElementById('ready-item-rows');
+    if (container.children.length >= READY_ITEM_LIMIT) return alert(`En fazla ${READY_ITEM_LIMIT} hazır kalem ekleyebilirsiniz.`);
+    container.insertAdjacentHTML('beforeend', getReadyItemRowHTML());
+    container.lastElementChild.querySelector('input').focus();
+};
+
+// Returns the edited list, undefined while the standard list is untouched, or null after telling the user which row is wrong.
+function readReadyItemSettings() {
+    const container = document.getElementById('ready-item-rows');
+    if (!container) return undefined;
+    const items = [];
+    for (const [index, row] of [...container.querySelectorAll('[data-ready-item]')].entries()) {
+        const value = field => row.querySelector(`[data-field="${field}"]`).value;
+        const name = plainText(value('name')), price = plainText(value('unitPrice'));
+        if (!name && !price) continue;
+        const unitPrice = price ? parseTRAmount(price) : null;
+        const problem = !name ? 'adını yazın' : unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0) ? 'geçerli bir fiyat yazın ya da boş bırakın' : '';
+        if (problem) { setSettingsTab('items'); alert(`Hazır kalemler, ${index + 1}. satır: ${problem}.`); return null; }
+        items.push({ name, unit: value('unit'), unitPrice });
+    }
+    const cleaned = normalizeReadyItems(items);
+    if (cleaned.length !== items.length) { setSettingsTab('items'); alert('Hazır kalemlerde aynı ad ve birim iki kez yazılmış.'); return null; }
+    // Saving another setting must not freeze the standard prices as the user's own.
+    if (!Array.isArray(db.ayarlar?.hazirKalemler) && JSON.stringify(cleaned) === JSON.stringify(normalizeReadyItems(getReadyItems()))) return undefined;
+    return cleaned;
+}
 
 // ===== src/57-bilgi-fisi.js =====
 // AK LAZER ERP — Bilgi fişi: elle doldurulan, müşteriye verilen bilgi amaçlı çıktı. Cari, stok ve kasayı etkilemez.
@@ -14426,6 +14701,7 @@ window.openAyarlarModal = function() {
         ['input-belge-kosullar', documentSettings.teklifKosullari],
         ['input-belge-makine-kosullar', documentSettings.makineTeklifKosullari]
     ].forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; });
+    renderReadyItemSettings();
     const numbering = mergeNumberingSettings(db.ayarlar.numaralandirma);
     [
         ['input-num-hareket-prefix', 'hareket'],
@@ -14462,7 +14738,7 @@ window.openAyarlarModal = function() {
 }
 
 window.setSettingsTab = function(tab = 'company') {
-    const validTab = ['company', 'documents', 'numbering', 'backup', 'update'].includes(tab) ? tab : 'company';
+    const validTab = ['company', 'documents', 'items', 'numbering', 'backup', 'update'].includes(tab) ? tab : 'company';
     if (validTab === 'backup') refreshBackupStatus();
     document.querySelectorAll('#modal-ayarlar .settings-tab').forEach(button => {
         const active = button.id === `settings-tab-${validTab}`;
@@ -14508,6 +14784,8 @@ window.saveAyarlar = function() {
     if (kosullar.length > 8 || kosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 teklif koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
     const makineKosullar = String(document.getElementById('input-belge-makine-kosullar')?.value || '').split(/\r?\n/).map(plainText).filter(Boolean);
     if (makineKosullar.length > 8 || makineKosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 makine teklifi koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
+    const hazirKalemler = readReadyItemSettings();
+    if (hazirKalemler === null) return;
     const currentNumbering = mergeNumberingSettings(db.ayarlar?.numaralandirma);
     [
         ['input-num-hareket-prefix', 'hareket'],
@@ -14548,6 +14826,7 @@ window.saveAyarlar = function() {
             teklifKosullari: kosullar.join('\n'),
             makineTeklifKosullari: makineKosullar.join('\n')
         },
+        ...(hazirKalemler ? { hazirKalemler } : {}),
         numaralandirma: currentNumbering,
         karlilik: {
             makineDakikaMaliyeti: roundMoney(makineDakikaMaliyeti),
@@ -14559,6 +14838,7 @@ window.saveAyarlar = function() {
     addAuditLog('Güncellendi', 'Belge Ayarları', 'ayarlar', `${db.ayarlar.belge.bankaAdi || 'Banka yok'} · Teklif geçerliliği ${gecerlilikGun} gün`);
     saveDB();
     applyQuoteTermDefaults();
+    renderQuickQuoteItems();
     closeModal('modal-ayarlar');
 }
 
@@ -14853,6 +15133,7 @@ function renderDashboard() {
             ['dashboard-alert-week', dueAlerts.week.length],
             ['dashboard-alert-stock', criticalStocks.length]
         ];
+        renderQuoteFollowUpCard();
         const activeAlertCount = alertStates.reduce((count, [id, value]) => {
             const card = document.getElementById(id);
             if (card) card.hidden = value <= 0;
@@ -15268,7 +15549,7 @@ window.switchView = function(target) {
             try {
                 switch(target) {
                     case 'dashboard': renderDashboard(); break;
-                    case 'quotation': renderCariler(); updateQuoteMaterials(); renderQuoteHistory(); break;
+                    case 'quotation': renderCariler(); updateQuoteMaterials(); renderQuoteHistory(); renderQuickQuoteItems(); updateQuoteFormHeading(); break;
                     case 'accounts': renderCariler(); break;
                     case 'inventory': renderStoklar(); break;
                     case 'orders': renderOrders(); break;
@@ -16061,6 +16342,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await runStartupStep('veri dosyası', hydrateDBFromFileIfNeeded);
         await runStartupStep('teklif koşulları', applyQuoteTermDefaults);
         await runStartupStep('teklif formu', updateQuoteTypeUI);
+        await runStartupStep('hazır kalemler', renderQuickQuoteItems);
         await runStartupStep('açılış sayfası', () => switchView(window.location.hash.substring(1) || 'dashboard'));
         await runStartupStep('güncelleme kontrolü', scheduleAutomaticUpdateCheck);
         await runStartupStep('yedek durumu', refreshBackupStatus);

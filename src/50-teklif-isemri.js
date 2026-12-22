@@ -582,7 +582,7 @@ function convertQuoteToOrder(quote) {
         stokRezervasyonTarihi: stockUsage || stockLines.length ? formatTRDateTime() : '',
         statusHistory: [{ status: 'Beklemede', date: formatTRDateTime() }]
     };
-    delete order.teklifNo;
+    ['teklifNo', 'revizyonlar', 'ilkTarih', 'hatirlatmaTarihi'].forEach(field => delete order[field]);
     applyOrderProfitability(order, {}, 'Tahmini');
     db.isEmirleri.push(order);
 
@@ -596,63 +596,35 @@ function convertQuoteToOrder(quote) {
 window.saveQuote = function() {
     const quoteData = getQuoteData();
     if (!quoteData) return;
-
-    const fingerprint = getQuoteFingerprint(quoteData);
-    const activeQuote = getDBArray('teklifler').find(quote => quote.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(quote, quoteData))
-        || findMatchingPendingQuote(fingerprint, quoteData);
-    if (activeQuote) {
-        activeQuoteId = activeQuote.id;
-        activeQuoteFingerprint = fingerprint;
-        alert(`Bu teklif zaten kaydedildi: ${activeQuote.teklifNo}`);
-        return activeQuote;
-    }
-
-    const quote = createQuoteRecord(quoteData);
-    db.teklifler.push(quote);
-    activeQuoteId = quote.id;
-    activeQuoteFingerprint = fingerprint;
-    addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / ${formatCurrency(quote.total)}`);
-    saveDB();
-    alert(`Teklif kaydedildi: ${quote.teklifNo}`);
-    return quote;
+    let saved;
+    resolveQuoteForSave(quoteData, (quote, how, undo, remember) => {
+        remember(quote);
+        saved = quote;
+        updateQuoteFormHeading();
+        if (how === 'same') return alert(`Bu teklif zaten kaydedildi: ${getQuoteDisplayNo(quote)}`);
+        addQuoteSaveAudit(quote, how);
+        saveDB();
+        alert(how === 'revised' ? `Teklif güncellendi ve kaydedildi: ${getQuoteDisplayNo(quote)}` : `Teklif kaydedildi: ${quote.teklifNo}`);
+    });
+    return saved;
 }
 
 window.approveQuoteAsOrder = function() {
     const quoteData = getQuoteData();
     if (!quoteData) return;
-
-    const fingerprint = getQuoteFingerprint(quoteData);
-    let quote = getDBArray('teklifler').find(item => item.id === activeQuoteId && activeQuoteFingerprint === fingerprint && hasSameMaterialPricing(item, quoteData))
-        || findMatchingPendingQuote(fingerprint, quoteData);
-    // If the work order cannot be opened (stock, customer...), an automatically created quote is taken back
-    // together with its number, so a failed approval leaves no orphan quote behind.
-    let rollbackQuote = null;
-    if (!quote) {
-        const numberingBefore = JSON.parse(JSON.stringify(db.ayarlar?.numaralandirma ?? null));
-        const auditCountBefore = getDBArray('denetimKayitlari').length;
-        quote = createQuoteRecord(quoteData);
-        db.teklifler.push(quote);
-        addAuditLog('Oluşturuldu', 'Teklif', quote.id, `${quote.teklifNo} / otomatik kayıt`);
-        const created = quote;
-        rollbackQuote = () => {
-            db.teklifler = getDBArray('teklifler').filter(item => item !== created);
-            if (db.ayarlar && numberingBefore !== null) db.ayarlar.numaralandirma = numberingBefore;
-            if (Array.isArray(db.denetimKayitlari)) db.denetimKayitlari.length = auditCountBefore;
-        };
-    }
-
-    const order = convertQuoteToOrder(quote);
-    if (!order) {
-        rollbackQuote?.();
-        return;
-    }
-
-    activeQuoteId = quote.id;
-    activeQuoteFingerprint = fingerprint;
-    addAuditLog('Onaylandı', 'Teklif', quote.id, `${quote.teklifNo} -> ${order.orderNo}`);
-    addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
-    saveDB();
-    alert(`Teklif otomatik kaydedildi: ${quote.teklifNo}\nİş Emri Oluşturuldu: ${order.orderNo}`);
+    resolveQuoteForSave(quoteData, (quote, how, undo, remember) => {
+        addQuoteSaveAudit(quote, how, 'otomatik kayıt');
+        const order = convertQuoteToOrder(quote);
+        // If the work order cannot be opened (stock, customer...), the automatic save is taken back as well,
+        // so a failed approval leaves neither an orphan quote nor an unwanted revision behind.
+        if (!order) return undo();
+        remember(quote);
+        updateQuoteFormHeading();
+        addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
+        addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
+        saveDB();
+        alert(`Teklif otomatik kaydedildi: ${getQuoteDisplayNo(quote)}\nİş Emri Oluşturuldu: ${order.orderNo}`);
+    });
 }
 
 window.approveSavedQuoteAsOrder = function(id) {
@@ -1075,7 +1047,7 @@ function printQuoteDocument(quoteData) {
 
     const contentHTML = `
         ${getPrintBrandHTML('Fiyat Teklifi', getPrintMetaHTML([
-            ...(quoteData.teklifNo ? [['Teklif No', quoteData.teklifNo]] : []),
+            ...(quoteData.teklifNo ? [['Teklif No', getQuoteDisplayNo(quoteData)]] : []),
             ['Teklif Tarihi', documentDate],
             ['Geçerlilik', validUntil, true],
             ['Hazırlayan', settings.hazirlayan]
@@ -1179,6 +1151,7 @@ window.loadQuote = function(id) {
 
     activeQuoteId = quote.id;
     activeQuoteFingerprint = getQuoteFingerprint(quote);
+    updateQuoteFormHeading();
     updateQuoteMaterialPrice(false);
     
     // Auto calculate to update the UI
@@ -1218,7 +1191,7 @@ function renderQuoteHistory() {
         return `
         <div class="glass-panel quote-history-item" style="padding:12px; margin-bottom:8px; font-size:13px; cursor:pointer;" onclick="showQuoteDetail(${q.id})">
             <div class="flex-between">
-                <strong>${escapeHTML(q.teklifNo || 'Teklif')} - ${escapeHTML(q.customerName)}</strong>
+                <strong>${escapeHTML(getQuoteDisplayNo(q))} - ${escapeHTML(q.customerName)}</strong>
                 <span>${escapeHTML(q.tarih)}</span>
             </div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top:2px;">
@@ -1312,7 +1285,7 @@ window.showQuoteDetail = function(id) {
                     <span class="quote-detail-kicker">Teklif detayı</span>
                     <h3>${escapeHTML(q.customerName || 'Müşteri belirtilmedi')}</h3>
                     <div class="quote-detail-meta">
-                        <span><i class="fa-solid fa-hashtag"></i>${escapeHTML(q.teklifNo || '-')}</span>
+                        <span><i class="fa-solid fa-hashtag"></i>${escapeHTML(getQuoteDisplayNo(q))}</span>
                         <span><i class="fa-regular fa-calendar"></i>${escapeHTML(q.tarih || '-')}</span>
                     </div>
                 </div>
@@ -1327,15 +1300,15 @@ window.showQuoteDetail = function(id) {
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
                 <strong>${formatCurrency(q.total)}</strong>
             </div>
+            ${getQuoteRevisionsHTML(q)}
             <div class="quote-detail-actions">
                 ${orderAction}
-                <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Forma Yükle</button>
+                <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Düzenle</button>
                 ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Kalemli Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
                 <span>Durumu güncelle</span>
-                <button class="btn btn-outline" type="button" onclick="setQuoteStatus(${q.id}, 'Revize Edildi')"><i class="fa-solid fa-rotate"></i> Revize</button>
                 ${q.durum === 'Reddedildi' ? '' : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
             </div>`}
         </div>`;

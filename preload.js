@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     saveDBToFile: (data) => ipcRenderer.invoke('db-dosyaya-kaydet', data),
     savePDF: (payload) => ipcRenderer.invoke('pdf-kaydet', payload),
     sharePDFWhatsApp: (payload) => ipcRenderer.invoke('pdf-whatsapp-paylas', payload),
+    openWhatsAppMessage: (payload) => ipcRenderer.invoke('whatsapp-mesaj-ac', payload),
     archiveAttachment: (payload) => ipcRenderer.invoke('belge-arsivle', payload),
     readCypnestReports: () => ipcRenderer.invoke('cypnest-pdf-sec'),
     openAttachment: (filePath) => ipcRenderer.invoke('belge-ac', filePath),

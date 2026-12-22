@@ -573,6 +573,19 @@ app.whenReady().then(() => {
         }
     });
 
+    ipcMain.handle('whatsapp-mesaj-ac', async (event, payload = {}) => {
+        try {
+            assertTrustedSender(event);
+            const text = String(payload?.text || '').trim();
+            if (!text) throw new Error('Mesaj metni boş olamaz.');
+            const share = getWhatsAppShareURL(payload.phone, text);
+            await shell.openExternal(share.url);
+            return { success: true, phoneMatched: Boolean(share.normalizedPhone) };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('pdf-whatsapp-paylas', async (event, payload = {}) => {
         try {
             assertTrustedSender(event);

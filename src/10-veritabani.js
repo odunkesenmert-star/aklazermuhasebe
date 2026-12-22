@@ -157,6 +157,7 @@ function normalizeDBRecord(key, item) {
                 : [];
         }
         if (record.quoteItems !== undefined) record.quoteItems = getQuoteItems(record);
+        if (record.revizyonlar !== undefined) record.revizyonlar = getQuoteRevisions(record);
         if (record.stockLines !== undefined) {
             record.stockLines = Array.isArray(record.stockLines)
                 ? record.stockLines.filter(part => part && typeof part === 'object' && !Array.isArray(part) && part.stokId).map(normalizeOrderStockPart)
@@ -351,6 +352,8 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     });
     normalized.ayarlar.karlilik.malzemeKarOrani = Math.min(1000, Math.max(0, roundMoney(normalized.ayarlar.karlilik.malzemeKarOrani)));
     normalized.ayarlar.belge = getDocumentSettings(normalized.ayarlar);
+    if (normalized.ayarlar.hazirKalemler !== undefined) normalized.ayarlar.hazirKalemler = Array.isArray(normalized.ayarlar.hazirKalemler) ? normalizeReadyItems(normalized.ayarlar.hazirKalemler) : undefined;
+    if (normalized.ayarlar.gizliKalemler !== undefined) normalized.ayarlar.gizliKalemler = Array.isArray(normalized.ayarlar.gizliKalemler) ? normalized.ayarlar.gizliKalemler.filter(key => typeof key === 'string').slice(-500) : [];
     initializeInvoiceDocuments(normalized);
     syncInvoicePaymentStates(normalized);
     normalized.schemaVersion = CURRENT_SCHEMA_VERSION;

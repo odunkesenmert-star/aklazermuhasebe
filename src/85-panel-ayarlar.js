@@ -37,6 +37,7 @@ window.openAyarlarModal = function() {
         ['input-belge-kosullar', documentSettings.teklifKosullari],
         ['input-belge-makine-kosullar', documentSettings.makineTeklifKosullari]
     ].forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; });
+    renderReadyItemSettings();
     const numbering = mergeNumberingSettings(db.ayarlar.numaralandirma);
     [
         ['input-num-hareket-prefix', 'hareket'],
@@ -73,7 +74,7 @@ window.openAyarlarModal = function() {
 }
 
 window.setSettingsTab = function(tab = 'company') {
-    const validTab = ['company', 'documents', 'numbering', 'backup', 'update'].includes(tab) ? tab : 'company';
+    const validTab = ['company', 'documents', 'items', 'numbering', 'backup', 'update'].includes(tab) ? tab : 'company';
     if (validTab === 'backup') refreshBackupStatus();
     document.querySelectorAll('#modal-ayarlar .settings-tab').forEach(button => {
         const active = button.id === `settings-tab-${validTab}`;
@@ -119,6 +120,8 @@ window.saveAyarlar = function() {
     if (kosullar.length > 8 || kosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 teklif koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
     const makineKosullar = String(document.getElementById('input-belge-makine-kosullar')?.value || '').split(/\r?\n/).map(plainText).filter(Boolean);
     if (makineKosullar.length > 8 || makineKosullar.some(item => item.length > 220)) { setSettingsTab('documents'); return alert('En fazla 8 makine teklifi koşulu girin; her koşul en fazla 220 karakter olabilir.'); }
+    const hazirKalemler = readReadyItemSettings();
+    if (hazirKalemler === null) return;
     const currentNumbering = mergeNumberingSettings(db.ayarlar?.numaralandirma);
     [
         ['input-num-hareket-prefix', 'hareket'],
@@ -159,6 +162,7 @@ window.saveAyarlar = function() {
             teklifKosullari: kosullar.join('\n'),
             makineTeklifKosullari: makineKosullar.join('\n')
         },
+        ...(hazirKalemler ? { hazirKalemler } : {}),
         numaralandirma: currentNumbering,
         karlilik: {
             makineDakikaMaliyeti: roundMoney(makineDakikaMaliyeti),
@@ -170,6 +174,7 @@ window.saveAyarlar = function() {
     addAuditLog('Güncellendi', 'Belge Ayarları', 'ayarlar', `${db.ayarlar.belge.bankaAdi || 'Banka yok'} · Teklif geçerliliği ${gecerlilikGun} gün`);
     saveDB();
     applyQuoteTermDefaults();
+    renderQuickQuoteItems();
     closeModal('modal-ayarlar');
 }
 
@@ -464,6 +469,7 @@ function renderDashboard() {
             ['dashboard-alert-week', dueAlerts.week.length],
             ['dashboard-alert-stock', criticalStocks.length]
         ];
+        renderQuoteFollowUpCard();
         const activeAlertCount = alertStates.reduce((count, [id, value]) => {
             const card = document.getElementById(id);
             if (card) card.hidden = value <= 0;
@@ -879,7 +885,7 @@ window.switchView = function(target) {
             try {
                 switch(target) {
                     case 'dashboard': renderDashboard(); break;
-                    case 'quotation': renderCariler(); updateQuoteMaterials(); renderQuoteHistory(); break;
+                    case 'quotation': renderCariler(); updateQuoteMaterials(); renderQuoteHistory(); renderQuickQuoteItems(); updateQuoteFormHeading(); break;
                     case 'accounts': renderCariler(); break;
                     case 'inventory': renderStoklar(); break;
                     case 'orders': renderOrders(); break;

@@ -124,6 +124,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await runStartupStep('veri dosyası', hydrateDBFromFileIfNeeded);
         await runStartupStep('teklif koşulları', applyQuoteTermDefaults);
         await runStartupStep('teklif formu', updateQuoteTypeUI);
+        await runStartupStep('hazır kalemler', renderQuickQuoteItems);
         await runStartupStep('açılış sayfası', () => switchView(window.location.hash.substring(1) || 'dashboard'));
         await runStartupStep('güncelleme kontrolü', scheduleAutomaticUpdateCheck);
         await runStartupStep('yedek durumu', refreshBackupStatus);

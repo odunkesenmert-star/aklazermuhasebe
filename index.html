@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.7.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.7.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.7.0"></script>
-    <script src="app.js?v=1.7.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.8.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.8.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.8.0"></script>
+    <script src="app.js?v=1.8.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -122,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.7.0</strong>
+                <strong id="app-version">v1.8.0</strong>
             </div>
         </aside>
 
@@ -296,6 +296,15 @@
                                     </div>
                                     <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
                                 </button>
+                                <button type="button" id="dashboard-alert-quotes" class="dashboard-alert-card week" onclick="openQuoteFollowUps()" hidden>
+                                    <div class="dashboard-alert-icon"><i class="fa-solid fa-file-signature"></i></div>
+                                    <div>
+                                        <span>Teklif Takibi</span>
+                                        <strong id="dash-quote-count">0</strong>
+                                        <small id="dash-quote-detail"></small>
+                                    </div>
+                                    <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
+                                </button>
                                 <div id="dashboard-alert-clear" class="dashboard-alert-clear">
                                     <div class="dashboard-alert-clear-icon"><i class="fa-solid fa-check" aria-hidden="true"></i></div>
                                     <strong>Kritik durum yok</strong>
@@ -373,7 +382,7 @@
                         <div class="quotation-form glass-panel">
                             <div class="quote-form-heading">
                                 <div>
-                                    <span class="quote-form-kicker">Yeni kayıt</span>
+                                    <span class="quote-form-kicker" id="quote-form-state" aria-live="polite">Yeni kayıt</span>
                                     <h3>Yeni Teklif Hazırla</h3>
                                 </div>
                                 <button type="button" class="btn btn-outline quote-form-new" onclick="startNewQuote()"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> Formu Temizle</button>
@@ -446,10 +455,7 @@
                             <div id="quote-item-fields" class="quote-item-fields">
                                 <div class="quote-item-quick" aria-label="Hızlı satır ekle">
                                     <button type="button" class="btn btn-primary" onclick="openCypnestImport()"><i class="fa-solid fa-file-import" aria-hidden="true"></i> CypNest PDF'inden doldur</button>
-                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Lazer Kesim')">+ Lazer Kesim</button>
-                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Büküm')">+ Büküm</button>
-                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('CNC Plazma Kesim')">+ Plazma</button>
-                                    <button type="button" class="btn btn-outline" onclick="addQuoteService('Nakliye')">+ Nakliye</button>
+                                    <span id="quote-quick-items" class="quote-quick-items"></span>
                                 </div>
                                 <div class="quote-item-head" aria-hidden="true"><span></span><span>Ürün / hizmet</span><span>Miktar</span><span>Birim</span><span>Birim fiyat (₺)</span><span>Tutar</span><span></span></div>
                                 <div id="quote-item-lines" class="quote-item-lines" data-item-lines="quote"></div>
@@ -2390,6 +2396,23 @@
         </div>
     </div>
 
+    <div id="modal-quote-followup" class="modal-overlay">
+        <div class="modal-content glass-panel" style="max-width:900px;">
+            <div class="flex-between mb-4"><h3>Teklif Takibi</h3><button type="button" class="btn-close" onclick="closeModal('modal-quote-followup')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <div class="finance-table-scroll" tabindex="0" aria-label="Cevap bekleyen teklifler"><table class="data-table finance-table"><thead><tr><th scope="col">Müşteri / Teklif</th><th scope="col">Tutar</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead><tbody id="quote-followup-tbody"></tbody></table></div>
+        </div>
+    </div>
+
+    <div id="modal-quote-reminder" class="modal-overlay">
+        <div class="modal-content glass-panel" style="max-width:640px;">
+            <div class="flex-between mb-4"><h3>Teklif Hatırlatması</h3><button type="button" class="btn-close" onclick="closeModal('modal-quote-reminder')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <input type="hidden" id="quote-reminder-id">
+            <label for="quote-reminder-text">Müşteriye gönderilecek metin</label>
+            <textarea id="quote-reminder-text" class="form-control" rows="10" maxlength="1000"></textarea>
+            <div class="modal-actions"><button type="button" class="btn btn-outline" onclick="closeModal('modal-quote-reminder')">Kapat</button><button type="button" class="btn btn-outline" onclick="sendQuoteReminder('copy')"><i class="fa-solid fa-copy" aria-hidden="true"></i> Metni Kopyala</button><button type="button" class="btn btn-primary" onclick="sendQuoteReminder('whatsapp')"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp'ta Aç</button></div>
+        </div>
+    </div>
+
     <div id="modal-collection-reminder" class="modal-overlay">
         <div class="modal-content glass-panel" style="max-width:640px;">
             <div class="flex-between mb-4"><h3>Tahsilat Hatırlatması</h3><button type="button" class="btn-close" onclick="closeModal('modal-collection-reminder')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
@@ -2526,6 +2549,9 @@
                     <button type="button" class="settings-tab" id="settings-tab-documents" role="tab" aria-selected="false" aria-controls="settings-panel-documents" onclick="setSettingsTab('documents')">
                         <i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span>Belge Ayarları</span>
                     </button>
+                    <button type="button" class="settings-tab" id="settings-tab-items" role="tab" aria-selected="false" aria-controls="settings-panel-items" onclick="setSettingsTab('items')">
+                        <i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Hazır Kalemler</span>
+                    </button>
                     <button type="button" class="settings-tab" id="settings-tab-numbering" role="tab" aria-selected="false" aria-controls="settings-panel-numbering" onclick="setSettingsTab('numbering')">
                         <i class="fa-solid fa-hashtag" aria-hidden="true"></i><span>Numara Düzeni</span>
                     </button>
@@ -2659,6 +2685,15 @@
                         </div>
                     </section>
 
+                    <section class="settings-panel" id="settings-panel-items" role="tabpanel" aria-labelledby="settings-tab-items" hidden>
+                        <div class="settings-section-heading">
+                            <div class="settings-section-icon"><i class="fa-solid fa-list-check" aria-hidden="true"></i></div>
+                            <div><h4>Hazır Kalemler</h4><p>Teklifte listeden seçilen ürün ve hizmetler. İlk 6 kalem teklif formunda düğme olarak görünür. Fiyat boşsa son verdiğiniz fiyat gelir.</p></div>
+                        </div>
+                        <div id="ready-item-rows" class="ready-item-rows"></div>
+                        <button type="button" class="btn btn-outline" onclick="addReadyItemRow()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Kalem ekle</button>
+                    </section>
+
                     <section class="settings-panel" id="settings-panel-numbering" role="tabpanel" aria-labelledby="settings-tab-numbering" hidden>
                         <div class="settings-section-heading">
                             <div class="settings-section-icon"><i class="fa-solid fa-hashtag" aria-hidden="true"></i></div>
@@ -2719,7 +2754,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.7.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.8.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER sürüm adresine bağlanılır.</small>
                             </div>

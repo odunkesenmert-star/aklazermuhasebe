@@ -218,7 +218,11 @@ function suggestQuoteItemPrice(customerId, item, history = getQuoteItemHistory(c
         if (item.unit === 'KG') return suggestion.price;
         return item.unit === 'plaka' ? roundMoney(suggestion.price * getStockPlateWeight(stock)) || null : null;
     }
+    // This customer's last price, then the price on the ready-made list, then the last price given to anyone.
     const remembered = findRememberedItem(history, item.name, item.unit);
+    if (remembered?.source === 'customer') return remembered.unitPrice;
+    const ready = getReadyItems().find(entry => getReadyItemKey(entry) === getReadyItemKey(item));
+    if (ready?.unitPrice && Array.isArray(db.ayarlar?.hazirKalemler)) return ready.unitPrice;
     if (remembered) return remembered.unitPrice;
     const service = QUOTE_SERVICE_ITEMS.find(entry => entry.unit === item.unit && normalizeSearchText(entry.name) === normalizeSearchText(item.name));
     return service?.fallbackPrice || null;
@@ -246,16 +250,17 @@ function buildStockQuoteItem(stock, customerId) {
 function getQuoteItemSuggestions(customerId, allowStock = true) {
     const history = getQuoteItemHistory(customerId);
     const priceText = (price, unit) => price > 0 ? `${formatCurrency(price)}${unit === 'sabit' ? '' : ` / ${unit}`}` : 'Fiyatı siz yazın';
-    const services = QUOTE_SERVICE_ITEMS.map(service => {
+    const readyItems = getReadyItems(), hidden = getHiddenItemKeys();
+    const services = readyItems.map(service => {
         const item = { name: service.name, unit: service.unit, quantity: service.unit === 'sabit' ? 1 : '' };
         const unitPrice = suggestQuoteItemPrice(customerId, item, history);
-        return { group: 'Hizmetler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
+        return { group: 'Hazır kalemler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
     });
-    const serviceKeys = new Set(QUOTE_SERVICE_ITEMS.map(service => `${normalizeSearchText(service.name)}|${service.unit}`));
+    const serviceKeys = new Set([...readyItems.map(getReadyItemKey), ...hidden]);
     const remembered = [...new Map([...history.own, ...[...history.general].filter(([key]) => !history.own.has(key))])]
         .filter(([key]) => !serviceKeys.has(key))
         .map(([, entry]) => ({
-            group: 'Daha önce kullandıklarım', label: entry.name, detail: `${priceText(entry.unitPrice, entry.unit)}${entry.tarih ? ` · ${entry.tarih}` : ''}`,
+            group: 'Daha önce kullandıklarım', removable: true, label: entry.name, detail: `${priceText(entry.unitPrice, entry.unit)}${entry.tarih ? ` · ${entry.tarih}` : ''}`,
             item: { name: entry.name, note: entry.note || '', unit: entry.unit, quantity: entry.unit === 'sabit' ? 1 : '', unitPrice: entry.unitPrice }
         }));
     const excludeOrderId = allowStock ? getQuoteReservationOrderId() : null;
@@ -492,9 +497,9 @@ window.addQuoteItem = function(containerId = 'quote-item-lines', line = {}) {
     return row;
 };
 
-window.addQuoteService = function(name, containerId = 'quote-item-lines') {
+window.addQuoteService = function(name, containerId = 'quote-item-lines', unit = '') {
     const { customerId } = getItemEditorContext(document.getElementById(containerId));
-    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hizmetler' && entry.label === name);
+    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır kalemler' && entry.label === name && (!unit || entry.item.unit === unit));
     if (suggestion) addQuoteItem(containerId, suggestion.item);
 };
 
@@ -543,7 +548,7 @@ window.openQuoteItemSuggestions = function(input) {
     list.innerHTML = openItemSuggestions.map((entry, index) => {
         const heading = entry.group !== group ? `<div class="quote-item-group" role="presentation">${escapeHTML(entry.group)}</div>` : '';
         group = entry.group;
-        return `${heading}<button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>`;
+        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} kalemini listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('.quote-item-suggestions').forEach(other => { if (other !== list) other.hidden = true; });
     list.hidden = false;
@@ -724,10 +729,11 @@ window.startNewQuote = function() {
     setQuoteItems(document.getElementById('quote-item-lines'), []);
     applyQuoteTermDefaults(true);
     updateQuoteTypeUI();
+    updateQuoteFormHeading();
     document.getElementById('quote-customer').focus();
 };
 
-// Opens an older one-type quote as free lines, so it can be extended with other work and saved as a new quote.
+// Opens an older one-type quote as free lines, so it can be extended with other work and saved as a revision.
 window.loadQuoteAsItems = function(id) {
     const quote = getDBArray('teklifler').find(item => item.id === id);
     if (!quote) return;
@@ -745,7 +751,6 @@ window.loadQuoteAsItems = function(id) {
     });
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), lines);
-    activeQuoteId = null;
     activeQuoteFingerprint = '';
     updateQuoteTypeUI();
 };

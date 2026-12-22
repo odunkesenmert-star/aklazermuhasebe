@@ -336,3 +336,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Parça adındaki kalınlık rapordakiyle tutmazsa, işin parçaları eksikse veya süre olağan dışıysa uyarı verilir. Kalınlık düzeltilince ağırlık yeniden hesaplanır; kesim süresi rapordaki değer olarak kalır, doğru süre için CypNest'ten yeni rapor alınmalıdır.
 - Kalan parça düz kesime göre hesaplanır: son parçadan sonra 10 mm pay bırakılır, 100 mm'den dar kalan hurda sayılır. Ölçü değiştirilebilir. İş emrinde Kesim / Kalan Parça açıldığında bu ölçü hazır gelir; kaydetmeden önce sac ölçülmelidir.
 - Stok listesinde ölçülü her sacın DXF dosyası indirilir (mm, dikdörtgen). Kalan parçayı CypNest'te plaka olarak kullanmak içindir.
+
+1.8.0 — Teklif revizyonu, teklif takibi ve hazır kalemler
+- Kayıtlı bir teklif Düzenle ile açılıp değiştirildiğinde aynı numarayla revizyon olarak veya yeni teklif olarak kaydedilir. Önceki sürümler teklif detayında görünür ve yazdırılabilir. İş emrine dönüşen teklif revize edilmez.
+- Gösterge panelindeki Teklif Takibi kartı; 3 gündür cevap gelmeyen, geçerliliğine 3 gün veya daha az kalan ve süresi dolan teklifleri sayar. Süresi dolan teklif 30 gün sonra listeden düşer.
+- Hatırlat düğmesi mesajı hazırlayıp WhatsApp'ı açar. Mesaj kendiliğinden gönderilmez.
+- Ayarlar > Hazır Kalemler bölümünde ürün, birim ve fiyat listesi tutulur. İlk 6 kalem teklif formunda düğme olarak görünür. Fiyatta önce o müşteriye verilen son fiyat, yoksa listedeki fiyat kullanılır.
+- Daha önce yazılmış kalemler öneri listesinden çarpı ile kaldırılabilir. Kayıtlı teklifler değişmez.
