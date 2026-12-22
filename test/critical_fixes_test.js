@@ -126,6 +126,7 @@ const { JSDOM } = require('jsdom');
     // Other confirmations keep a hidden alternate button.
     w.confirmAction('Silinsin mi?', () => {});
     assert.equal(d.getElementById('confirm-alternate').hidden, true);
+    assert.match(require('node:fs').readFileSync('style.css', 'utf8'), /\.btn\[hidden\] \{\s*display: none !important;/, 'A hidden button stays invisible');
     d.getElementById('confirm-cancel').click();
     await tick();
     w.__AKLAZER_REAL_CONFIRM__ = false;

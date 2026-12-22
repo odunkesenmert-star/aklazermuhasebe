@@ -192,6 +192,11 @@ function writePDF(file, pages) {
 
     // A job nested on the L: never chosen by itself, weighed as an L, and its leftover is typed by hand.
     openCorner(10); assert.equal(group().source, 'stock:5');
+    assert.match(d.getElementById('cypnest-groups').textContent, /L şeklinde kalan sac da var/, 'The report prints an L as a whole sheet, so the note also shows next to a chosen whole sheet');
+    const owner = db().stoklar[0].sahibiTipi; assert.match(d.getElementById('cypnest-total').textContent, /KG malzeme/);
+    db().stoklar[0].sahibiTipi = 'musteri'; w.renderCypnestImport();
+    assert.doesNotMatch(d.getElementById('cypnest-total').textContent, /KG malzeme/); assert.doesNotMatch(d.getElementById('cypnest-groups').textContent, /Müşteriye yazılacak/);
+    db().stoklar[0].sahibiTipi = owner;
     const whole = db().stoklar[0].miktar; db().stoklar[0].miktar = 0; openCorner(10);
     assert.equal(group().source, 'typed'); assert.match(d.getElementById('cypnest-groups').textContent, /L şeklinde kalan sac da var/);
     w.updateCypnestGroup(0, 'source', `stock:${ellStock[0].id}`);

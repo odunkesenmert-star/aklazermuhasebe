@@ -9631,7 +9631,7 @@ function updateQuoteItemPreview(container) {
         if (item.stokId) {
             const unitText = item.stockField === 'kg' ? 'KG' : 'plaka';
             row.querySelector('[data-stock-unit]').textContent = unitText;
-            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
+            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)} mm${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')}` : ''}` : 'Stok kaydı bulunamadı';
             const cost = stock && stock.sahibiTipi !== 'musteri' ? getStockCostPerKg(stock) : 0;
             if (cost > 0 && item.unit === 'KG' && item.unitPrice > 0 && item.mode !== 'cost') {
                 const margin = roundMoney((item.unitPrice / cost - 1) * 100);
@@ -10646,6 +10646,11 @@ function getCypnestGroupStock(group) {
     return group.source.startsWith('stock:') ? getDBArray('stoklar').find(item => String(item.id) === group.source.slice(6)) || null : null;
 }
 
+// The customer's own sheet is not billed, whether it is on a stock card or only marked as brought by the customer.
+function isCypnestCustomerMaterial(group) {
+    return group.source === 'customer' || getCypnestGroupStock(group)?.sahibiTipi === 'musteri';
+}
+
 function calculateCypnestGroup(group) {
     const stock = getCypnestGroupStock(group);
     const [width, length] = group.plate;
@@ -10691,7 +10696,7 @@ function buildCypnestQuoteItems(groups, customerId, margin = null) {
     groups.forEach(group => {
         const result = calculateCypnestGroup(group);
         const thickness = `${formatPrintQuantity(group.realThickness)} mm`;
-        const customerMaterial = group.source === 'customer' || result.stock?.sahibiTipi === 'musteri';
+        const customerMaterial = isCypnestCustomerMaterial(group);
         const key = `${thickness}|${customerMaterial}`;
         if (!cutting.has(key)) cutting.set(key, { name: `Lazer Kesim ${thickness}`, unit: 'dk', quantity: 0, pieces: 0, customerMaterial });
         const cut = cutting.get(key);
@@ -10761,7 +10766,7 @@ function renderCypnestImport() {
                     ${option('customer', 'Malzeme müşteriden')}
                 </select></label>
                 ${group.source === 'typed' ? `<label>Sac cinsi<input type="text" class="form-control" list="cypnest-materials" maxlength="60" value="${escapeHTML(group.material)}" placeholder="Örn: ST37" oninput="updateCypnestGroup(${index}, 'material', this.value, false)"></label>` : ''}
-                ${group.source === 'customer' ? '' : `<label>Müşteriye yazılacak<select class="form-control" onchange="updateCypnestGroup(${index}, 'billing', this.value)">${Object.entries(CYPNEST_BILLING_MODES).map(([value, label]) => `<option value="${value}"${group.billing === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`}
+                ${isCypnestCustomerMaterial(group) ? '' : `<label>Müşteriye yazılacak<select class="form-control" onchange="updateCypnestGroup(${index}, 'billing', this.value)">${Object.entries(CYPNEST_BILLING_MODES).map(([value, label]) => `<option value="${value}"${group.billing === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`}
             </div>
             <table class="cypnest-sheets"><thead><tr><th scope="col">Yerleşim</th><th scope="col">Plaka</th><th scope="col">Süre</th><th scope="col">Parça</th><th scope="col">Kalan parça (mm)</th></tr></thead><tbody>
                 ${group.nests.map((nest, nestIndex) => `<tr><td>${escapeHTML(nest.name)}</td><td>${nest.sheets}</td><td>${escapeHTML(formatCypnestDuration(nest.seconds))}</td><td>${nest.parts.reduce((sum, part) => sum + part.quantity, 0)}</td>
@@ -10770,8 +10775,8 @@ function renderCypnestImport() {
             </tbody></table>
             <p class="cypnest-result" data-result aria-live="polite"></p>
             <p class="cypnest-price" data-price aria-live="polite" hidden></p>
-            ${group.source === 'typed' && stocks.some(isNotchedSheet) ? '<p class="field-help">Bu ölçüde L şeklinde kalan sac da var. İşi onun üzerine dizdiyseniz Sac listesinden seçin.</p>' : ''}
-            ${isNotchedSheet(getCypnestGroupStock(group)) ? '<p class="field-help">Bu sac L şeklinde. Kalan parça kendiliğinden hesaplanmaz; "+ Kalan parça ekle" ile yazabilirsiniz.</p>' : ''}
+            ${!isNotchedSheet(getCypnestGroupStock(group)) && stocks.some(isNotchedSheet) ? '<p class="field-help">Bu ölçüde L şeklinde kalan sac da var. İşi onun üzerine dizdiyseniz Sac listesinden seçin.</p>' : ''}
+            ${isNotchedSheet(getCypnestGroupStock(group)) ? '<p class="field-help">Bu sac L şeklinde. Kalan parça kendiliğinden hesaplanmaz; "+ Kalan parça ekle" ile yazın. Yazmazsanız sacın tamamı kullanılmış sayılır.</p>' : ''}
             ${usesStock ? '<p class="field-help">Kalan ölçü, iş emrinde Kesim / Kalan Parça açılınca hazır gelir; kesimden sonra ölçüp düzeltebilirsiniz.</p>' : ''}
         </section>`;
     }).join('');
@@ -10788,7 +10793,7 @@ function updateCypnestResults() {
     });
     updateCypnestPrices(results);
     const minutes = roundMoney(results.reduce((sum, result) => sum + result.minutes, 0));
-    const kg = roundMoney(results.reduce((sum, result, index) => sum + (cypnestImport.groups[index].source === 'customer' ? 0 : result.billedKg), 0));
+    const kg = roundMoney(results.reduce((sum, result, index) => sum + (isCypnestCustomerMaterial(cypnestImport.groups[index]) ? 0 : result.billedKg), 0));
     document.getElementById('cypnest-total').textContent = `Toplam ${formatPrintQuantity(minutes)} dk kesim${kg ? ` · ${formatPrintQuantity(kg)} KG malzeme` : ''}`;
 }
 

@@ -368,3 +368,9 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - L sacın DXF dosyası L şeklindedir, eksik köşe sağ alttadır. CypNest Excel listesi yalnızca en ve boy taşıdığı için L sac o listeye yazılmaz.
 - CypNest raporunda L sac kendiliğinden seçilmez, Sac listesinden seçilir. L sacın üzerine dizilen işte kalan parça elle yazılır.
 - Parça adı "1.5mmx48x48" gibi yazıldığında da kalınlık okunur; rapordaki kalınlıkla uyuşmazsa uyarı çıkar.
+
+1.11.1 — Küçük düzeltmeler
+- Onay pencerelerinde işe yaramayan "Diğer Seçenek" düğmesi artık görünmez.
+- CypNest raporunda müşterinin stoktaki sacı seçilince malzeme KG toplamı ve "Müşteriye yazılacak" seçeneği görünmez; malzeme zaten ücretlendirilmiyordu.
+- Stokta aynı ölçüde L sac varsa CypNest raporu penceresi bunu her zaman hatırlatır; rapor L sacı da düz 1500 x 3000 yazar.
+- L sac seçilince kalan parça yazılmazsa sacın tamamının kullanılmış sayılacağı pencerede yazar.

@@ -393,7 +393,7 @@ function updateQuoteItemPreview(container) {
         if (item.stokId) {
             const unitText = item.stockField === 'kg' ? 'KG' : 'plaka';
             row.querySelector('[data-stock-unit]').textContent = unitText;
-            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)}${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')} mm` : ''}` : 'Stok kaydı bulunamadı';
+            row.querySelector('[data-stock-text]').textContent = stock ? `${getStockDisplayCode(stock)} · ${plainText(stock.ebat || '')}${item.remnants ? ` · kalacak: ${item.remnants.map(piece => `${piece.quantity > 1 ? `${piece.quantity} × ` : ''}${formatSheetSide(piece.en)}×${formatSheetSide(piece.boy)} mm${isNotchedSheet(piece) ? ' L' : ''}`).join(', ')}` : ''}` : 'Stok kaydı bulunamadı';
             const cost = stock && stock.sahibiTipi !== 'musteri' ? getStockCostPerKg(stock) : 0;
             if (cost > 0 && item.unit === 'KG' && item.unitPrice > 0 && item.mode !== 'cost') {
                 const margin = roundMoney((item.unitPrice / cost - 1) * 100);

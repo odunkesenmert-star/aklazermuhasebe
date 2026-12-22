@@ -1470,6 +1470,10 @@ textarea,
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
 
 /* Buttons */
+.btn[hidden] {
+    display: none !important;
+}
+
 .btn {
     min-height: 44px;
     padding: 12px 24px;
