@@ -505,7 +505,7 @@ window.showFaturaDetail = function(id) {
     if (!f) return;
 
     const turLabel = f.tur === 'kesilen' ? 'Kesilen Fatura' : 'Alınan Fatura';
-    const turIcon = f.tur === 'kesilen' ? 'fa-arrow-up-from-bracket' : 'fa-arrow-down-to-bracket';
+    const turIcon = f.tur === 'kesilen' ? 'fa-arrow-up-from-bracket' : 'fa-download';
     const turColor = f.tur === 'kesilen' ? 'var(--success)' : 'var(--alert)';
 
     const payment = getInvoicePaymentSummary(f);

@@ -622,6 +622,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
+    'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'in okuduğu Excel dosyasına yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },

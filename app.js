@@ -624,6 +624,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
+    'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'in okuduğu Excel dosyasına yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
@@ -6269,7 +6270,7 @@ function renderStoklar() {
                 <td style="text-align:right;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(getStockTotalCost(stok))}</td>
                 <td style="text-align:right;"><div class="table-actions">
                     <button class="btn btn-outline table-action-button" aria-label="Sac kesimi ve kalan parça oluştur" title="Kesim / Kalan Parça" onclick="openSheetCut(${stok.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan</button>
-                    ${isDimensionedSheet(stok) ? `<button class="btn btn-outline table-action-button" aria-label="Sacın DXF dosyasını indir" title="CypNest'te plaka olarak kullanmak için DXF indir" onclick="downloadSheetDXF(${stok.id})"><i class="fa-solid fa-vector-square" aria-hidden="true"></i> DXF</button>` : ''}
+                    ${isDimensionedSheet(stok) ? `<button class="btn btn-outline table-action-button" aria-label="Sacın DXF dosyasını indir" title="CypNest'te plaka olarak kullanmak için DXF indir" onclick="downloadSheetDXF(${stok.id})"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> DXF</button>` : ''}
                     ${stok.originCutId ? `<button type="button" class="btn btn-outline table-action-button" aria-label="Kesim geçmişini aç" title="Kesim Geçmişi" onclick="showSheetCutHistory(${stok.originCutId})"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Kesim Geçmişi</button>` : `<button class="btn btn-outline table-action-button" aria-label="Stok kaydını düzenle" title="Düzenle" onclick="openStokDuzenleModal(${stok.id})"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>`}
                     <button class="btn btn-danger table-action-button" aria-label="Stok kaydını sil" title="Sil" onclick="deleteStok(${stok.id})"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                 </div></td>
@@ -10751,18 +10752,25 @@ window.applyCypnestImport = function() {
 function buildSheetDXF(en, boy) {
     const width = Number(en), height = Number(boy);
     if (![width, height].every(value => Number.isFinite(value) && value > 0)) throw new Error('DXF için sacın en ve boy ölçüsü gerekli.');
-    const corners = [[0, 0], [height, 0], [height, width], [0, width]];
-    const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, height, 20, width, 0, 'ENDSEC',
+    // The width lies along X and the length along Y, as in the user's own CypNest layouts (1500 × 3000).
+    const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+    const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, width, 20, height, 0, 'ENDSEC',
         0, 'SECTION', 2, 'ENTITIES', 0, 'POLYLINE', 8, '0', 66, 1, 70, 1, 10, 0, 20, 0, 30, 0,
         ...corners.flatMap(([x, y]) => [0, 'VERTEX', 8, '0', 10, x, 20, y, 30, 0]),
         0, 'SEQEND', 8, '0', 0, 'ENDSEC', 0, 'EOF'];
     return `${pairs.join('\r\n')}\r\n`;
 }
 
+function toPlainLetters(value) {
+    return String(value ?? '').replace(/[ıİşŞğĞüÜöÖçÇ]/g, letter => ({ ı: 'i', İ: 'I', ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C' })[letter]);
+}
+
+function toPlainFileText(value) {
+    return toPlainLetters(value).replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 function getSheetDXFName(stock) {
-    const plain = value => String(value ?? '').replace(/[ıİşŞğĞüÜöÖçÇ]/g, letter => ({ ı: 'i', İ: 'I', ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C' })[letter])
-        .replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
-    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(plain).filter(Boolean).join('_')}.dxf`;
+    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
 }
 
 window.downloadSheetDXF = function(stockId) {
@@ -10770,6 +10778,149 @@ window.downloadSheetDXF = function(stockId) {
     if (!stock) return alert('Stok kaydı bulunamadı.');
     try { downloadTextFile(getSheetDXFName(stock), buildSheetDXF(stock.en, stock.boy), 'application/dxf'); }
     catch (error) { alert(error.message); }
+};
+
+// ===== src/59-cypnest-saclar.js =====
+// AK LAZER ERP — Stoktaki sacları CypNest'in sac listesine aktarma: Excel dosyası üretimi ve aktarma penceresi.
+// Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
+
+// --- Minimal .xlsx writer: an uncompressed ZIP with one worksheet, laid out like CypNest's own sample file ---
+function getCRC32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+function encodeUTF8(text) {
+    return Uint8Array.from(unescape(encodeURIComponent(text)), char => char.charCodeAt(0));
+}
+
+function buildStoredZip(entries) {
+    const number = (value, size) => Array.from({ length: size }, (_, index) => (value >>> (index * 8)) & 0xff);
+    const chunks = [], directory = [];
+    let offset = 0;
+    entries.forEach(([name, text]) => {
+        const path = encodeUTF8(name), data = encodeUTF8(text);
+        // version, flags, method (0 = stored), time, date (1 January 2026), checksum, sizes, name length, extra length
+        const shared = [...number(20, 2), ...number(0, 2), ...number(0, 2), ...number(0, 2), ...number(0x5c21, 2),
+            ...number(getCRC32(data), 4), ...number(data.length, 4), ...number(data.length, 4), ...number(path.length, 2), ...number(0, 2)];
+        const header = [...number(0x04034b50, 4), ...shared, ...path];
+        directory.push(...number(0x02014b50, 4), ...number(20, 2), ...shared, ...number(0, 2), ...number(0, 2), ...number(0, 2), ...number(0, 4), ...number(offset, 4), ...path);
+        chunks.push(header, data);
+        offset += header.length + data.length;
+    });
+    chunks.push(directory, [...number(0x06054b50, 4), ...number(0, 4), ...number(entries.length, 2), ...number(entries.length, 2), ...number(directory.length, 4), ...number(offset, 4), ...number(0, 2)]);
+    const zip = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+    let position = 0;
+    chunks.forEach(chunk => { zip.set(chunk, position); position += chunk.length; });
+    return zip;
+}
+
+function buildSheetListXLSX(rows) {
+    const strings = [], xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const cell = (value, column, row) => {
+        const ref = `${String.fromCharCode(65 + column)}${row + 1}`;
+        if (typeof value === 'number') return `<c r="${ref}"><v>${value}</v></c>`;
+        if (!strings.includes(value)) strings.push(value);
+        return `<c r="${ref}" t="s"><v>${strings.indexOf(value)}</v></c>`;
+    };
+    const sheetData = rows.map((row, index) => `<row r="${index + 1}">${row.map((value, column) => cell(value, column, index)).join('')}</row>`).join('');
+    return buildStoredZip([
+        ['[Content_Types].xml', `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`],
+        ['_rels/.rels', `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+        // CypNest only accepts a worksheet named ImportSheet (or Sheet1).
+        ['xl/workbook.xml', `${xml}<workbook xmlns="${main}" xmlns:r="${office}"><sheets><sheet name="ImportSheet" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+        ['xl/_rels/workbook.xml.rels', `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${office}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="${office}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`],
+        ['xl/worksheets/sheet1.xml', `${xml}<worksheet xmlns="${main}"><dimension ref="A1:${String.fromCharCode(64 + rows[0].length)}${rows.length}"/><cols><col min="1" max="1" width="38" customWidth="1"/></cols><sheetData>${sheetData}</sheetData></worksheet>`],
+        ['xl/styles.xml', `${xml}<styleSheet xmlns="${main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>`],
+        ['xl/sharedStrings.xml', `${xml}<sst xmlns="${main}" uniqueCount="${strings.length}">${strings.map(text => `<si><t>${escapeHTML(text)}</t></si>`).join('')}</sst>`]
+    ]);
+}
+
+// --- Which sheets go into the list ---
+const CYPNEST_DEFAULT_MARGIN_MM = 1;
+
+// CypNest's list has no thickness or material column, so one file holds one thickness and material only.
+function getCypnestSheetGroups() {
+    const groups = new Map();
+    getDBArray('stoklar').forEach(stock => {
+        if (stock.isPasif || stock.cutVoided || !isDimensionedSheet(stock)) return;
+        const available = Math.floor(getAvailableStockQuantity(stock, 'miktar'));
+        if (available < 1) return;
+        const key = `${Number(stock.mm)}|${normalizeSearchText(stock.cinsi)}`;
+        if (!groups.has(key)) groups.set(key, { key, mm: Number(stock.mm), material: plainText(stock.cinsi) || 'Sac', sheets: [] });
+        groups.get(key).sheets.push({ stock, available });
+    });
+    groups.forEach(group => group.sheets.sort((a, b) => (a.stock.originCutId ? 1 : 0) - (b.stock.originCutId ? 1 : 0) || b.stock.en * b.stock.boy - a.stock.en * a.stock.boy));
+    return [...groups.values()].sort((a, b) => a.mm - b.mm || a.material.localeCompare(b.material, 'tr'));
+}
+
+// The stock code comes first, so the sheet can be recognised in CypNest and found again in the stock list.
+function getCypnestSheetName(stock) {
+    return toPlainLetters([`${plainText(stock.kodu) || 'STOK'}${stock.originCutId && stock.partNo ? `-P${stock.partNo}` : ''}`, `${Number(stock.mm)}mm`, plainText(stock.cinsi), stock.originCutId ? 'KALAN' : '']
+        .filter(Boolean).join(' ')).slice(0, 60);
+}
+
+// X is the sheet's width and Y its length, the way the user's own CypNest reports are laid out (1500 × 3000).
+function getCypnestSheetRows(sheets, margin) {
+    return [['PlateName', 'X', 'Y', 'Gap', 'Amount'],
+        ...sheets.map(({ stock, available }) => [getCypnestSheetName(stock), Number(stock.en), Number(stock.boy), margin, available])];
+}
+
+window.openCypnestSheetExport = function() {
+    const groups = getCypnestSheetGroups();
+    if (!groups.length) return alert('Aktarılacak sac yok. Stokta ölçüsü girilmiş ve kullanılabilir adedi olan sac bulunmalı.');
+    const select = document.getElementById('cypnest-sheet-group'), previous = select.value;
+    select.innerHTML = groups.map(group => `<option value="${escapeHTML(group.key)}">${escapeHTML(formatSheetSide(group.mm))} mm ${escapeHTML(group.material)} — ${group.sheets.length} kayıt</option>`).join('');
+    if (groups.some(group => group.key === previous)) select.value = previous;
+    const saved = Number(db.ayarlar?.cypnestKenarBoslugu);
+    document.getElementById('cypnest-sheet-margin').value = db.ayarlar?.cypnestKenarBoslugu !== undefined && saved >= 0 ? saved : CYPNEST_DEFAULT_MARGIN_MM;
+    renderCypnestSheetExport();
+    openModal('modal-cypnest-sheets');
+};
+
+window.renderCypnestSheetExport = function() {
+    const group = getCypnestSheetGroups().find(item => item.key === document.getElementById('cypnest-sheet-group').value);
+    document.getElementById('cypnest-sheet-rows').innerHTML = (group?.sheets || []).map(({ stock, available }) => {
+        const reserved = getReservedStockQuantity(stock.id, 'miktar'), owned = stock.sahibiTipi !== 'musteri';
+        return `<tr><td><input type="checkbox" data-sheet-id="${escapeHTML(stock.id)}" aria-label="${escapeHTML(getCypnestSheetName(stock))} aktarılsın"${owned ? ' checked' : ''} onchange="updateCypnestSheetTotal()"></td>
+            <td><strong>${escapeHTML(getCypnestSheetName(stock))}</strong>${owned ? '' : `<small>Müşteri malı: ${escapeHTML(stock.sahibi || '-')}</small>`}</td>
+            <td>${escapeHTML(formatSheetSide(stock.en))} × ${escapeHTML(formatSheetSide(stock.boy))}</td>
+            <td>${available}${reserved > 0 ? `<small>${escapeHTML(formatPrintQuantity(reserved))} adet iş emirlerine ayrılmış</small>` : ''}</td></tr>`;
+    }).join('');
+    updateCypnestSheetTotal();
+};
+
+function getSelectedCypnestSheets() {
+    const ids = new Set([...document.querySelectorAll('#cypnest-sheet-rows [data-sheet-id]:checked')].map(input => input.dataset.sheetId));
+    const group = getCypnestSheetGroups().find(item => item.key === document.getElementById('cypnest-sheet-group').value);
+    return { group, sheets: (group?.sheets || []).filter(({ stock }) => ids.has(String(stock.id))) };
+}
+
+window.updateCypnestSheetTotal = function() {
+    const { sheets } = getSelectedCypnestSheets();
+    document.getElementById('cypnest-sheet-total').textContent = `${sheets.length} satır · ${sheets.reduce((sum, sheet) => sum + sheet.available, 0)} sac`;
+};
+
+window.downloadCypnestSheetList = function() {
+    const { group, sheets } = getSelectedCypnestSheets();
+    if (!sheets.length) return alert('Aktarılacak en az bir sac seçin.');
+    const typed = plainText(document.getElementById('cypnest-sheet-margin').value), margin = typed ? parseTRAmount(typed) : NaN;
+    if (!Number.isFinite(margin) || margin < 0 || margin > 100) return alert('Kenar boşluğu 0 ile 100 mm arasında olmalıdır.');
+    const tooSmall = sheets.find(({ stock }) => Math.min(Number(stock.en), Number(stock.boy)) <= margin * 2);
+    if (tooSmall) return alert(`${getCypnestSheetName(tooSmall.stock)} bu kenar boşluğu için çok küçük.`);
+    const name = `CypNest-Sac-Listesi_${toPlainFileText(`${group.mm}mm`)}_${toPlainFileText(group.material)}_${toDateInputValue(new Date())}.xlsx`;
+    downloadTextFile(name, buildSheetListXLSX(getCypnestSheetRows(sheets, margin)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if (Number(db.ayarlar.cypnestKenarBoslugu ?? CYPNEST_DEFAULT_MARGIN_MM) !== margin) {
+        db.ayarlar.cypnestKenarBoslugu = margin;
+        saveDB(true);
+    }
+    closeModal('modal-cypnest-sheets');
+    showToast({ type: 'success', title: 'Sac listesi hazır', message: `CypNest'te sac listesinden "Excel'den Toplu Ekle" ile ${name} dosyasını seçin.` });
 };
 
 // ===== src/60-fatura-tahsilat.js =====
@@ -11280,7 +11431,7 @@ window.showFaturaDetail = function(id) {
     if (!f) return;
 
     const turLabel = f.tur === 'kesilen' ? 'Kesilen Fatura' : 'Alınan Fatura';
-    const turIcon = f.tur === 'kesilen' ? 'fa-arrow-up-from-bracket' : 'fa-arrow-down-to-bracket';
+    const turIcon = f.tur === 'kesilen' ? 'fa-arrow-up-from-bracket' : 'fa-download';
     const turColor = f.tur === 'kesilen' ? 'var(--success)' : 'var(--alert)';
 
     const payment = getInvoicePaymentSummary(f);

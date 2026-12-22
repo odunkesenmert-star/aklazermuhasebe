@@ -140,7 +140,7 @@ function writePDF(file, pages) {
     const dxf = w.buildSheetDXF(1500, 860).split('\r\n');
     const values = code => dxf.flatMap((line, index) => index % 2 === 0 && line === String(code) ? [dxf[index + 1]] : []);
     assert.equal(values(0).filter(entity => entity === 'VERTEX').length, 4);
-    assert.deepEqual([Math.max(...values(10).map(Number)), Math.max(...values(20).map(Number)), dxf.at(-2)], [860, 1500, 'EOF']);
+    assert.deepEqual([Math.max(...values(10).map(Number)), Math.max(...values(20).map(Number)), dxf.at(-2)], [1500, 860, 'EOF'], 'Width along X, length along Y');
     assert.throws(() => w.buildSheetDXF(0, 100), /ölçüsü gerekli/);
     assert.equal(w.getSheetDXFName({ kodu: 'STK-5MM-01', originCutId: 1, partNo: 2, cinsi: 'Çelik / özel', mm: 5, en: 1500, boy: 860 }), 'STK-5MM-01_Parca2_Celik-ozel_5mm_1500x860.dxf');
 

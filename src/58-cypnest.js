@@ -324,18 +324,25 @@ window.applyCypnestImport = function() {
 function buildSheetDXF(en, boy) {
     const width = Number(en), height = Number(boy);
     if (![width, height].every(value => Number.isFinite(value) && value > 0)) throw new Error('DXF için sacın en ve boy ölçüsü gerekli.');
-    const corners = [[0, 0], [height, 0], [height, width], [0, width]];
-    const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, height, 20, width, 0, 'ENDSEC',
+    // The width lies along X and the length along Y, as in the user's own CypNest layouts (1500 × 3000).
+    const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+    const pairs = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$EXTMIN', 10, 0, 20, 0, 9, '$EXTMAX', 10, width, 20, height, 0, 'ENDSEC',
         0, 'SECTION', 2, 'ENTITIES', 0, 'POLYLINE', 8, '0', 66, 1, 70, 1, 10, 0, 20, 0, 30, 0,
         ...corners.flatMap(([x, y]) => [0, 'VERTEX', 8, '0', 10, x, 20, y, 30, 0]),
         0, 'SEQEND', 8, '0', 0, 'ENDSEC', 0, 'EOF'];
     return `${pairs.join('\r\n')}\r\n`;
 }
 
+function toPlainLetters(value) {
+    return String(value ?? '').replace(/[ıİşŞğĞüÜöÖçÇ]/g, letter => ({ ı: 'i', İ: 'I', ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C' })[letter]);
+}
+
+function toPlainFileText(value) {
+    return toPlainLetters(value).replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 function getSheetDXFName(stock) {
-    const plain = value => String(value ?? '').replace(/[ıİşŞğĞüÜöÖçÇ]/g, letter => ({ ı: 'i', İ: 'I', ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C' })[letter])
-        .replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '');
-    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(plain).filter(Boolean).join('_')}.dxf`;
+    return `${[stock.kodu, stock.originCutId && stock.partNo ? `Parca${stock.partNo}` : '', stock.cinsi, `${stock.mm}mm`, `${stock.en}x${stock.boy}`].map(toPlainFileText).filter(Boolean).join('_')}.dxf`;
 }
 
 window.downloadSheetDXF = function(stockId) {

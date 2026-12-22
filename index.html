@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.8.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.8.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.8.0"></script>
-    <script src="app.js?v=1.8.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.9.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.9.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.9.0"></script>
+    <script src="app.js?v=1.9.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -122,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.8.0</strong>
+                <strong id="app-version">v1.9.0</strong>
             </div>
         </aside>
 
@@ -843,6 +843,7 @@
                                 <span id="inventory-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('inventory')" aria-label="Seçilen stokları Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('inventory')" aria-label="Seçilen stokları yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" class="btn btn-outline" onclick="openCypnestSheetExport()" style="white-space: nowrap;"><i class="fa-solid fa-file-export" aria-hidden="true"></i> CypNest'e aktar</button>
                                 <button class="btn btn-primary" onclick="openModal('modal-stok')" style="white-space: nowrap;">+ Yeni Malzeme Girişi</button>
                             </div>
                         </div>
@@ -2314,6 +2315,23 @@
         <div class="modal-actions"><button type="button" class="btn btn-outline" onclick="requestCloseModal('modal-sheet-cut')">Vazgeç</button><button type="button" class="btn btn-primary modal-submit-action" onclick="saveSheetCut()">Kesimi ve Parçaları Kaydet</button></div>
     </div></div>
 
+    <div id="modal-cypnest-sheets" class="modal-overlay">
+        <div class="modal-content glass-panel">
+            <div class="flex-between mb-4"><h3>CypNest'e Sac Listesi</h3><button type="button" class="btn-close" onclick="closeModal('modal-cypnest-sheets')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <div class="cypnest-fields">
+                <label>Kalınlık ve malzeme<select id="cypnest-sheet-group" class="form-control" onchange="renderCypnestSheetExport()"></select></label>
+                <label>Kenar boşluğu (mm)<input type="text" inputmode="decimal" id="cypnest-sheet-margin" class="form-control"></label>
+            </div>
+            <div class="finance-table-scroll" tabindex="0" aria-label="Aktarılacak saclar"><table class="cypnest-sheets"><thead><tr><th scope="col">Al</th><th scope="col">CypNest'teki adı</th><th scope="col">X × Y (mm)</th><th scope="col">Adet</th></tr></thead><tbody id="cypnest-sheet-rows"></tbody></table></div>
+            <p class="finance-note">CypNest listesinde kalınlık yazmaz; bu yüzden her kalınlık ayrı dosyadır. Aynı listeyi ikinci kez eklerseniz saclar iki kat görünür; önce CypNest'teki eski listeyi silin.</p>
+            <div class="info-slip-total"><strong id="cypnest-sheet-total" aria-live="polite"></strong></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline modal-cancel-action" onclick="closeModal('modal-cypnest-sheets')">Vazgeç</button>
+                <button type="button" class="btn btn-primary modal-submit-action" onclick="downloadCypnestSheetList()"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Excel Dosyasını İndir</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-cypnest" class="modal-overlay">
         <div class="modal-content glass-panel">
             <div class="flex-between mb-4">
@@ -2754,7 +2772,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.8.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.9.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER sürüm adresine bağlanılır.</small>
                             </div>

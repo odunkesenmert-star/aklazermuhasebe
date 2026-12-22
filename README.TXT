@@ -343,3 +343,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Hatırlat düğmesi mesajı hazırlayıp WhatsApp'ı açar. Mesaj kendiliğinden gönderilmez.
 - Ayarlar > Hazır Kalemler bölümünde ürün, birim ve fiyat listesi tutulur. İlk 6 kalem teklif formunda düğme olarak görünür. Fiyatta önce o müşteriye verilen son fiyat, yoksa listedeki fiyat kullanılır.
 - Daha önce yazılmış kalemler öneri listesinden çarpı ile kaldırılabilir. Kayıtlı teklifler değişmez.
+
+1.9.0 — CypNest'e sac listesi
+- Stoklar ekranındaki "CypNest'e aktar" düğmesi, seçilen kalınlık ve malzemedeki sacları ve kalan parçaları CypNest'in okuduğu Excel dosyasına yazar. CypNest'te sac listesinden "Excel'den Toplu Ekle" ile açılır.
+- CypNest listesinde kalınlık yazmadığı için her kalınlık ve malzeme ayrı dosyadır; stok kodu ve kalınlık levha adına yazılır.
+- Yalnızca kullanılabilir adet aktarılır, iş emirlerine ayrılan saclar katılmaz. Müşteri malı saclar işaretsiz gelir. Aynı liste ikinci kez eklenirse saclar CypNest'te iki kat görünür; önce eski liste silinmelidir.
+- Sac DXF'inde en X, boy Y yönündedir (1500 x 3000). Önceki sürümlerde sac yan geliyordu.
+- Stok satırındaki DXF düğmesinin ve alınan faturaların görünmeyen simgeleri düzeltildi.

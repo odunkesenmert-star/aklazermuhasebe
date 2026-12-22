@@ -1,9 +1,9 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "releaseDate": "2026-12-22",
-  "notes": "Teklif revizyonu, teklif takibi ve WhatsApp hatırlatması, hazır kalem listesi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Stoktaki saclar ve kalan parçalar CypNest sac listesine Excel ile aktarılır; DXF yönü düzeltildi. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.8.0-x64.exe",
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.9.0-x64.exe",
     "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
   },
   "downloadPage": "https://aklazer.com.tr/erp/"

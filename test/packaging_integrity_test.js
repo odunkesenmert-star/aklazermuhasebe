@@ -16,6 +16,12 @@ requiredProjectFiles.forEach(relativePath => {
 ['pdf.min.mjs', 'pdf.worker.min.mjs'].forEach(name => assert.ok(packageData.build.files.includes(`node_modules/pdfjs-dist/legacy/build/${name}`) && fs.existsSync(path.join(projectRoot, 'node_modules/pdfjs-dist/legacy/build', name)), `PDF okuyucu dosyası eksik: ${name}`));
 assert.ok(packageData.build.files.includes('!node_modules/@napi-rs/**'), 'PDF çizim kütüphanesi pakete girmemeli.');
 
+// An icon that is missing from the free set leaves an empty button behind.
+const iconCSS = fs.readFileSync(path.join(projectRoot, 'node_modules/@fortawesome/fontawesome-free/css/all.min.css'), 'utf8');
+const iconSource = ['index.html', 'app.js'].map(name => fs.readFileSync(path.join(projectRoot, name), 'utf8')).join('\n');
+const missingIcons = [...new Set(iconSource.match(/\bfa-[a-z0-9]+(?:-[a-z0-9]+)*/g))].filter(icon => !new RegExp(`\\.${icon}(?![a-z0-9-])`).test(iconCSS));
+assert.deepStrictEqual(missingIcons, [], `Simge setinde olmayan simge: ${missingIcons.join(', ')}`);
+
 assert.strictEqual(packageData.build.asar, true, 'Uygulama kaynakları ASAR paketi içinde dağıtılmalı.');
 assert.strictEqual(packageData.build.mac.identity, undefined, 'macOS yapılandırması ad-hoc imzayı zorlamamalı.');
 assert.strictEqual(packageData.build.mac.hardenedRuntime, true, 'macOS hardened runtime açık olmalı.');

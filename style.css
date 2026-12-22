@@ -7633,3 +7633,6 @@ body.print-preview-open .persistence-banner { display: none; }
 .ready-item-rows { display: grid; gap: 8px; margin-bottom: 12px; }
 .ready-item-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 140px auto; gap: 8px; }
 #quote-followup-tbody small { display: block; margin-top: 3px; color: var(--text-muted); }
+#cypnest-sheet-rows small { display: block; margin-top: 2px; color: var(--text-muted); }
+#cypnest-sheet-rows input[type="checkbox"] { width: 18px; height: 18px; }
+#modal-cypnest-sheets .cypnest-fields { margin-bottom: 14px; }
