@@ -1,10 +1,6 @@
 {
-  "version": "1.12.1",
+  "version": "1.12.2",
   "releaseDate": "2026-12-25",
-  "notes": "CypNest raporundaki uzun parça adları doğru birleştirilir; stokta olmayan sacın kalan parçası için uyarı çıkar. Ayrıntılar için README.TXT dosyasına bakın.",
-  "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.12.1-x64.exe",
-    "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
-  },
-  "downloadPage": "https://aklazer.com.tr/erp/"
+  "notes": "Sürüm kontrolü artık programın GitHub sayfasından yapılır. Ayrıntılar için README.TXT dosyasına bakın.",
+  "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

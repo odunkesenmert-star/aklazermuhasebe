@@ -21,8 +21,10 @@ const MAX_DATABASE_BYTES = 50 * 1024 * 1024;
 const MAX_PDF_HTML_BYTES = 20 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const MAX_UPDATE_MANIFEST_BYTES = 64 * 1024;
-const UPDATE_MANIFEST_URL = 'https://aklazer.com.tr/erp-version.json';
-const ALLOWED_UPDATE_HOSTS = new Set(['aklazer.com.tr', 'www.aklazer.com.tr']);
+// There is no company website: versions are read from the program's own GitHub repository.
+const UPDATE_REPOSITORY = 'odunkesenmert-star/aklazermuhasebe';
+const UPDATE_MANIFEST_URL = `https://raw.githubusercontent.com/${UPDATE_REPOSITORY}/main/release/erp-version.json`;
+const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPOSITORY}/releases`;
 const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
     '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.heic'
 ]);
@@ -49,15 +51,16 @@ function compareVersions(left, right) {
 function isAllowedUpdateURL(value) {
     try {
         const candidate = new URL(String(value || ''));
-        return candidate.protocol === 'https:' && ALLOWED_UPDATE_HOSTS.has(candidate.hostname);
+        // Anyone can have a page on github.com, so the path must be this repository's releases.
+        const page = `${candidate.origin}${candidate.pathname}`;
+        return page === UPDATE_PAGE_URL || page.startsWith(`${UPDATE_PAGE_URL}/`);
     } catch (_) {
         return false;
     }
 }
 
 function getUpdateDownloadURL(manifest = {}) {
-    const platformKey = process.platform === 'darwin' ? 'mac' : (process.platform === 'win32' ? 'windows' : process.platform);
-    const candidate = manifest.downloads?.[platformKey] || manifest.downloadPage || '';
+    const candidate = manifest.downloadPage || '';
     return isAllowedUpdateURL(candidate) ? candidate : '';
 }
 

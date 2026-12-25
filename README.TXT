@@ -386,3 +386,7 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 1.12.1 — Küçük düzeltmeler
 - CypNest raporunda iki satıra bölünen uzun parça adlarının ortasına boşluk girmez; teslim fişinde ad doğru yazılır. Daha önce kaydedilen tekliflerdeki adlar değişmez.
 - CypNest raporu penceresinde sac stoktan seçilmediyse, kalan parçanın stoka kaydedilmeyeceği yazar.
+
+1.12.2 — Sürüm kontrolü
+- Program yeni sürümü artık kendi GitHub sayfasından kontrol eder; eski web adresi kullanılmaz. Güncelleme yine kendiliğinden kurulmaz.
+- 1.12.1 ve önceki sürümler yeni sürümü göremez; bu bilgisayarlara bir kez elle kurulmalıdır.
