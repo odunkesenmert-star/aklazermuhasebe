@@ -72,16 +72,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
   const project=path.resolve(__dirname,'..');
   vm.runInNewContext(fs.readFileSync(path.join(project,'main.js'),'utf8'),{require:name=>name==='electron'?electron:name==='./backup-status'?require('../backup-status'):require(name),__dirname:project,process,Buffer,URL,Date:FixedDate,AbortController,setTimeout,clearTimeout,console:{error(){},log(){}}});
   const backupRoot=path.join(root,'documents','AkLazerYedek');
-  const make=(daysAgo,index)=>{const dir=path.join(backupRoot,'eski');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,`yedek-${daysAgo}-${index}.json`);fs.writeFileSync(file,'{}');const t=(now.getTime()-daysAgo*86400000-index*1000)/1000;fs.utimesSync(file,t,t);return file;};
+  // Only names the program writes itself are rotated.
+  const backupName=(daysAgo,index)=>`yedek-2026-01-01T00-00-00-000Z-${daysAgo}-${index}.json`;
+  const make=(daysAgo,index)=>{const dir=path.join(backupRoot,'eski');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,backupName(daysAgo,index));fs.writeFileSync(file,'{}');const t=(now.getTime()-daysAgo*86400000-index*1000)/1000;fs.utimesSync(file,t,t);return file;};
+  const own=path.join(backupRoot,'yedek-yilsonu.json');fs.mkdirSync(backupRoot,{recursive:true});fs.writeFileSync(own,'{}');fs.utimesSync(own,new Date('2020-01-01'),new Date('2020-01-01'));
   for(let i=0;i<80;i++)make(0,i);                       // today: more than the recent window
   for(let day=1;day<=120;day++)for(let i=0;i<3;i++)make(day,i); // three saves a day for 120 days
   for(let month=5;month<=30;month++)make(month*30+5,0);  // monthly history beyond 90 days
   const trusted={sender:{getURL:()=>pathToFileURL(path.join(project,'index.html')).href}};
   assert((await handlers.get('veri-degisti')(trusted,'{"cariler":[]}')).success);
+  assert(fs.existsSync(own),'A copy named by the user is never rotated away');fs.rmSync(own);
   const remaining=[];const walk=dir=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())walk(p);else if(/^yedek-.*\.json$/.test(e.name))remaining.push(p);}};walk(backupRoot);
   const names=new Set(remaining.map(p=>path.basename(p)));
-  for(let day=1;day<=90;day++)assert(names.has(`yedek-${day}-0.json`),`Newest backup of day ${day} is kept`);
-  assert(!names.has('yedek-5-1.json')&&!names.has('yedek-5-2.json'),'Older same-day copies beyond the window are removed');
+  for(let day=1;day<=90;day++)assert(names.has(backupName(day,0)),`Newest backup of day ${day} is kept`);
+  assert(!names.has(backupName(5,1))&&!names.has(backupName(5,2)),'Older same-day copies beyond the window are removed');
   const months=new Set(remaining.map(p=>{const t=fs.statSync(p).mtime;return (now-t)/86400000>90?`${t.getFullYear()}-${t.getMonth()}`:null;}).filter(Boolean));
   assert(months.size>=20&&months.size<=24,`Monthly history is kept and bounded (${months.size})`);
   assert(remaining.length<60+90+24+1,`Retention stays bounded (${remaining.length})`);

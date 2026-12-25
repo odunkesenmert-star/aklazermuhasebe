@@ -632,7 +632,15 @@ function compareListSortValues(left, right) {
     return String(left).localeCompare(String(right), 'tr', { numeric: true, sensitivity: 'base' });
 }
 
+const LIST_SORT_ACCESSORS = {};
+
+// Excel and print take the rows in the order seen on the screen.
+function sortReportRows(scope, records) {
+    return applyListSort(scope, records, LIST_SORT_ACCESSORS[scope]);
+}
+
 function applyListSort(scope, records, accessors = {}) {
+    LIST_SORT_ACCESSORS[scope] = accessors;
     const state = LIST_SORT_STATE[scope];
     if (!state || typeof accessors[state.key] !== 'function') return [...records];
     const direction = state.direction === 'desc' ? -1 : 1;
@@ -1134,7 +1142,7 @@ function getListReport(type) {
             title: 'Fireler ve Artık Parçalar',
             dateRangeLabel: getReportDateRangeLabel('scraps'),
             headers: ['Tür', 'Cinsi', 'Kalınlık (mm)', 'Ebat', 'Miktar', 'Ağırlık', 'Sahibi', 'İş Emri', 'Tarih'],
-            rows: [...getFilteredFirelerForReport()].reverse().map(f => ({
+            rows: sortReportRows('scraps', [...getFilteredFirelerForReport()].reverse()).map(f => ({
                 id: String(f.id),
                 values: [
                     f.tur === 'kullanilabilir' ? 'Kullanılabilir Parça' : (f.tur === 'hurda' ? 'Hurda' : 'Fire'),
@@ -1154,7 +1162,7 @@ function getListReport(type) {
             title: 'Gider Kayıtları',
             dateRangeLabel: getReportDateRangeLabel('expenses'),
             headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', "KDV'siz Tutar", 'KDV', 'Toplam'],
-            rows: [...getFilteredExpensesForReport()].reverse().map(g => ({
+            rows: sortReportRows('expenses', [...getFilteredExpensesForReport()].reverse()).map(g => ({
                 id: String(g.id),
                 values: [
                     g.tarih || '-',
@@ -1175,7 +1183,7 @@ function getListReport(type) {
                 title: invoiceTabFilter === 'kesilen' ? 'Kesilen Faturalar' : 'Alınan Faturalar',
                 dateRangeLabel: getReportDateRangeLabel('invoices'),
                 headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', "KDV'siz Tutar", 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
-                rows: [...filtered].reverse().map(f => ({
+                rows: sortReportRows('invoices', [...filtered].reverse()).map(f => ({
                     id: String(f.id),
                     values: [
                         f.faturaNo || '-',
@@ -1196,7 +1204,7 @@ function getListReport(type) {
             title: 'İş Emirleri',
             dateRangeLabel: getReportDateRangeLabel('orders'),
             headers: ['İş Emri No', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Teslim Tarihi', 'Tutar', 'Durum'],
-            rows: [...getFilteredOrdersForReport()].reverse().map(o => ({
+            rows: sortReportRows('orders', [...getFilteredOrdersForReport()].reverse()).map(o => ({
                 id: String(o.id),
                 values: [
                     o.orderNo || '-',
@@ -1214,7 +1222,7 @@ function getListReport(type) {
             title: 'Şirket İçi İş Emri Kârlılık Raporu',
             dateRangeLabel: getReportDateRangeLabel('profitability'),
             headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Kâr', 'Kâr Oranı', 'Maliyet Durumu'],
-            rows: [...getFilteredProfitabilityOrders()].reverse().map(order => {
+            rows: sortReportRows('profitability', [...getFilteredProfitabilityOrders()].reverse()).map(order => {
                 const result = getOrderProfitability(order);
                 return {
                     id: String(order.id),
@@ -1265,7 +1273,7 @@ function getListReport(type) {
             title: 'Çek / Senet Takibi',
             dateRangeLabel: getReportDateRangeLabel('cheques'),
             headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Çeki Yazan', 'Yazıldığı Kişi', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
-            rows: [...getFilteredCekSenetlerForReport()].reverse().map(record => ({
+            rows: sortReportRows('cheques', [...getFilteredCekSenetlerForReport()].reverse()).map(record => ({
                 id: String(record.id),
                 values: [
                     record.vadeTarihi || '-',
@@ -1444,7 +1452,8 @@ window.printList = function(type, selectedOnly = false) {
     const report = getListReport(type);
     if (!report) return alert('Yazdırılacak liste bulunamadı.');
     if (type !== 'accounts' && !validateReportDateRange(type)) return;
-    const effectiveSelectedOnly = selectedOnly || getReportSelection(type).size > 0;
+    // Rows ticked earlier may be deleted or filtered out by now; then the whole list is meant.
+    const effectiveSelectedOnly = selectedOnly || getReportRows(report, true).length > 0;
     const rows = getReportRows(report, effectiveSelectedOnly);
     if (!rows.length) return alert(effectiveSelectedOnly ? 'Yazdırmak için önce listedeki kayıtları seçin.' : 'Bu listede yazdırılacak kayıt yok.');
 

@@ -33,7 +33,7 @@ function getStockPrintChips(stock) {
 
 function getFilteredStoklarForReport() {
     const searchVal = normalizeSearchText(document.getElementById('stok-search')?.value || '');
-    const filtered = getDBArray('stoklar').filter(s => !s.cutVoided && !(Number(s.miktar || 0) === 0 && Number(s.kg || 0) === 0)).filter(s =>
+    const filtered = getDBArray('stoklar').filter(s => !s.cutVoided && (Number(s.miktar || 0) !== 0 || Number(s.kg || 0) !== 0 || (Number(s.kritikSeviye) > 0 && !s.isPasif))).filter(s =>
         normalizeSearchText(s.cinsi).includes(searchVal) ||
         normalizeSearchText(codeSearchText(s)).includes(searchVal)
     );
@@ -41,13 +41,22 @@ function getFilteredStoklarForReport() {
 }
 
 function getFilteredFirelerForReport() {
-    const search = normalizeLookupText(document.getElementById('scraps-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('scraps-search')?.value || '');
     let rows = getDBArray('fireler');
     if (search) {
         rows = rows.filter(item => [item.cinsi, item.mm, item.en, item.boy, item.sahibi, item.tarih]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('scraps', rows);
+}
+
+// The next sheet starts as our own, empty and without a customer.
+function resetNewStockForm() {
+    document.getElementById('input-stok-kg').dataset.basis = '';
+    toggleStokCariSelect();
+    const info = document.getElementById('new-sheet-weight-info');
+    if (info) info.textContent = '';
+    renderStockCodeHint();
 }
 
 window.toggleStokCariSelect = function() {
@@ -148,17 +157,8 @@ window.saveStok = function() {
         closeModal('modal-stok');
         renderStoklar();
         
-        // Reset form
-        document.getElementById('input-stok-cinsi').value = '';
-        document.getElementById('input-stok-mm').value = '';
-        document.getElementById('input-stok-miktar').value = '';
-        document.getElementById('input-stok-kg').value = '';
-        document.getElementById('input-stok-kg').dataset.basis='';
-        document.getElementById('input-stok-en').value = '';
-        document.getElementById('input-stok-boy').value = '';
-        document.getElementById('input-stok-maliyet').value = '0';
-        const kritikEl = document.getElementById('input-stok-kritik');
-        if (kritikEl) kritikEl.value = '0';
+        resetModalFields(document.getElementById('modal-stok'));
+        resetNewStockForm();
     } catch(e) {
         alert("Stok kaydedilirken hata oluştu: " + e.message);
     } finally {
@@ -181,7 +181,12 @@ window.openStokDuzenleModal = function(id) {
     document.getElementById('input-duzenle-stok-kg').value = stok.kg ?? '';
     document.getElementById('input-duzenle-stok-maliyet').value = stok.maliyet || 0;
     document.getElementById('input-duzenle-stok-sahibi').value = stok.sahibiTipi || 'biz';
-    document.getElementById('input-duzenle-stok-cari').value = stok.cariId || '';
+    const ownerSelect = document.getElementById('input-duzenle-stok-cari');
+    const owner = stok.cariId ? getDBArray('cariler').find(cari => String(cari.id) === String(stok.cariId)) : null;
+    // A passive owner is not in the list, but the card still belongs to them.
+    if (owner && ![...ownerSelect.options].some(option => option.value === String(owner.id))) ownerSelect.add(new Option(`${owner.adi} (${owner.kodu || '-'})`, owner.id));
+    ownerSelect.value = stok.cariId || '';
+    document.getElementById('input-duzenle-stok-kg').dataset.manual = '';
     const kritikEl = document.getElementById('input-duzenle-stok-kritik');
     if (kritikEl) kritikEl.value = stok.kritikSeviye || 0;
 
@@ -189,6 +194,15 @@ window.openStokDuzenleModal = function(id) {
 
     renderStockCodeHint(true);
     openModal('modal-stok-duzenle');
+};
+
+// Changing the plate count changes the weight with it, unless the weight was written by hand.
+window.syncEditedStockWeight = function() {
+    const weight = document.getElementById('input-duzenle-stok-kg');
+    const stok = getDBArray('stoklar').find(item => String(item.id) === document.getElementById('input-duzenle-stok-id').value);
+    const count = Number(document.getElementById('input-duzenle-stok-miktar').value);
+    if (!stok || weight.dataset.manual === 'true' || !(count > 0) || !(Number(stok.miktar) > 0) || !(Number(stok.kg) > 0)) return;
+    weight.value = count === Number(stok.miktar) ? stok.kg : roundMoney(Number(stok.kg) / Number(stok.miktar) * count);
 };
 
 window.updateStok = function() {
@@ -222,7 +236,15 @@ window.updateStok = function() {
 
         const stok = db.stoklar.find(s => s.id === id);
         if (!stok) return;
-        if(stok.purchaseMovementId)return alert('Alıma bağlı stok doğrudan değiştirilemez. Cari geçmişinden sac alımını düzeltin.');
+        if(stok.purchaseMovementId) {
+            // The purchase owns size, weight and price; the warning level is only the shop's own reminder.
+            const unchanged = cinsi === stok.cinsi && Number(mm) === Number(stok.mm) && miktar === Number(stok.miktar) && kg === Number(stok.kg) && en === Number(stok.en) && boy === Number(stok.boy) && maliyet === (Number(stok.maliyet) || 0) && sahibiTipi === (stok.sahibiTipi || 'biz');
+            if(!unchanged)return alert('Alıma bağlı stok doğrudan değiştirilemez. Cari geçmişinden sac alımını düzeltin.');
+            stok.kritikSeviye = kritikSeviye;
+            addAuditLog('Güncellendi', 'Stok', stok.id, `${stok.kodu || '-'} / kritik seviye ${kritikSeviye}`);
+            saveDB();closeModal('modal-stok-duzenle');renderStoklar();
+            return;
+        }
         if (stok.originCutId) return alert('Kesimden oluşan parça doğrudan değiştirilemez. Kesim Geçmişi bölümünü kullanın.');
         if (getDBArray('sacKesimleri').some(c => c.status === 'active' && c.stokId === id) && (Number(stok.en) !== en || Number(stok.boy) !== boy || Number(stok.mm) !== Number(mm) || stok.cinsi !== cinsi || (stok.sahibiTipi || 'biz') !== sahibiTipi || String(stok.cariId || '') !== String(cariId))) return alert('Bu malzeme kesim geçmişine bağlı. Cinsi, ölçüsü ve sahibi değiştirilemez.');
         if (sahibiTipi === 'musteri' && getDBArray('hizliSatislar').some(s => s.stokId === id && s.status === 'active')) return alert('Bu stokta geçerli hızlı satış var. Sahiplik değişmeden önce ilgili satışları kontrol edin.');
@@ -631,7 +653,9 @@ function validateStockUsage(stock, field, quantity, excludeOrderId=null) {
     if(!['miktar','kg'].includes(field)||!Number.isFinite(Number(quantity))||Number(quantity)<=0)throw new Error('Geçerli stok miktarı ve birimi girin.');
     const secondary=secondaryStockUsage(stock,field,quantity);
     for(const usage of [{field,quantity},secondary].filter(Boolean)) {
-        if(usage.quantity>getAvailableStockQuantity(stock,usage.field,excludeOrderId))throw new Error('Kullanılabilir stok yetersiz. Diğer işlere ayrılan plaka ve KG miktarı birlikte korunur.');
+        // The KG of whole plates is rounded once when reserved and once when used, so it may differ by a hundredth.
+        const allowance=usage===secondary&&usage.field==='kg'?.01:0;
+        if(roundMoney(usage.quantity-getAvailableStockQuantity(stock,usage.field,excludeOrderId))>allowance)throw new Error('Kullanılabilir stok yetersiz. Diğer işlere ayrılan plaka ve KG miktarı birlikte korunur.');
     }
     return secondary;
 }
@@ -788,11 +812,11 @@ function renderStoklar() {
 function renderStockMovements() {
     const tbody = document.getElementById('stock-movements-tbody');
     if (!tbody) return;
-    const search = normalizeLookupText(document.getElementById('stock-movements-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('stock-movements-search')?.value || '');
     let movements = [...getDBArray('stokHareketleri')].reverse();
     if (search) {
         movements = movements.filter(item => [item.stokAdi, item.stokKodu, codeSearchText(getDBArray('stoklar').find(s=>String(s.id)===String(item.stokId))), item.tip, item.aciklama, item.ref, item.tarih]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     window.pageStockMovements = window.pageStockMovements || 1;
     const itemsPerPage = getListPageSize('stock-movements');
@@ -880,7 +904,7 @@ function validateSheetCutInput(input) {
     if (weightAlreadyDeducted && weight !== Number(part.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
     const availableWeight = weightAlreadyDeducted ? 0 : Number(stock.kg) || 0;
     if (availableWeight > 0 && weight <= 0) throw new Error('Bu stokta ağırlık tutuluyor. Kesime giren toplam KG bilgisini girin.');
-    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
+    if (!weightAlreadyDeducted && (weight > (Number(stock.kg) || 0) || roundMoney(weight - getAvailableStockQuantity(stock,'kg',order?.id ?? null)) > .01)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
     if (!Array.isArray(input.pieces) || input.pieces.length > 50) throw new Error('En fazla 50 farklı parça ölçüsü ekleyebilirsiniz.');
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
@@ -909,6 +933,18 @@ function registerSheetCutRemainders(cut, stock, pieces, remainingWeightManual=fa
             cut.pieces.push({ ...piece, stockId:remainder.id, code:remainder.kodu, partNo:remainder.partNo, movementId:movement.id });
             if (piece.kg) addStokMovement(remainder,{tip:'Kesimden Kalan Parça',alan:'kg',miktar:piece.kg,onceki:0,sonraki:piece.kg,ref:cut.kesimNo});
         }
+}
+
+// Leftovers go back to stock with their own value, so the job only carries the sheet it really used.
+// A cost the user has confirmed ("Kesin") is never touched.
+function returnSheetCutCost(order, cut, stock) {
+    if (!order || stock.sahibiTipi === 'musteri' || order.costStatus === 'Kesin') return;
+    const value = roundMoney(cut.pieces.reduce((sum, piece) => sum + (Number(piece.kg) || 0) * getStockCostPerKg(stock), 0));
+    const before = roundMoney(getOrderCostInputs(order).costMaterial);
+    const returned = Math.min(before, value);
+    if (!(returned > 0)) return;
+    applyOrderProfitability(order, { costMaterial: roundMoney(before - returned) }, order.costStatus);
+    cut.costReturned = returned;
 }
 
 function prepareSheetCutCandidate(input, undoId = '') {
@@ -940,6 +976,7 @@ function prepareSheetCutCandidate(input, undoId = '') {
             const scrap = { id:createRecordId(), cutId:cut.id, cinsi:stock.cinsi, mm:Number(stock.mm), en:0, boy:0, miktar:0, kg:v.scrapKg, tur:'hurda', sahibi:stock.sahibi || 'Biz', sahibiTipi:stock.sahibiTipi || 'biz', cariId:stock.cariId || '', isEmriId:order?.id || null, isEmriNo:order?.orderNo || '', neden:cut.kesimNo+' · Kesim hurdası', tarih:cut.tarih };
             db.fireler.push(scrap);cut.scrapId=scrap.id;
         }
+        returnSheetCutCost(order,cut,stock);
         db.sacKesimleri.push(cut);addAuditLog('Oluşturuldu','Sac Kesimi',cut.id,`${cut.kesimNo} · ${cut.sourceCode} · ${cut.quantity} adet · ${cut.pieces.length} parça ölçüsü`);
         return { candidate:db, cut };
     } finally { db=live; }
@@ -981,6 +1018,7 @@ function undoSheetCutRecords(id, saleId = '') {
         if (!keepDeduction) Object.assign(part,cut.orderStockBefore);
         delete part.sheetCutId;
     }
+    if (order && Number(cut.costReturned) > 0 && order.costStatus !== 'Kesin') applyOrderProfitability(order, { costMaterial: roundMoney(getOrderCostInputs(order).costMaterial + cut.costReturned) }, order.costStatus);
     if (cut.scrapId) db.fireler=db.fireler.filter(f => f.id !== cut.scrapId);
     cut.status='cancelled';cut.undoKeptOrderDeduction=keepDeduction;cut.closedAt=new Date().toISOString();
     addAuditLog('Geri Alındı','Sac Kesimi',cut.id,cut.kesimNo+(keepDeduction ? ' · Teslim edilmiş işin stok düşümü korundu.' : ''));
@@ -1044,7 +1082,7 @@ function updateSheetCutSource() {
 function addSheetCutRow() {
     const container=document.getElementById('sheet-cut-rows');if(container.children.length>=50)return;
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
+    row.innerHTML='<label>En (mm)<input data-field="en" data-money="true" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" data-money="true" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
     container.append(row);updateSheetCutSummary();
 }
 
@@ -1307,6 +1345,17 @@ function updateSheetPurchaseSummary(preserveAmountInput=false) {
     if(document.getElementById('input-islem-tipi').value==='sac_alimi'&&!preserveAmountInput)document.getElementById('input-islem-tutar').value=manual?(Number.isFinite(parsed)?String(total):get('document-total')):total||'';
 }
 
+// An estimated weight belongs to the size and count it was calculated from, so it follows them.
+function sheetPurchaseSizeChanged(input) {
+    const row=input.closest('.sheet-purchase-line'),field=n=>row.dataset.first?document.getElementById('sheet-purchase-'+n):row.querySelector('[data-field="'+n+'"]');
+    const weight=field('weight');
+    if(weight.dataset.basis==='estimate') {
+        const size=n=>parseTRAmount(field(n).value);
+        try{weight.value=sheetWeightBasis({cinsi:field('material').value,mm:field('mm').value,en:size('en'),boy:size('boy'),miktar:field('quantity').value,kg:0}).total;}catch(_){weight.value='';}
+    }
+    updateSheetPurchaseSummary();
+}
+
 function calculateSheetPurchaseWeight(button) {
     const row=button?.closest('.sheet-purchase-line');
     const field=n=>row&&!row.dataset.first?row.querySelector('[data-field="'+n+'"]'):document.getElementById('sheet-purchase-'+n);
@@ -1372,7 +1421,7 @@ function prepareSheetPurchaseCandidate(input,editId='',cancel=false) {
             if(existingId && (!priorLine || reusedStockIds.has(String(existingId))))throw Error('Düzeltilen sac kaleminin stok bağlantısı geçersiz.');
             if(priorLine)reusedStockIds.add(String(existingId));
             const oldStock=priorLine ? db.stoklar.find(s=>s.id===priorLine.stockId) : null;
-            const stock={id:createRecordId(),kodu:oldStock && thicknessCodeKey(oldStock.mm)===thicknessCodeKey(line.mm) ? oldStock.kodu : stockCodeForThickness(line.mm, true),cinsi:line.material,mm:line.mm,en:line.en,boy:line.boy,ebat:line.en+'x'+line.boy,miktar:line.quantity,kg:line.weight,maliyet:line.price,costUnit:'kg',weightBasis:line.weightBasis,sahibiTipi:'biz',sahibi:'Biz',cariId:'',supplierId:cari.id,kritikSeviye:0,tarih:toTRDateFromInput(input.date),isPasif:false};
+            const stock={id:createRecordId(),kodu:oldStock && thicknessCodeKey(oldStock.mm)===thicknessCodeKey(line.mm) ? oldStock.kodu : stockCodeForThickness(line.mm, true),cinsi:line.material,mm:line.mm,en:line.en,boy:line.boy,ebat:line.en+'x'+line.boy,miktar:line.quantity,kg:line.weight,maliyet:line.price,costUnit:'kg',weightBasis:line.weightBasis,sahibiTipi:'biz',sahibi:'Biz',cariId:'',supplierId:cari.id,kritikSeviye:oldStock?.kritikSeviye||0,tarih:toTRDateFromInput(input.date),isPasif:false};
             if(oldStock){stock.codeAliases=getCodeAliases(oldStock);rememberDisplayCode(stock,oldStock.kodu);}
             db.stoklar.push(stock);line.stockId=stock.id;line.stockCode=stock.kodu;return stock;
         });
@@ -1465,7 +1514,7 @@ function readSheetPurchaseLines() {
 function addSheetPurchaseLine(values={}) {
     const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac eklenebilir.');
     const row=document.createElement('section');row.className='sheet-purchase-line';row.dataset.stockId=values.stockId || '';
-    const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}" oninput="${key==='weight'?"this.dataset.basis='manual';":''}updateSheetPurchaseSummary()"></label>`;
+    const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}"${['en','boy','weight','price'].includes(key)?' data-money="true"':''} oninput="${['material','mm','en','boy','quantity'].includes(key)?'sheetPurchaseSizeChanged(this)':(key==='weight'?"this.dataset.basis='manual';":'')+'updateSheetPurchaseSummary()'}"></label>`;
     row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu sacın toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
     const first=readSheetPurchaseLines()[0];
     for(const key of ['material','mm','en','boy','quantity','weight','price','tax'])row.querySelector(`[data-field="${key}"]`).value=values[key]??(key==='quantity'?1:['material','en','boy','price','tax'].includes(key)?first[key]:'');

@@ -224,7 +224,7 @@ function getCariStatementLines(cari) {
                 sourceId: order.id,
                 id: `order-${order.id}`,
                 // The sale is dated when the account was charged, not when the order was opened.
-                tarih: order.faturaTarihi || charge.date || order.teslimTarihi || order.tarih || '-',
+                tarih: charge.date || order.faturaTarihi || order.teslimTarihi || order.tarih || '-',
                 belge: order.faturaNo ? `Fatura ${order.faturaNo}` : (order.orderNo || 'İş Emri'),
                 faturaNo: order.faturaNo || '',
                 orderNo: order.orderNo || '',
@@ -834,7 +834,8 @@ window.deleteCari = function(id) {
         ['teklif', getDBArray('teklifler').filter(item => item.customerId == id).length],
         ['çek/senet', getDBArray('cekSenetler').filter(item => item.cariId == id).length],
         ['ödeme planı', getDBArray('odemePlanlari').filter(item => item.cariId == id).length],
-        ['emanet stok', getDBArray('stoklar').filter(item => item.cariId == id).length]
+        ['emanet stok', getDBArray('stoklar').filter(item => item.cariId == id).length],
+        ['gider', getDBArray('giderler').filter(item => item.cariId != null && item.cariId !== '' && item.cariId == id).length]
     ].filter(([, count]) => count > 0);
 
     if (linkedRecords.length) {
@@ -945,6 +946,8 @@ window.openEditCariMovement = function(id) {
 
     const invoiceOption = document.querySelector('#input-islem-tipi option[value="fatura_kes"]');
     if (invoiceOption) invoiceOption.disabled = true;
+    const sheetOption = document.querySelector('#input-islem-tipi option[value="sac_alimi"]');
+    if (sheetOption) sheetOption.disabled = true;
     const editNotice = document.getElementById('islem-edit-notice');
     if (editNotice) editNotice.hidden = false;
     const attachmentNote = document.getElementById('islem-existing-attachment-note');
@@ -1256,6 +1259,7 @@ window.saveIslem = function() {
                 tutar: tutar,
                 tarih: toTRDateFromInput(tarihInput),
                 faturaTarihi: toTRDateFromInput(tarihInput),
+                vadeTarihi: addDaysToTRDate(toTRDateFromInput(tarihInput), Math.max(0, Number(cari.vadeGun) || 0)),
                 cariYansitildi: true,
                 cariBakiyeDegisimi: bakiyeArtisi,
                 cariIslemId: hareket?.id || null,
@@ -1706,12 +1710,14 @@ window.openCariDetay = function(id) {
     });
 
     // 2. Stok Malzeme Girişleri
-    (db.stoklar || []).filter(s => s.sahibiTipi === 'musteri' && s.cariId == id).forEach(stok => {
+    (db.stoklar || []).filter(s => s.sahibiTipi === 'musteri' && s.cariId == id && !s.originCutId && !s.cutVoided).forEach(stok => {
+        // What arrived, not what is left after cutting.
+        const arrival = getDBArray('stokHareketleri').find(movement => String(movement.stokId) === String(stok.id) && movement.alan === 'miktar' && movement.tip === 'Stok Girişi');
         history.push({
             tarih: stok.tarih || 'Tarihsiz',
             tarihObj: stok.tarih ? parseTRDate(stok.tarih) : new Date(0), // Undated records sort to the end
             tip: 'Malzeme Geldi',
-            aciklama: `${stok.miktar} adet ${stok.cinsi} (${stok.ebat})`,
+            aciklama: `${arrival ? arrival.miktar : stok.miktar} adet ${stok.cinsi} (${stok.ebat})`,
             tutar: 0,
             isGelir: null,
             kaynak: 'malzeme'

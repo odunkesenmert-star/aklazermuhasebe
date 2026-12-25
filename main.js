@@ -147,8 +147,14 @@ function getDBFilePath() {
 function writeTextFileAtomic(filePath, data) {
     const tempPath = `${filePath}.tmp`;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(tempPath, data, 'utf-8');
-    fs.renameSync(tempPath, filePath);
+    try {
+        // Flushed before the swap, so a power cut cannot leave an empty file under the real name.
+        fs.writeFileSync(tempPath, data, { encoding: 'utf-8', flush: true });
+        fs.renameSync(tempPath, filePath);
+    } catch (error) {
+        try { fs.rmSync(tempPath, { force: true }); } catch (_) {}
+        throw error;
+    }
 }
 
 function getBackupFiles(rootPath) {
@@ -172,16 +178,23 @@ function writeRotatingBackup(data, kind = 'auto') {
 
     writeTextFileAtomic(filePath, data);
 
+    // The new backup is already safe on disk; an old one held by OneDrive or an antivirus must not make it count as failed.
+    try { removeOldBackups(backupRoot, filePath, safety, date); }
+    catch (error) { console.error('Eski yedekler ayıklanamadı:', error); }
+    return filePath;
+}
+
+function removeOldBackups(backupRoot, filePath, safety, date) {
+    // Only names this program writes itself; a copy the user named "yedek-yilsonu.json" is never removed.
     const files = getBackupFiles(backupRoot)
-        .filter(file => file !== filePath && path.basename(file).startsWith('yedek-guvenlik-') === safety)
-        .map(file => ({ file, mtime: fs.statSync(file).mtimeMs }))
+        .filter(file => file !== filePath && /^yedek-(guvenlik-)?\d{4}-\d{2}-\d{2}T\d{2}-/.test(path.basename(file)) && path.basename(file).startsWith('yedek-guvenlik-') === safety)
+        .flatMap(file => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }]; } catch (_) { return []; } })
         .sort((a, b) => b.mtime - a.mtime);
     // Keep safety snapshots separate from routine saves, including after restore/reset.
     const recent = files.slice(0, (safety ? 20 : 60) - 1);
     const kept = new Set(recent.map(item => item.file));
     if (!safety) selectHistoricalBackups(files.slice(recent.length), date, [{ mtime: date.getTime() }, ...recent]).forEach(file => kept.add(file));
-    files.filter(item => !kept.has(item.file)).forEach(item => fs.rmSync(item.file, { force: true }));
-    return filePath;
+    files.filter(item => !kept.has(item.file)).forEach(item => { try { fs.rmSync(item.file, { force: true }); } catch (_) {} });
 }
 
 // Routine saves happen on every change, so count-based retention alone can cover only a few hours.
@@ -218,7 +231,7 @@ function makeSafeFileName(value) {
         .trim()
         // Leading or trailing dots would let ".." walk out of the archive folder or create hidden files.
         .replace(/^[.\s]+|[.\s]+$/g, '')
-        .slice(0, 80) || 'belge';
+        .slice(0, 80).trim() || 'belge';
 }
 
 // The bytes of the reports read in this session wait here until the quote is saved, so the page never handles a path
@@ -482,8 +495,8 @@ app.whenReady().then(() => {
             return {
                 success: false,
                 currentVersion,
-                offline: error?.name === 'AbortError' || /network|fetch|ENOTFOUND|sunucusu/i.test(error?.message || ''),
-                error: error?.name === 'AbortError' ? 'Sürüm kontrolü zaman aşımına uğradı.' : (error?.message || 'Sürüm kontrolü yapılamadı.'),
+                offline: error?.name === 'AbortError' || /network|fetch|ENOTFOUND|sunucusu|net::ERR/i.test(error?.message || ''),
+                error: error?.name === 'AbortError' ? 'Sürüm kontrolü zaman aşımına uğradı.' : /net::ERR|ENOTFOUND|fetch failed/i.test(error?.message || '') ? 'İnternet bağlantısı yok. Bağlanınca tekrar deneyin.' : (error?.message || 'Sürüm kontrolü yapılamadı.'),
                 checkedAt: new Date().toISOString()
             };
         }
@@ -707,7 +720,8 @@ app.whenReady().then(() => {
             return { success: true, path: filePath };
         } catch (error) {
             console.error("PDF kaydetme hatası:", error);
-            return { success: false, error: error.message };
+            const locked = ['EPERM', 'EBUSY', 'EACCES'].includes(error?.code);
+            return { success: false, error: locked ? 'Bu dosya başka bir programda açık olabilir. Kapatıp tekrar deneyin veya başka bir adla kaydedin.' : error.message };
         }
     });
 

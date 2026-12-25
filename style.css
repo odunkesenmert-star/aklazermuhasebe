@@ -5157,7 +5157,7 @@ body.modal-open {
 
 .toast-region {
     position: fixed;
-    top: 92px;
+    bottom: 24px;
     right: 24px;
     z-index: 11000;
     display: flex;
@@ -5165,6 +5165,12 @@ body.modal-open {
     flex-direction: column;
     gap: 12px;
     pointer-events: none;
+}
+
+/* Save buttons are at the bottom of a window, so messages move to the top while one is open. */
+body.modal-open .toast-region {
+    top: 16px;
+    bottom: auto;
 }
 
 .app-toast {

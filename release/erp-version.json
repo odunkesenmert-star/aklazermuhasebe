@@ -1,6 +1,6 @@
 {
-  "version": "1.15.0",
-  "releaseDate": "2026-12-25",
-  "notes": "Teklif ekranı sadeleşti: toplam yazarken çıkar, indirim ve pazarlık tek satırda, üst menü Türkçe. Ayrıntılar için README.TXT dosyasına bakın.",
+  "version": "1.15.1",
+  "releaseDate": "2026-12-26",
+  "notes": "Tam denetim düzeltmeleri: tutar, KG ve ölçü kutuları noktalı ve virgüllü yazımı doğru okur; fatura, stok ve kârlılık hataları giderildi. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

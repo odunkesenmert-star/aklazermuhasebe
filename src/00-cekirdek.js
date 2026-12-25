@@ -48,7 +48,8 @@ function showToast(input, options = {}) {
         return null;
     }
 
-    while (region.children.length >= 4) region.firstElementChild?.remove();
+    // More than two would cover the buttons of the list behind them.
+    while (region.children.length >= 2) region.firstElementChild?.remove();
 
     const toast = document.createElement('section');
     toast.className = `app-toast ${type}`;
@@ -214,6 +215,12 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
+    'input-kasa-hareket-tutar',
+    // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
+    'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
+    'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
+    'sheet-cut-weight', 'sheet-cut-scrap', 'quick-sale-cut-en', 'quick-sale-cut-boy', 'quick-sale-cut-remaining-kg', 'quick-sale-quantity',
+    'quote-material-kg', 'quote-kg-amount',
     'input-personel-maas', 'input-puantaj-mesai-ucret', 'input-puantaj-avans', 'input-puantaj-prim',
     'input-profit-cost-material', 'input-profit-machine-rate', 'input-profit-labor-rate', 'input-profit-external',
     'input-profit-shipping', 'input-profit-other', 'input-profit-scrap'
@@ -226,6 +233,8 @@ function parseTRAmount(value) {
     if (!text) return NaN;
     const negative = text.startsWith('-');
     if (negative) text = text.slice(1);
+    // "1500," is an amount whose kuruş is still being typed.
+    text = text.replace(/^(\d[\d.,]*)[.,]$/, '$1');
     let normalized;
     if (/^\d+$/.test(text)) normalized = text;
     else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) && !/^0\./.test(text)) normalized = text.replace(/\./g, '').replace(',', '.');
@@ -249,7 +258,7 @@ function prepareMoneyInput(element) {
     element.autocomplete = 'off';
 }
 
-// Quote lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
+// Quote and delivery slip lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
 function formatMoneyInput(value) {
     return typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '');
 }
@@ -260,8 +269,10 @@ function normalizeMoneyInput(element) {
     if (!raw) return;
     const parsed = parseTRAmount(raw);
     if (!Number.isFinite(parsed)) return;
-    const amount = roundMoney(parsed);
-    const normalized = element.closest('.quote-item') || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
+    // Quantities on documents may carry three decimals (0,333 m²); everything else is kept to two.
+    const line = element.closest('.quote-item, .delivery-slip-row');
+    const amount = line && ['quantity', 'miktar'].includes(element.dataset.field) ? Math.round(parsed * 1000) / 1000 : roundMoney(parsed);
+    const normalized = line || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
     if (normalized === raw) return;
     element.value = normalized;
     // Live totals listen to "input"; the field's own change handler runs after this capture listener.
@@ -1031,11 +1042,36 @@ function enhanceContentPageLayouts() {
     document.querySelectorAll('.modal-overlay').forEach(enhanceModalLayout);
 }
 
+function clearModalErrors(modal) {
+    modal.querySelectorAll('.form-error-summary, .field-error').forEach(item => item.remove());
+    modal.querySelectorAll('[aria-invalid]').forEach(control => {
+        control.removeAttribute('aria-invalid');
+        if (/-error$/.test(control.getAttribute('aria-describedby') || '')) control.removeAttribute('aria-describedby');
+    });
+}
+
+// Puts every box back to the value written in the page itself.
+function resetModalFields(modal) {
+    modal.querySelectorAll('input, select, textarea').forEach(control => {
+        if (control.type === 'checkbox' || control.type === 'radio') control.checked = control.defaultChecked;
+        else if (control.tagName === 'SELECT') control.selectedIndex = Math.max(0, [...control.options].findIndex(option => option.defaultSelected));
+        else control.value = control.type === 'file' ? '' : control.defaultValue;
+    });
+}
+
 window.openModal = function(id) {
     const el = document.getElementById(id);
     if (!el) return;
     enhanceModalLayout(el);
-    if (!el.classList.contains('active')) modalReturnFocus.set(el, document.activeElement);
+    if (!el.classList.contains('active')) {
+        modalReturnFocus.set(el, document.activeElement);
+        clearModalErrors(el);
+        // Messages of the previous step would cover the buttons of this window.
+        document.querySelectorAll('#toast-region .app-toast:not(.error)').forEach(toast => toast.remove());
+        // These two are opened straight from a button, so a cancelled entry must not come back in the next one.
+        if (id === 'modal-cari' || id === 'modal-stok') resetModalFields(el);
+        if (id === 'modal-stok') resetNewStockForm();
+    }
     el.dataset.modalOrder = String(++modalOpenSequence);
     const activeModalCount = [...document.querySelectorAll('.modal-overlay.active')].filter(modal => modal !== el).length;
     el.style.zIndex = String(1000 + (activeModalCount * 10));

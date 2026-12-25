@@ -355,7 +355,7 @@ function quickSaleCutInput(input, stock) {
 
 function addQuickSaleCutRow(piece={}, refresh=true) {
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="en"></label><label>Boy (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="boy"></label><label>Adet<input class="form-control" type="number" min="1" step="1" data-field="quantity"></label><button type="button" class="btn btn-outline" aria-label="Kalan parçayı kaldır">×</button>';
+    row.innerHTML='<label>En (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="en" data-money="true"></label><label>Boy (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="boy" data-money="true"></label><label>Adet<input class="form-control" type="number" min="1" step="1" data-field="quantity"></label><button type="button" class="btn btn-outline" aria-label="Kalan parçayı kaldır">×</button>';
     for(const key of ['en','boy','quantity'])row.querySelector(`[data-field="${key}"]`).value=piece[key] || (key==='quantity'?1:'');
     row.oninput=updateQuickSaleWeight;row.querySelector('button').onclick=()=>{row.remove();updateQuickSaleWeight();};document.getElementById('quick-sale-cut-rows').append(row);if(refresh)updateQuickSaleWeight();
 }

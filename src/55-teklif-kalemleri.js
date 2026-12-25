@@ -317,7 +317,7 @@ function getQuoteItemRowHTML(line = {}) {
                 <input type="text" id="${id}-name" class="form-control" data-field="name" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-list" aria-label="Ürün veya hizmet" placeholder="Listeden seçin ya da yazın" value="${text(line.name)}" onfocus="openQuoteItemSuggestions(this)" onclick="openQuoteItemSuggestions(this)" oninput="openQuoteItemSuggestions(this); quoteItemChanged(this)" onkeydown="handleQuoteItemKey(event)" onblur="closeQuoteItemSuggestions(this)">
                 <div class="quote-item-suggestions" id="${id}-list" role="listbox" hidden></div>
             </div>
-            <input type="number" class="form-control quote-item-number" data-field="quantity" min="0" step="any" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : text(line.quantity)}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
+            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="quantity" data-money="true" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : escapeHTML(formatMoneyInput(line.quantity))}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
             <select class="form-control" data-field="unit" aria-label="Birim" onchange="updateQuoteItemUnit(this)">${QUOTE_ITEM_UNITS.map(option => `<option value="${option}"${option === unit ? ' selected' : ''}>${option}</option>`).join('')}</select>
             <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${escapeHTML(formatMoneyInput(line.unitPrice))}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
             <output class="quote-item-amount" data-line-output aria-live="polite">₺0,00</output>
@@ -329,7 +329,7 @@ function getQuoteItemRowHTML(line = {}) {
         <div class="quote-item-stock" data-stock-panel${line.stokId ? '' : ' hidden'}>
             <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
             <span data-stock-text></span>
-            <label>Stoktan ayrılacak <input type="number" class="form-control" data-field="stockQuantity" min="0" step="any" value="${text(line.stockQuantity ?? 1)}" oninput="syncQuoteItemStock(this)"> <span data-stock-unit></span></label>
+            <label>Stoktan ayrılacak <input type="text" inputmode="decimal" class="form-control" data-field="stockQuantity" data-money="true" value="${escapeHTML(formatMoneyInput(line.stockQuantity ?? 1))}" oninput="syncQuoteItemStock(this)"> <span data-stock-unit></span></label>
             <button type="button" class="quote-item-link" onclick="unlinkQuoteItemStock(this)">Stok bağını kaldır</button>
         </div>
         <div class="quote-item-cost" data-cost-panel${byCost ? '' : ' hidden'}>
@@ -354,12 +354,12 @@ function readQuoteItemRow(row) {
     const money = name => plainText(field(name)) === '' ? 0 : parseTRAmount(field(name));
     const line = {
         name: plainText(field('name')), note: plainText(field('note')),
-        quantity: number('quantity'), unit: field('unit'),
+        quantity: money('quantity'), unit: field('unit'),
         mode: row.dataset.mode === 'cost' ? 'cost' : 'fixed',
         unitPrice: money('unitPrice')
     };
     if (line.mode === 'cost') Object.assign(line, { partsCost: money('partsCost'), laborHours: number('laborHours'), laborRate: money('laborRate'), marginPercent: number('marginPercent') });
-    if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: number('stockQuantity'), materialKey: row.dataset.materialKey || '' });
+    if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: money('stockQuantity'), materialKey: row.dataset.materialKey || '' });
     if (row.dataset.stokId && row.dataset.remnants) line.remnants = JSON.parse(row.dataset.remnants);
     if (row.dataset.parts) line.parts = JSON.parse(row.dataset.parts);
     if (row.dataset.reports) line.reports = JSON.parse(row.dataset.reports);
@@ -455,11 +455,11 @@ window.updateQuoteItemUnit = function(select) {
 function syncStockQuantityToBilled(row) {
     if (!row.dataset.stokId || row.dataset.quantityManual === 'true') return;
     const stock = getDBArray('stoklar').find(record => String(record.id) === String(row.dataset.stokId));
-    const taken = Number(row.querySelector('[data-field="stockQuantity"]').value) || 0;
+    const taken = parseTRAmount(row.querySelector('[data-field="stockQuantity"]').value) || 0;
     const unit = row.querySelector('[data-field="unit"]').value;
     const quantity = row.querySelector('[data-field="quantity"]');
-    if (unit === 'KG') quantity.value = row.dataset.stockField === 'kg' ? taken || '' : roundMoney(getStockPlateWeight(stock) * taken) || '';
-    else if (unit === 'plaka' && row.dataset.stockField === 'miktar') quantity.value = taken || '';
+    if (unit === 'KG') quantity.value = formatMoneyInput(row.dataset.stockField === 'kg' ? taken || '' : roundMoney(getStockPlateWeight(stock) * taken) || '');
+    else if (unit === 'plaka' && row.dataset.stockField === 'miktar') quantity.value = formatMoneyInput(taken || '');
 }
 
 window.syncQuoteItemStock = function(input) {
@@ -736,6 +736,8 @@ window.startNewQuote = function() {
     ['quote-customer', 'quote-description', 'quote-agreed-total', 'quote-ozel-kosullar'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     document.getElementById('quote-discount').value = '0';
     document.getElementById('quote-tax-rate').value = '20';
+    document.getElementById('quote-rate').value = '120';
+    document.getElementById('quote-kg-price').value = '50';
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), []);
     applyQuoteTermDefaults(true);
@@ -760,6 +762,8 @@ window.loadQuoteAsItems = function(id) {
             ...(material ? { stokId: stock.id, stockField: byWeight ? 'kg' : 'miktar', stockQuantity: byWeight ? quote.kgAmount : quote.stokQty, materialKey: getMaterialPriceKey(stock) } : {})
         };
     });
+    // The customer's own sheet, or one quoted for free, has no price line; the job still uses it and the total must not change.
+    if (stock && Number(quote.stokQty) > 0 && !lines.some(line => line.stokId)) lines.push({ ...buildStockQuoteItem(stock, quote.customerId), quantity: quote.stokQty, unit: 'plaka', unitPrice: 0, stockQuantity: quote.stokQty });
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), lines);
     activeQuoteFingerprint = '';

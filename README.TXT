@@ -411,3 +411,14 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Tek sayfaya sığan listelerde sayfa düğmeleri çıkmaz.
 - Pencerenin üstündeki menü Türkçedir. Yarım kalan formu silebilen Yenile (Ctrl+R) komutu kaldırıldı.
 - Kayıtlar ve hesaplamalar değişmedi.
+
+1.15.1 — Tam denetim düzeltmeleri
+- Fatura tutarı yazarken bozulmaz. Kasa hareketi, KG, ölçü ve adet kutularında 1.500 bin beş yüz, 1.500,50 bin beş yüz buçuk olarak okunur.
+- Yeni fatura, stok ve cari pencereleri boş açılır; vazgeçilen formdan bilgi kalmaz. Vade, fatura tarihine göre kendiliğinden değişir.
+- Fatura tahsilatında, faturaya bağlanmadan alınmış para düşülür ve yalnızca kalan borç önerilir.
+- Plaka ağırlığındaki yarım kuruşluk yuvarlama yüzünden boştaki sacın satılamaması veya kesilememesi giderildi.
+- Kesimden stoğa dönen kalan parçanın değeri işin sac maliyetinden düşülür; kesim geri alınınca eski maliyet döner.
+- Reddedilen teklif Yeniden Aç ile, işe dönmüş teklif Aynısından Yeni Teklif ile kullanılabilir.
+- Bekleyen Ödeme kartı ödenmemiş bütün maaşları gösterir. Excel ve yazdırma, listedeki sırayı izler.
+- Yedek olmayan dosya geri yüklenmez. Eski yedek temizliği yalnızca programın kendi yedeklerini siler.
+- Bildirimler listedeki düğmelerin üstünü kapatmaz.

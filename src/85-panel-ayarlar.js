@@ -1061,7 +1061,7 @@ window.checkForUpdates = async function(options = {}) {
     setUpdateStatus('checking', 'Sürüm kontrol ediliyor', 'AK LAZER sürüm bilgisi doğrulanıyor...', { currentVersion: getVisibleAppVersion() });
     try {
         const response = await window.electronAPI.checkForUpdates();
-        try { localStorage.setItem(UPDATE_CHECK_LAST_KEY, String(Date.now())); } catch (_) {}
+        if (response?.success) try { localStorage.setItem(UPDATE_CHECK_LAST_KEY, String(Date.now())); } catch (_) {}
         if (!response?.success) {
             latestUpdateInfo = null;
             setUpdateStatus('error', 'Sürüm bilgisine ulaşılamadı', response?.error || 'İnternet bağlantısını kontrol edip tekrar deneyin.', {

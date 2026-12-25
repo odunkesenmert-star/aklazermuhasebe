@@ -50,7 +50,8 @@ function showToast(input, options = {}) {
         return null;
     }
 
-    while (region.children.length >= 4) region.firstElementChild?.remove();
+    // More than two would cover the buttons of the list behind them.
+    while (region.children.length >= 2) region.firstElementChild?.remove();
 
     const toast = document.createElement('section');
     toast.className = `app-toast ${type}`;
@@ -216,6 +217,12 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
+    'input-kasa-hareket-tutar',
+    // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
+    'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
+    'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
+    'sheet-cut-weight', 'sheet-cut-scrap', 'quick-sale-cut-en', 'quick-sale-cut-boy', 'quick-sale-cut-remaining-kg', 'quick-sale-quantity',
+    'quote-material-kg', 'quote-kg-amount',
     'input-personel-maas', 'input-puantaj-mesai-ucret', 'input-puantaj-avans', 'input-puantaj-prim',
     'input-profit-cost-material', 'input-profit-machine-rate', 'input-profit-labor-rate', 'input-profit-external',
     'input-profit-shipping', 'input-profit-other', 'input-profit-scrap'
@@ -228,6 +235,8 @@ function parseTRAmount(value) {
     if (!text) return NaN;
     const negative = text.startsWith('-');
     if (negative) text = text.slice(1);
+    // "1500," is an amount whose kuruş is still being typed.
+    text = text.replace(/^(\d[\d.,]*)[.,]$/, '$1');
     let normalized;
     if (/^\d+$/.test(text)) normalized = text;
     else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) && !/^0\./.test(text)) normalized = text.replace(/\./g, '').replace(',', '.');
@@ -251,7 +260,7 @@ function prepareMoneyInput(element) {
     element.autocomplete = 'off';
 }
 
-// Quote lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
+// Quote and delivery slip lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
 function formatMoneyInput(value) {
     return typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '');
 }
@@ -262,8 +271,10 @@ function normalizeMoneyInput(element) {
     if (!raw) return;
     const parsed = parseTRAmount(raw);
     if (!Number.isFinite(parsed)) return;
-    const amount = roundMoney(parsed);
-    const normalized = element.closest('.quote-item') || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
+    // Quantities on documents may carry three decimals (0,333 m²); everything else is kept to two.
+    const line = element.closest('.quote-item, .delivery-slip-row');
+    const amount = line && ['quantity', 'miktar'].includes(element.dataset.field) ? Math.round(parsed * 1000) / 1000 : roundMoney(parsed);
+    const normalized = line || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
     if (normalized === raw) return;
     element.value = normalized;
     // Live totals listen to "input"; the field's own change handler runs after this capture listener.
@@ -1033,11 +1044,36 @@ function enhanceContentPageLayouts() {
     document.querySelectorAll('.modal-overlay').forEach(enhanceModalLayout);
 }
 
+function clearModalErrors(modal) {
+    modal.querySelectorAll('.form-error-summary, .field-error').forEach(item => item.remove());
+    modal.querySelectorAll('[aria-invalid]').forEach(control => {
+        control.removeAttribute('aria-invalid');
+        if (/-error$/.test(control.getAttribute('aria-describedby') || '')) control.removeAttribute('aria-describedby');
+    });
+}
+
+// Puts every box back to the value written in the page itself.
+function resetModalFields(modal) {
+    modal.querySelectorAll('input, select, textarea').forEach(control => {
+        if (control.type === 'checkbox' || control.type === 'radio') control.checked = control.defaultChecked;
+        else if (control.tagName === 'SELECT') control.selectedIndex = Math.max(0, [...control.options].findIndex(option => option.defaultSelected));
+        else control.value = control.type === 'file' ? '' : control.defaultValue;
+    });
+}
+
 window.openModal = function(id) {
     const el = document.getElementById(id);
     if (!el) return;
     enhanceModalLayout(el);
-    if (!el.classList.contains('active')) modalReturnFocus.set(el, document.activeElement);
+    if (!el.classList.contains('active')) {
+        modalReturnFocus.set(el, document.activeElement);
+        clearModalErrors(el);
+        // Messages of the previous step would cover the buttons of this window.
+        document.querySelectorAll('#toast-region .app-toast:not(.error)').forEach(toast => toast.remove());
+        // These two are opened straight from a button, so a cancelled entry must not come back in the next one.
+        if (id === 'modal-cari' || id === 'modal-stok') resetModalFields(el);
+        if (id === 'modal-stok') resetNewStockForm();
+    }
     el.dataset.modalOrder = String(++modalOpenSequence);
     const activeModalCount = [...document.querySelectorAll('.modal-overlay.active')].filter(modal => modal !== el).length;
     el.style.zIndex = String(1000 + (activeModalCount * 10));
@@ -1425,6 +1461,11 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
         throw new Error('Yedek dosyası geçerli bir veri objesi değil.');
     }
     assertNoBrokenNumbers(source);
+    // Looked at before migration, which stamps every object with a schema version.
+    const hasRecognizedBackupShape = DB_ARRAY_KEYS.some(key => Array.isArray(source[key]));
+    if (requireRecords && !hasRecognizedBackupShape) {
+        throw new Error('Yedek dosyasında tanınan AK LAZER veri yapısı bulunamadı.');
+    }
     const parsed = migrateDatabase(source);
 
     const normalized = JSON.parse(JSON.stringify(defaultDB));
@@ -1467,13 +1508,6 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     assertUniqueRecordIds(normalized);
     normalized.cariler.forEach(updateCariStatus);
 
-    const hasRecognizedBackupShape = parsed.schemaVersion !== undefined ||
-        DB_ARRAY_KEYS.some(key => Array.isArray(parsed[key])) ||
-        (parsed.ayarlar && typeof parsed.ayarlar === 'object' && !Array.isArray(parsed.ayarlar));
-    if (requireRecords && !hasRecognizedBackupShape) {
-        throw new Error('Yedek dosyasında tanınan AK LAZER veri yapısı bulunamadı.');
-    }
-
     return normalized;
 }
 
@@ -1491,7 +1525,8 @@ let persistenceErrorShown = false;
 
 // A failed save must stay on screen until a later save succeeds: a 5-second toast is easy to miss,
 // and every following save fails the same way while the user keeps working.
-function showPersistenceBanner(message) {
+// fileUnreadable: nothing of the user is in memory, so saving again or an emergency backup would only copy an empty program.
+function showPersistenceBanner(message, fileUnreadable = false) {
     if (typeof document === 'undefined' || !document?.body) return null;
     let banner = document.getElementById('persistence-error-banner');
     if (!banner) {
@@ -1525,10 +1560,11 @@ function showPersistenceBanner(message) {
     const text = banner.querySelector('.persistence-banner-text');
     text.replaceChildren();
     const title = document.createElement('strong');
-    title.textContent = 'Son değişiklikler diske kaydedilemedi.';
+    title.textContent = fileUnreadable ? 'Kayıtlarınız açılamadı.' : 'Son değişiklikler diske kaydedilemedi.';
     const detail = document.createElement('span');
-    detail.textContent = ` ${message} Sorun giderilene kadar yaptığınız değişiklikler uygulama kapanınca kaybolabilir. Kapatmadan önce "Acil Yedek Al" ile yedek alın.`;
+    detail.textContent = fileUnreadable ? ` ${message}` : ` ${message} Sorun giderilene kadar yaptığınız değişiklikler uygulama kapanınca kaybolabilir. Kapatmadan önce "Acil Yedek Al" ile yedek alın.`;
     text.append(title, detail);
+    banner.querySelector('.persistence-banner-actions').style.display = fileUnreadable ? 'none' : '';
     return banner;
 }
 
@@ -1569,7 +1605,10 @@ function reportPersistenceError(message) {
     if (typeof document === 'undefined' || !document) return;
     addLog(`Kalıcı kayıt hatası: ${message}`);
     // Success toasts shown for this change were optimistic; take them back.
-    document.querySelectorAll('#toast-region .app-toast.success').forEach(toast => toast.remove());
+    const removeSuccess = () => document?.querySelectorAll('#toast-region .app-toast.success, #toast-region .app-toast.impact').forEach(toast => toast.remove());
+    removeSuccess();
+    // The form that asked for this save shows its own message just after it returns.
+    setTimeout(() => { try { removeSuccess(); } catch (_) {} }, 0);
     showPersistenceBanner(message);
     if (persistenceErrorShown) return;
     persistenceErrorShown = true;
@@ -1919,10 +1958,15 @@ function hydrateDBFromFileIfNeeded() {
             startupHydrationPending = false;
             startupPersistenceBlocked = true;
             console.error('Dosya verisi yüklenemedi:', error);
+            // A message that fades away would leave an empty program behind that looks healthy.
             // The file itself may be fine: only the safety copy before the code migration could not be written.
-            alert(error.safetyBackupFailed
-                ? `DİKKAT: Veri dosyası okundu, ancak düzenleme öncesi güvenlik yedeği alınamadığı için veriler değiştirilmedi ve otomatik kayıt durduruldu.\n\n${error.message}\n\nBelgeler > AkLazerYedek klasörünün yazılabilir olduğunu ve diskte yer bulunduğunu kontrol edip uygulamayı yeniden başlatın. Yedek geri yüklemeniz gerekmez.`
-                : `DİKKAT: Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı.\n\n${error.message}\n\nAyarlar bölümünden sağlam bir yedek geri yükleyin.`);
+            const advice = error.safetyBackupFailed
+                ? 'Veri dosyası okundu, ancak düzenleme öncesi güvenlik yedeği alınamadığı için veriler değiştirilmedi ve otomatik kayıt durduruldu. Belgeler > AkLazerYedek klasörünün yazılabilir olduğunu ve diskte yer bulunduğunu kontrol edip uygulamayı yeniden başlatın. Yedek geri yüklemeniz gerekmez.'
+                : /EBUSY|EPERM|EACCES/.test(error.message || '')
+                    ? 'Veri dosyası şu anda okunamıyor; başka bir program kullanıyor olabilir. Üzerine yazılmadı. Yeni kayıt girmeyin, programı kapatıp yeniden açın.'
+                    : 'Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı. Yeni kayıt girmeyin; Ayarlar bölümünden sağlam bir yedek geri yükleyin.';
+            showPersistenceBanner(`${advice} (${error.message})`, true);
+            alert(`DİKKAT: ${advice}\n\n${error.message}`);
             return { success: false, error: error.message };
         }
     })();
@@ -2766,7 +2810,15 @@ function compareListSortValues(left, right) {
     return String(left).localeCompare(String(right), 'tr', { numeric: true, sensitivity: 'base' });
 }
 
+const LIST_SORT_ACCESSORS = {};
+
+// Excel and print take the rows in the order seen on the screen.
+function sortReportRows(scope, records) {
+    return applyListSort(scope, records, LIST_SORT_ACCESSORS[scope]);
+}
+
 function applyListSort(scope, records, accessors = {}) {
+    LIST_SORT_ACCESSORS[scope] = accessors;
     const state = LIST_SORT_STATE[scope];
     if (!state || typeof accessors[state.key] !== 'function') return [...records];
     const direction = state.direction === 'desc' ? -1 : 1;
@@ -3268,7 +3320,7 @@ function getListReport(type) {
             title: 'Fireler ve Artık Parçalar',
             dateRangeLabel: getReportDateRangeLabel('scraps'),
             headers: ['Tür', 'Cinsi', 'Kalınlık (mm)', 'Ebat', 'Miktar', 'Ağırlık', 'Sahibi', 'İş Emri', 'Tarih'],
-            rows: [...getFilteredFirelerForReport()].reverse().map(f => ({
+            rows: sortReportRows('scraps', [...getFilteredFirelerForReport()].reverse()).map(f => ({
                 id: String(f.id),
                 values: [
                     f.tur === 'kullanilabilir' ? 'Kullanılabilir Parça' : (f.tur === 'hurda' ? 'Hurda' : 'Fire'),
@@ -3288,7 +3340,7 @@ function getListReport(type) {
             title: 'Gider Kayıtları',
             dateRangeLabel: getReportDateRangeLabel('expenses'),
             headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', "KDV'siz Tutar", 'KDV', 'Toplam'],
-            rows: [...getFilteredExpensesForReport()].reverse().map(g => ({
+            rows: sortReportRows('expenses', [...getFilteredExpensesForReport()].reverse()).map(g => ({
                 id: String(g.id),
                 values: [
                     g.tarih || '-',
@@ -3309,7 +3361,7 @@ function getListReport(type) {
                 title: invoiceTabFilter === 'kesilen' ? 'Kesilen Faturalar' : 'Alınan Faturalar',
                 dateRangeLabel: getReportDateRangeLabel('invoices'),
                 headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', "KDV'siz Tutar", 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
-                rows: [...filtered].reverse().map(f => ({
+                rows: sortReportRows('invoices', [...filtered].reverse()).map(f => ({
                     id: String(f.id),
                     values: [
                         f.faturaNo || '-',
@@ -3330,7 +3382,7 @@ function getListReport(type) {
             title: 'İş Emirleri',
             dateRangeLabel: getReportDateRangeLabel('orders'),
             headers: ['İş Emri No', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Teslim Tarihi', 'Tutar', 'Durum'],
-            rows: [...getFilteredOrdersForReport()].reverse().map(o => ({
+            rows: sortReportRows('orders', [...getFilteredOrdersForReport()].reverse()).map(o => ({
                 id: String(o.id),
                 values: [
                     o.orderNo || '-',
@@ -3348,7 +3400,7 @@ function getListReport(type) {
             title: 'Şirket İçi İş Emri Kârlılık Raporu',
             dateRangeLabel: getReportDateRangeLabel('profitability'),
             headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Kâr', 'Kâr Oranı', 'Maliyet Durumu'],
-            rows: [...getFilteredProfitabilityOrders()].reverse().map(order => {
+            rows: sortReportRows('profitability', [...getFilteredProfitabilityOrders()].reverse()).map(order => {
                 const result = getOrderProfitability(order);
                 return {
                     id: String(order.id),
@@ -3399,7 +3451,7 @@ function getListReport(type) {
             title: 'Çek / Senet Takibi',
             dateRangeLabel: getReportDateRangeLabel('cheques'),
             headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Çeki Yazan', 'Yazıldığı Kişi', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
-            rows: [...getFilteredCekSenetlerForReport()].reverse().map(record => ({
+            rows: sortReportRows('cheques', [...getFilteredCekSenetlerForReport()].reverse()).map(record => ({
                 id: String(record.id),
                 values: [
                     record.vadeTarihi || '-',
@@ -3578,7 +3630,8 @@ window.printList = function(type, selectedOnly = false) {
     const report = getListReport(type);
     if (!report) return alert('Yazdırılacak liste bulunamadı.');
     if (type !== 'accounts' && !validateReportDateRange(type)) return;
-    const effectiveSelectedOnly = selectedOnly || getReportSelection(type).size > 0;
+    // Rows ticked earlier may be deleted or filtered out by now; then the whole list is meant.
+    const effectiveSelectedOnly = selectedOnly || getReportRows(report, true).length > 0;
     const rows = getReportRows(report, effectiveSelectedOnly);
     if (!rows.length) return alert(effectiveSelectedOnly ? 'Yazdırmak için önce listedeki kayıtları seçin.' : 'Bu listede yazdırılacak kayıt yok.');
 
@@ -3932,7 +3985,7 @@ function getCariStatementLines(cari) {
                 sourceId: order.id,
                 id: `order-${order.id}`,
                 // The sale is dated when the account was charged, not when the order was opened.
-                tarih: order.faturaTarihi || charge.date || order.teslimTarihi || order.tarih || '-',
+                tarih: charge.date || order.faturaTarihi || order.teslimTarihi || order.tarih || '-',
                 belge: order.faturaNo ? `Fatura ${order.faturaNo}` : (order.orderNo || 'İş Emri'),
                 faturaNo: order.faturaNo || '',
                 orderNo: order.orderNo || '',
@@ -4542,7 +4595,8 @@ window.deleteCari = function(id) {
         ['teklif', getDBArray('teklifler').filter(item => item.customerId == id).length],
         ['çek/senet', getDBArray('cekSenetler').filter(item => item.cariId == id).length],
         ['ödeme planı', getDBArray('odemePlanlari').filter(item => item.cariId == id).length],
-        ['emanet stok', getDBArray('stoklar').filter(item => item.cariId == id).length]
+        ['emanet stok', getDBArray('stoklar').filter(item => item.cariId == id).length],
+        ['gider', getDBArray('giderler').filter(item => item.cariId != null && item.cariId !== '' && item.cariId == id).length]
     ].filter(([, count]) => count > 0);
 
     if (linkedRecords.length) {
@@ -4653,6 +4707,8 @@ window.openEditCariMovement = function(id) {
 
     const invoiceOption = document.querySelector('#input-islem-tipi option[value="fatura_kes"]');
     if (invoiceOption) invoiceOption.disabled = true;
+    const sheetOption = document.querySelector('#input-islem-tipi option[value="sac_alimi"]');
+    if (sheetOption) sheetOption.disabled = true;
     const editNotice = document.getElementById('islem-edit-notice');
     if (editNotice) editNotice.hidden = false;
     const attachmentNote = document.getElementById('islem-existing-attachment-note');
@@ -4964,6 +5020,7 @@ window.saveIslem = function() {
                 tutar: tutar,
                 tarih: toTRDateFromInput(tarihInput),
                 faturaTarihi: toTRDateFromInput(tarihInput),
+                vadeTarihi: addDaysToTRDate(toTRDateFromInput(tarihInput), Math.max(0, Number(cari.vadeGun) || 0)),
                 cariYansitildi: true,
                 cariBakiyeDegisimi: bakiyeArtisi,
                 cariIslemId: hareket?.id || null,
@@ -5414,12 +5471,14 @@ window.openCariDetay = function(id) {
     });
 
     // 2. Stok Malzeme Girişleri
-    (db.stoklar || []).filter(s => s.sahibiTipi === 'musteri' && s.cariId == id).forEach(stok => {
+    (db.stoklar || []).filter(s => s.sahibiTipi === 'musteri' && s.cariId == id && !s.originCutId && !s.cutVoided).forEach(stok => {
+        // What arrived, not what is left after cutting.
+        const arrival = getDBArray('stokHareketleri').find(movement => String(movement.stokId) === String(stok.id) && movement.alan === 'miktar' && movement.tip === 'Stok Girişi');
         history.push({
             tarih: stok.tarih || 'Tarihsiz',
             tarihObj: stok.tarih ? parseTRDate(stok.tarih) : new Date(0), // Undated records sort to the end
             tip: 'Malzeme Geldi',
-            aciklama: `${stok.miktar} adet ${stok.cinsi} (${stok.ebat})`,
+            aciklama: `${arrival ? arrival.miktar : stok.miktar} adet ${stok.cinsi} (${stok.ebat})`,
             tutar: 0,
             isGelir: null,
             kaynak: 'malzeme'
@@ -5608,7 +5667,7 @@ function getStockPrintChips(stock) {
 
 function getFilteredStoklarForReport() {
     const searchVal = normalizeSearchText(document.getElementById('stok-search')?.value || '');
-    const filtered = getDBArray('stoklar').filter(s => !s.cutVoided && !(Number(s.miktar || 0) === 0 && Number(s.kg || 0) === 0)).filter(s =>
+    const filtered = getDBArray('stoklar').filter(s => !s.cutVoided && (Number(s.miktar || 0) !== 0 || Number(s.kg || 0) !== 0 || (Number(s.kritikSeviye) > 0 && !s.isPasif))).filter(s =>
         normalizeSearchText(s.cinsi).includes(searchVal) ||
         normalizeSearchText(codeSearchText(s)).includes(searchVal)
     );
@@ -5616,13 +5675,22 @@ function getFilteredStoklarForReport() {
 }
 
 function getFilteredFirelerForReport() {
-    const search = normalizeLookupText(document.getElementById('scraps-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('scraps-search')?.value || '');
     let rows = getDBArray('fireler');
     if (search) {
         rows = rows.filter(item => [item.cinsi, item.mm, item.en, item.boy, item.sahibi, item.tarih]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('scraps', rows);
+}
+
+// The next sheet starts as our own, empty and without a customer.
+function resetNewStockForm() {
+    document.getElementById('input-stok-kg').dataset.basis = '';
+    toggleStokCariSelect();
+    const info = document.getElementById('new-sheet-weight-info');
+    if (info) info.textContent = '';
+    renderStockCodeHint();
 }
 
 window.toggleStokCariSelect = function() {
@@ -5723,17 +5791,8 @@ window.saveStok = function() {
         closeModal('modal-stok');
         renderStoklar();
         
-        // Reset form
-        document.getElementById('input-stok-cinsi').value = '';
-        document.getElementById('input-stok-mm').value = '';
-        document.getElementById('input-stok-miktar').value = '';
-        document.getElementById('input-stok-kg').value = '';
-        document.getElementById('input-stok-kg').dataset.basis='';
-        document.getElementById('input-stok-en').value = '';
-        document.getElementById('input-stok-boy').value = '';
-        document.getElementById('input-stok-maliyet').value = '0';
-        const kritikEl = document.getElementById('input-stok-kritik');
-        if (kritikEl) kritikEl.value = '0';
+        resetModalFields(document.getElementById('modal-stok'));
+        resetNewStockForm();
     } catch(e) {
         alert("Stok kaydedilirken hata oluştu: " + e.message);
     } finally {
@@ -5756,7 +5815,12 @@ window.openStokDuzenleModal = function(id) {
     document.getElementById('input-duzenle-stok-kg').value = stok.kg ?? '';
     document.getElementById('input-duzenle-stok-maliyet').value = stok.maliyet || 0;
     document.getElementById('input-duzenle-stok-sahibi').value = stok.sahibiTipi || 'biz';
-    document.getElementById('input-duzenle-stok-cari').value = stok.cariId || '';
+    const ownerSelect = document.getElementById('input-duzenle-stok-cari');
+    const owner = stok.cariId ? getDBArray('cariler').find(cari => String(cari.id) === String(stok.cariId)) : null;
+    // A passive owner is not in the list, but the card still belongs to them.
+    if (owner && ![...ownerSelect.options].some(option => option.value === String(owner.id))) ownerSelect.add(new Option(`${owner.adi} (${owner.kodu || '-'})`, owner.id));
+    ownerSelect.value = stok.cariId || '';
+    document.getElementById('input-duzenle-stok-kg').dataset.manual = '';
     const kritikEl = document.getElementById('input-duzenle-stok-kritik');
     if (kritikEl) kritikEl.value = stok.kritikSeviye || 0;
 
@@ -5764,6 +5828,15 @@ window.openStokDuzenleModal = function(id) {
 
     renderStockCodeHint(true);
     openModal('modal-stok-duzenle');
+};
+
+// Changing the plate count changes the weight with it, unless the weight was written by hand.
+window.syncEditedStockWeight = function() {
+    const weight = document.getElementById('input-duzenle-stok-kg');
+    const stok = getDBArray('stoklar').find(item => String(item.id) === document.getElementById('input-duzenle-stok-id').value);
+    const count = Number(document.getElementById('input-duzenle-stok-miktar').value);
+    if (!stok || weight.dataset.manual === 'true' || !(count > 0) || !(Number(stok.miktar) > 0) || !(Number(stok.kg) > 0)) return;
+    weight.value = count === Number(stok.miktar) ? stok.kg : roundMoney(Number(stok.kg) / Number(stok.miktar) * count);
 };
 
 window.updateStok = function() {
@@ -5797,7 +5870,15 @@ window.updateStok = function() {
 
         const stok = db.stoklar.find(s => s.id === id);
         if (!stok) return;
-        if(stok.purchaseMovementId)return alert('Alıma bağlı stok doğrudan değiştirilemez. Cari geçmişinden sac alımını düzeltin.');
+        if(stok.purchaseMovementId) {
+            // The purchase owns size, weight and price; the warning level is only the shop's own reminder.
+            const unchanged = cinsi === stok.cinsi && Number(mm) === Number(stok.mm) && miktar === Number(stok.miktar) && kg === Number(stok.kg) && en === Number(stok.en) && boy === Number(stok.boy) && maliyet === (Number(stok.maliyet) || 0) && sahibiTipi === (stok.sahibiTipi || 'biz');
+            if(!unchanged)return alert('Alıma bağlı stok doğrudan değiştirilemez. Cari geçmişinden sac alımını düzeltin.');
+            stok.kritikSeviye = kritikSeviye;
+            addAuditLog('Güncellendi', 'Stok', stok.id, `${stok.kodu || '-'} / kritik seviye ${kritikSeviye}`);
+            saveDB();closeModal('modal-stok-duzenle');renderStoklar();
+            return;
+        }
         if (stok.originCutId) return alert('Kesimden oluşan parça doğrudan değiştirilemez. Kesim Geçmişi bölümünü kullanın.');
         if (getDBArray('sacKesimleri').some(c => c.status === 'active' && c.stokId === id) && (Number(stok.en) !== en || Number(stok.boy) !== boy || Number(stok.mm) !== Number(mm) || stok.cinsi !== cinsi || (stok.sahibiTipi || 'biz') !== sahibiTipi || String(stok.cariId || '') !== String(cariId))) return alert('Bu malzeme kesim geçmişine bağlı. Cinsi, ölçüsü ve sahibi değiştirilemez.');
         if (sahibiTipi === 'musteri' && getDBArray('hizliSatislar').some(s => s.stokId === id && s.status === 'active')) return alert('Bu stokta geçerli hızlı satış var. Sahiplik değişmeden önce ilgili satışları kontrol edin.');
@@ -6206,7 +6287,9 @@ function validateStockUsage(stock, field, quantity, excludeOrderId=null) {
     if(!['miktar','kg'].includes(field)||!Number.isFinite(Number(quantity))||Number(quantity)<=0)throw new Error('Geçerli stok miktarı ve birimi girin.');
     const secondary=secondaryStockUsage(stock,field,quantity);
     for(const usage of [{field,quantity},secondary].filter(Boolean)) {
-        if(usage.quantity>getAvailableStockQuantity(stock,usage.field,excludeOrderId))throw new Error('Kullanılabilir stok yetersiz. Diğer işlere ayrılan plaka ve KG miktarı birlikte korunur.');
+        // The KG of whole plates is rounded once when reserved and once when used, so it may differ by a hundredth.
+        const allowance=usage===secondary&&usage.field==='kg'?.01:0;
+        if(roundMoney(usage.quantity-getAvailableStockQuantity(stock,usage.field,excludeOrderId))>allowance)throw new Error('Kullanılabilir stok yetersiz. Diğer işlere ayrılan plaka ve KG miktarı birlikte korunur.');
     }
     return secondary;
 }
@@ -6363,11 +6446,11 @@ function renderStoklar() {
 function renderStockMovements() {
     const tbody = document.getElementById('stock-movements-tbody');
     if (!tbody) return;
-    const search = normalizeLookupText(document.getElementById('stock-movements-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('stock-movements-search')?.value || '');
     let movements = [...getDBArray('stokHareketleri')].reverse();
     if (search) {
         movements = movements.filter(item => [item.stokAdi, item.stokKodu, codeSearchText(getDBArray('stoklar').find(s=>String(s.id)===String(item.stokId))), item.tip, item.aciklama, item.ref, item.tarih]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     window.pageStockMovements = window.pageStockMovements || 1;
     const itemsPerPage = getListPageSize('stock-movements');
@@ -6455,7 +6538,7 @@ function validateSheetCutInput(input) {
     if (weightAlreadyDeducted && weight !== Number(part.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
     const availableWeight = weightAlreadyDeducted ? 0 : Number(stock.kg) || 0;
     if (availableWeight > 0 && weight <= 0) throw new Error('Bu stokta ağırlık tutuluyor. Kesime giren toplam KG bilgisini girin.');
-    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
+    if (!weightAlreadyDeducted && (weight > (Number(stock.kg) || 0) || roundMoney(weight - getAvailableStockQuantity(stock,'kg',order?.id ?? null)) > .01)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
     if (!Array.isArray(input.pieces) || input.pieces.length > 50) throw new Error('En fazla 50 farklı parça ölçüsü ekleyebilirsiniz.');
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
@@ -6484,6 +6567,18 @@ function registerSheetCutRemainders(cut, stock, pieces, remainingWeightManual=fa
             cut.pieces.push({ ...piece, stockId:remainder.id, code:remainder.kodu, partNo:remainder.partNo, movementId:movement.id });
             if (piece.kg) addStokMovement(remainder,{tip:'Kesimden Kalan Parça',alan:'kg',miktar:piece.kg,onceki:0,sonraki:piece.kg,ref:cut.kesimNo});
         }
+}
+
+// Leftovers go back to stock with their own value, so the job only carries the sheet it really used.
+// A cost the user has confirmed ("Kesin") is never touched.
+function returnSheetCutCost(order, cut, stock) {
+    if (!order || stock.sahibiTipi === 'musteri' || order.costStatus === 'Kesin') return;
+    const value = roundMoney(cut.pieces.reduce((sum, piece) => sum + (Number(piece.kg) || 0) * getStockCostPerKg(stock), 0));
+    const before = roundMoney(getOrderCostInputs(order).costMaterial);
+    const returned = Math.min(before, value);
+    if (!(returned > 0)) return;
+    applyOrderProfitability(order, { costMaterial: roundMoney(before - returned) }, order.costStatus);
+    cut.costReturned = returned;
 }
 
 function prepareSheetCutCandidate(input, undoId = '') {
@@ -6515,6 +6610,7 @@ function prepareSheetCutCandidate(input, undoId = '') {
             const scrap = { id:createRecordId(), cutId:cut.id, cinsi:stock.cinsi, mm:Number(stock.mm), en:0, boy:0, miktar:0, kg:v.scrapKg, tur:'hurda', sahibi:stock.sahibi || 'Biz', sahibiTipi:stock.sahibiTipi || 'biz', cariId:stock.cariId || '', isEmriId:order?.id || null, isEmriNo:order?.orderNo || '', neden:cut.kesimNo+' · Kesim hurdası', tarih:cut.tarih };
             db.fireler.push(scrap);cut.scrapId=scrap.id;
         }
+        returnSheetCutCost(order,cut,stock);
         db.sacKesimleri.push(cut);addAuditLog('Oluşturuldu','Sac Kesimi',cut.id,`${cut.kesimNo} · ${cut.sourceCode} · ${cut.quantity} adet · ${cut.pieces.length} parça ölçüsü`);
         return { candidate:db, cut };
     } finally { db=live; }
@@ -6556,6 +6652,7 @@ function undoSheetCutRecords(id, saleId = '') {
         if (!keepDeduction) Object.assign(part,cut.orderStockBefore);
         delete part.sheetCutId;
     }
+    if (order && Number(cut.costReturned) > 0 && order.costStatus !== 'Kesin') applyOrderProfitability(order, { costMaterial: roundMoney(getOrderCostInputs(order).costMaterial + cut.costReturned) }, order.costStatus);
     if (cut.scrapId) db.fireler=db.fireler.filter(f => f.id !== cut.scrapId);
     cut.status='cancelled';cut.undoKeptOrderDeduction=keepDeduction;cut.closedAt=new Date().toISOString();
     addAuditLog('Geri Alındı','Sac Kesimi',cut.id,cut.kesimNo+(keepDeduction ? ' · Teslim edilmiş işin stok düşümü korundu.' : ''));
@@ -6619,7 +6716,7 @@ function updateSheetCutSource() {
 function addSheetCutRow() {
     const container=document.getElementById('sheet-cut-rows');if(container.children.length>=50)return;
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input data-field="en" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
+    row.innerHTML='<label>En (mm)<input data-field="en" data-money="true" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Boy (mm)<input data-field="boy" data-money="true" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label>Adet<input data-field="quantity" type="number" min="1" step="1" value="1" class="form-control" oninput="updateSheetCutSummary()"></label><button type="button" class="btn btn-outline" aria-label="Parça satırını kaldır" onclick="this.closest(\'.sheet-cut-row\').remove();updateSheetCutSummary()">Kaldır</button><label class="sheet-cut-notch-toggle"><input data-notch type="checkbox" onchange="setSheetCutRowNotch(this.closest(\'.sheet-cut-row\'),this.checked)"> L şeklinde (bir köşesi eksik)</label><label data-notch-field hidden>Eksik köşe en (mm)<input data-field="kesikEn" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label><label data-notch-field hidden>Eksik köşe boy (mm)<input data-field="kesikBoy" type="number" min="0.01" step="0.01" class="form-control" oninput="updateSheetCutSummary()"></label>';
     container.append(row);updateSheetCutSummary();
 }
 
@@ -6882,6 +6979,17 @@ function updateSheetPurchaseSummary(preserveAmountInput=false) {
     if(document.getElementById('input-islem-tipi').value==='sac_alimi'&&!preserveAmountInput)document.getElementById('input-islem-tutar').value=manual?(Number.isFinite(parsed)?String(total):get('document-total')):total||'';
 }
 
+// An estimated weight belongs to the size and count it was calculated from, so it follows them.
+function sheetPurchaseSizeChanged(input) {
+    const row=input.closest('.sheet-purchase-line'),field=n=>row.dataset.first?document.getElementById('sheet-purchase-'+n):row.querySelector('[data-field="'+n+'"]');
+    const weight=field('weight');
+    if(weight.dataset.basis==='estimate') {
+        const size=n=>parseTRAmount(field(n).value);
+        try{weight.value=sheetWeightBasis({cinsi:field('material').value,mm:field('mm').value,en:size('en'),boy:size('boy'),miktar:field('quantity').value,kg:0}).total;}catch(_){weight.value='';}
+    }
+    updateSheetPurchaseSummary();
+}
+
 function calculateSheetPurchaseWeight(button) {
     const row=button?.closest('.sheet-purchase-line');
     const field=n=>row&&!row.dataset.first?row.querySelector('[data-field="'+n+'"]'):document.getElementById('sheet-purchase-'+n);
@@ -6947,7 +7055,7 @@ function prepareSheetPurchaseCandidate(input,editId='',cancel=false) {
             if(existingId && (!priorLine || reusedStockIds.has(String(existingId))))throw Error('Düzeltilen sac kaleminin stok bağlantısı geçersiz.');
             if(priorLine)reusedStockIds.add(String(existingId));
             const oldStock=priorLine ? db.stoklar.find(s=>s.id===priorLine.stockId) : null;
-            const stock={id:createRecordId(),kodu:oldStock && thicknessCodeKey(oldStock.mm)===thicknessCodeKey(line.mm) ? oldStock.kodu : stockCodeForThickness(line.mm, true),cinsi:line.material,mm:line.mm,en:line.en,boy:line.boy,ebat:line.en+'x'+line.boy,miktar:line.quantity,kg:line.weight,maliyet:line.price,costUnit:'kg',weightBasis:line.weightBasis,sahibiTipi:'biz',sahibi:'Biz',cariId:'',supplierId:cari.id,kritikSeviye:0,tarih:toTRDateFromInput(input.date),isPasif:false};
+            const stock={id:createRecordId(),kodu:oldStock && thicknessCodeKey(oldStock.mm)===thicknessCodeKey(line.mm) ? oldStock.kodu : stockCodeForThickness(line.mm, true),cinsi:line.material,mm:line.mm,en:line.en,boy:line.boy,ebat:line.en+'x'+line.boy,miktar:line.quantity,kg:line.weight,maliyet:line.price,costUnit:'kg',weightBasis:line.weightBasis,sahibiTipi:'biz',sahibi:'Biz',cariId:'',supplierId:cari.id,kritikSeviye:oldStock?.kritikSeviye||0,tarih:toTRDateFromInput(input.date),isPasif:false};
             if(oldStock){stock.codeAliases=getCodeAliases(oldStock);rememberDisplayCode(stock,oldStock.kodu);}
             db.stoklar.push(stock);line.stockId=stock.id;line.stockCode=stock.kodu;return stock;
         });
@@ -7040,7 +7148,7 @@ function readSheetPurchaseLines() {
 function addSheetPurchaseLine(values={}) {
     const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac eklenebilir.');
     const row=document.createElement('section');row.className='sheet-purchase-line';row.dataset.stockId=values.stockId || '';
-    const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}" oninput="${key==='weight'?"this.dataset.basis='manual';":''}updateSheetPurchaseSummary()"></label>`;
+    const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}"${['en','boy','weight','price'].includes(key)?' data-money="true"':''} oninput="${['material','mm','en','boy','quantity'].includes(key)?'sheetPurchaseSizeChanged(this)':(key==='weight'?"this.dataset.basis='manual';":'')+'updateSheetPurchaseSummary()'}"></label>`;
     row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu sacın toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
     const first=readSheetPurchaseLines()[0];
     for(const key of ['material','mm','en','boy','quantity','weight','price','tax'])row.querySelector(`[data-field="${key}"]`).value=values[key]??(key==='quantity'?1:['material','en','boy','price','tax'].includes(key)?first[key]:'');
@@ -7482,26 +7590,26 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
 }
 
 function getFilteredOrdersForReport() {
-    const search = normalizeLookupText(document.getElementById('orders-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('orders-search')?.value || '');
     let rows = getDBArray('isEmirleri');
     if (search) {
         rows = rows.filter(item => [item.orderNo, item.customerName, item.description, item.durum, item.quoteNo]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('orders', filterOrdersByStage(rows));
 }
 
 function getFilteredProfitabilityOrders() {
-    const search = normalizeLookupText(document.getElementById('profitability-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('profitability-search')?.value || '');
     const scope = document.getElementById('profitability-status-filter')?.value || 'delivered';
     let rows = filterByReportDate('profitability', getDBArray('isEmirleri'))
         .filter(order => order.durum !== 'İptal');
 
     if (search) {
         rows = rows.filter(order =>
-            normalizeLookupText(order.orderNo).includes(search) ||
-            normalizeLookupText(order.customerName).includes(search) ||
-            normalizeLookupText(order.description).includes(search)
+            normalizeSearchText(order.orderNo).includes(search) ||
+            normalizeSearchText(order.customerName).includes(search) ||
+            normalizeSearchText(order.description).includes(search)
         );
     }
 
@@ -7512,11 +7620,11 @@ function getFilteredProfitabilityOrders() {
 }
 
 function getFilteredQuotesForReport() {
-    const search = normalizeLookupText(document.getElementById('quotes-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('quotes-search')?.value || '');
     let rows = getDBArray('teklifler');
     if (search) {
         rows = rows.filter(item => [item.teklifNo, item.customerName, item.description, item.durum]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('quotes', rows);
 }
@@ -7671,11 +7779,16 @@ function createQuoteRecord(quoteData) {
 function convertQuoteToOrder(quote) {
     if (!quote) return null;
     if (quote.orderId) {
-        alert('Bu teklif daha önce iş emrine dönüştürülmüş.');
+        alert('Bu teklif daha önce iş emrine dönüştürülmüş. Aynı iş tekrar yapılacaksa teklif detayındaki “Aynısından Yeni Teklif” düğmesini kullanın.');
         return null;
     }
     if (quote.durum === 'Reddedildi') {
-        alert('Reddedilen teklif iş emrine çevrilemez. Müşteri kabul ettiyse önce teklifi Revize olarak işaretleyin.');
+        alert('Reddedilen teklif iş emrine çevrilemez. Müşteri kabul ettiyse önce teklif detayından “Yeniden Aç” düğmesine basın.');
+        return null;
+    }
+
+    if (String(quote.customerId) !== 'internal' && getDBArray('cariler').find(cari => String(cari.id) === String(quote.customerId))?.isPasif) {
+        alert('Bu cari pasif durumda. İş emri açmak için önce Cariler bölümünden cariyi aktif yapın.');
         return null;
     }
 
@@ -8232,6 +8345,14 @@ window.printCurrentQuote = function() {
     printQuoteDocument(quoteData);
 };
 
+// The same job again: the form is filled from the old quote, but it is saved as a new one.
+window.loadQuoteAsNew = function(id) {
+    loadQuote(id);
+    activeQuoteId = null;
+    activeQuoteFingerprint = '';
+    updateQuoteFormHeading();
+};
+
 window.printQuoteById = function(id) {
     const quote = db.teklifler.find(q => q.id === id);
     if (!quote) return alert('Yazdırılacak teklif bulunamadı.');
@@ -8255,9 +8376,11 @@ window.loadQuote = function(id) {
     // An auto-filled description is left empty so it follows later changes to the machine names.
     document.getElementById('quote-description').value = machineLines.length || quoteItems.length ? getRecordSubject(quote) : (quote.description || '');
     document.getElementById('quote-minutes').value = quote.minutes || 0;
-    document.getElementById('quote-rate').value = quote.rate || 120;
+    // Line quotes store 0 for prices they do not use; only a one-type quote can really mean 0.
+    const oneType = !['items', 'lines'].includes(getQuoteOperationMeta(quote.islemTipi).pricing);
+    document.getElementById('quote-rate').value = oneType ? quote.rate ?? 120 : 120;
     document.getElementById('quote-kg-amount').value = quote.kgAmount || 0;
-    document.getElementById('quote-kg-price').value = quote.kgPrice || 50;
+    document.getElementById('quote-kg-price').value = oneType ? quote.kgPrice ?? 50 : 50;
     
     // Keep the saved material selectable even when this order consumed it.
     updateQuoteMaterials(quote.stokId);
@@ -8415,7 +8538,7 @@ window.showQuoteDetail = function(id) {
     const orderAction = q.orderNo
         ? `<button class="btn btn-outline quote-detail-primary-action" type="button" ${linkedOrder ? `onclick="closeModal('modal-quote-detail'); openOrderHistory(${linkedOrder.id})"` : 'disabled'}><i class="fa-solid fa-circle-check"></i><span>${linkedOrder ? 'İş Emrini Aç' : 'İş emri oluşturuldu'}<small>${escapeHTML(q.orderNo)}</small></span></button>`
         : q.durum === 'Reddedildi'
-            ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Çevirmek için önce Revize edin</small></span></button>`
+            ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Müşteri kabul ettiyse aşağıdan yeniden açın</small></span></button>`
             : `<button class="btn btn-primary quote-detail-primary-action" type="button" onclick="approveSavedQuoteAsOrder(${q.id})"><i class="fa-solid fa-check"></i><span>İş Emrine Çevir<small>Onayla ve üretime aktar</small></span></button>`;
 
     const html = `
@@ -8445,12 +8568,13 @@ window.showQuoteDetail = function(id) {
             <div class="quote-detail-actions">
                 ${orderAction}
                 <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Düzenle</button>
+                ${q.orderId ? `<button class="btn btn-outline" type="button" onclick="loadQuoteAsNew(${q.id}); closeModal('modal-quote-detail');"><i class="fa-regular fa-copy"></i> Aynısından Yeni Teklif</button>` : ''}
                 ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Satır Satır Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
                 <span>Durumu güncelle</span>
-                ${q.durum === 'Reddedildi' ? '' : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
+                ${q.durum === 'Reddedildi' ? `<button class="btn btn-outline" type="button" onclick="setQuoteStatus(${q.id}, 'Revize Edildi'); showQuoteDetail(${q.id})"><i class="fa-solid fa-rotate-left"></i> Yeniden Aç</button>` : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
             </div>`}
         </div>`;
     
@@ -9132,7 +9256,7 @@ function getQuoteMachineLineHTML(line = {}) {
     // A fixed-price line keeps no costs; switching it to cost mode starts from the default labour rate.
     const costValue = field => byCost ? value(field) : '';
     const laborRate = byCost ? value('laborRate') : escapeHTML(getProfitabilitySettings().iscilikSaatMaliyeti);
-    const numberInput = (field, label, attributes, current) => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="number" id="${id}-${field}" class="form-control" data-field="${field}" ${attributes} value="${current}" oninput="calculateQuote()"></div>`;
+    const numberInput = (field, label, attributes, current) => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="number" id="${id}-${field}" class="form-control" data-field="${field}"${['unitPrice', 'partsCost', 'laborRate'].includes(field) ? ' data-money="true"' : ''} ${attributes} value="${current}" oninput="calculateQuote()"></div>`;
     return `<div class="quote-machine-line" data-machine-line>
         <div class="quote-machine-line-head">
             <span class="quote-machine-line-index" aria-hidden="true"></span>
@@ -9158,14 +9282,15 @@ function readQuoteMachineLines() {
     return [...document.querySelectorAll('#quote-machine-lines [data-machine-line]')].map(row => {
         const field = name => row.querySelector(`[data-field="${name}"]`)?.value ?? '';
         const number = name => plainText(field(name)) === '' ? 0 : Number(field(name));
+        const money = name => plainText(field(name)) === '' ? 0 : parseTRAmount(field(name));
         return {
             name: plainText(field('name')),
             quantity: number('quantity'),
             mode: field('mode') === 'cost' ? 'cost' : 'fixed',
-            unitPrice: number('unitPrice'),
-            partsCost: number('partsCost'),
+            unitPrice: money('unitPrice'),
+            partsCost: money('partsCost'),
             laborHours: number('laborHours'),
-            laborRate: number('laborRate'),
+            laborRate: money('laborRate'),
             marginPercent: number('marginPercent')
         };
     });
@@ -9572,7 +9697,7 @@ function getDeliverySlipLines(order) {
 function getDeliverySlipRowHTML({ ad = '', miktar = '', birim = 'adet' } = {}) {
     return `<div class="delivery-slip-row" data-slip-line>
         <input type="text" class="form-control" data-field="ad" maxlength="120" aria-label="Parça veya ürün" placeholder="Parça veya ürün adı" value="${escapeHTML(ad)}">
-        <input type="number" class="form-control" data-field="miktar" min="0" step="any" aria-label="Miktar" placeholder="Miktar" value="${escapeHTML(miktar)}" oninput="updateDeliverySlipTotal()">
+        <input type="text" inputmode="decimal" autocomplete="off" class="form-control" data-field="miktar" data-money="true" aria-label="Miktar" placeholder="Miktar" value="${escapeHTML(formatMoneyInput(miktar))}" oninput="updateDeliverySlipTotal()">
         <select class="form-control" data-field="birim" aria-label="Birim" onchange="updateDeliverySlipTotal()">${DELIVERY_SLIP_UNITS.map(unit => `<option value="${unit}"${unit === birim ? ' selected' : ''}>${unit}</option>`).join('')}</select>
         <button type="button" class="btn btn-outline" aria-label="Satırı sil" title="Satırı sil" onclick="removeDeliverySlipLine(this)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
     </div>`;
@@ -9581,7 +9706,7 @@ function getDeliverySlipRowHTML({ ad = '', miktar = '', birim = 'adet' } = {}) {
 function readDeliverySlipLines() {
     return [...document.querySelectorAll('#delivery-slip-lines [data-slip-line]')].map(row => {
         const value = field => row.querySelector(`[data-field="${field}"]`).value;
-        return { ad: plainText(value('ad')), miktar: plainText(value('miktar')) === '' ? 0 : Number(value('miktar')), birim: value('birim') };
+        return { ad: plainText(value('ad')), miktar: plainText(value('miktar')) === '' ? 0 : parseTRAmount(value('miktar')), birim: value('birim') };
     }).filter(line => line.ad || line.miktar);
 }
 
@@ -9987,7 +10112,7 @@ function getQuoteItemRowHTML(line = {}) {
                 <input type="text" id="${id}-name" class="form-control" data-field="name" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-list" aria-label="Ürün veya hizmet" placeholder="Listeden seçin ya da yazın" value="${text(line.name)}" onfocus="openQuoteItemSuggestions(this)" onclick="openQuoteItemSuggestions(this)" oninput="openQuoteItemSuggestions(this); quoteItemChanged(this)" onkeydown="handleQuoteItemKey(event)" onblur="closeQuoteItemSuggestions(this)">
                 <div class="quote-item-suggestions" id="${id}-list" role="listbox" hidden></div>
             </div>
-            <input type="number" class="form-control quote-item-number" data-field="quantity" min="0" step="any" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : text(line.quantity)}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
+            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="quantity" data-money="true" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : escapeHTML(formatMoneyInput(line.quantity))}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
             <select class="form-control" data-field="unit" aria-label="Birim" onchange="updateQuoteItemUnit(this)">${QUOTE_ITEM_UNITS.map(option => `<option value="${option}"${option === unit ? ' selected' : ''}>${option}</option>`).join('')}</select>
             <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${escapeHTML(formatMoneyInput(line.unitPrice))}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
             <output class="quote-item-amount" data-line-output aria-live="polite">₺0,00</output>
@@ -9999,7 +10124,7 @@ function getQuoteItemRowHTML(line = {}) {
         <div class="quote-item-stock" data-stock-panel${line.stokId ? '' : ' hidden'}>
             <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
             <span data-stock-text></span>
-            <label>Stoktan ayrılacak <input type="number" class="form-control" data-field="stockQuantity" min="0" step="any" value="${text(line.stockQuantity ?? 1)}" oninput="syncQuoteItemStock(this)"> <span data-stock-unit></span></label>
+            <label>Stoktan ayrılacak <input type="text" inputmode="decimal" class="form-control" data-field="stockQuantity" data-money="true" value="${escapeHTML(formatMoneyInput(line.stockQuantity ?? 1))}" oninput="syncQuoteItemStock(this)"> <span data-stock-unit></span></label>
             <button type="button" class="quote-item-link" onclick="unlinkQuoteItemStock(this)">Stok bağını kaldır</button>
         </div>
         <div class="quote-item-cost" data-cost-panel${byCost ? '' : ' hidden'}>
@@ -10024,12 +10149,12 @@ function readQuoteItemRow(row) {
     const money = name => plainText(field(name)) === '' ? 0 : parseTRAmount(field(name));
     const line = {
         name: plainText(field('name')), note: plainText(field('note')),
-        quantity: number('quantity'), unit: field('unit'),
+        quantity: money('quantity'), unit: field('unit'),
         mode: row.dataset.mode === 'cost' ? 'cost' : 'fixed',
         unitPrice: money('unitPrice')
     };
     if (line.mode === 'cost') Object.assign(line, { partsCost: money('partsCost'), laborHours: number('laborHours'), laborRate: money('laborRate'), marginPercent: number('marginPercent') });
-    if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: number('stockQuantity'), materialKey: row.dataset.materialKey || '' });
+    if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: money('stockQuantity'), materialKey: row.dataset.materialKey || '' });
     if (row.dataset.stokId && row.dataset.remnants) line.remnants = JSON.parse(row.dataset.remnants);
     if (row.dataset.parts) line.parts = JSON.parse(row.dataset.parts);
     if (row.dataset.reports) line.reports = JSON.parse(row.dataset.reports);
@@ -10125,11 +10250,11 @@ window.updateQuoteItemUnit = function(select) {
 function syncStockQuantityToBilled(row) {
     if (!row.dataset.stokId || row.dataset.quantityManual === 'true') return;
     const stock = getDBArray('stoklar').find(record => String(record.id) === String(row.dataset.stokId));
-    const taken = Number(row.querySelector('[data-field="stockQuantity"]').value) || 0;
+    const taken = parseTRAmount(row.querySelector('[data-field="stockQuantity"]').value) || 0;
     const unit = row.querySelector('[data-field="unit"]').value;
     const quantity = row.querySelector('[data-field="quantity"]');
-    if (unit === 'KG') quantity.value = row.dataset.stockField === 'kg' ? taken || '' : roundMoney(getStockPlateWeight(stock) * taken) || '';
-    else if (unit === 'plaka' && row.dataset.stockField === 'miktar') quantity.value = taken || '';
+    if (unit === 'KG') quantity.value = formatMoneyInput(row.dataset.stockField === 'kg' ? taken || '' : roundMoney(getStockPlateWeight(stock) * taken) || '');
+    else if (unit === 'plaka' && row.dataset.stockField === 'miktar') quantity.value = formatMoneyInput(taken || '');
 }
 
 window.syncQuoteItemStock = function(input) {
@@ -10406,6 +10531,8 @@ window.startNewQuote = function() {
     ['quote-customer', 'quote-description', 'quote-agreed-total', 'quote-ozel-kosullar'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     document.getElementById('quote-discount').value = '0';
     document.getElementById('quote-tax-rate').value = '20';
+    document.getElementById('quote-rate').value = '120';
+    document.getElementById('quote-kg-price').value = '50';
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), []);
     applyQuoteTermDefaults(true);
@@ -10430,6 +10557,8 @@ window.loadQuoteAsItems = function(id) {
             ...(material ? { stokId: stock.id, stockField: byWeight ? 'kg' : 'miktar', stockQuantity: byWeight ? quote.kgAmount : quote.stokQty, materialKey: getMaterialPriceKey(stock) } : {})
         };
     });
+    // The customer's own sheet, or one quoted for free, has no price line; the job still uses it and the total must not change.
+    if (stock && Number(quote.stokQty) > 0 && !lines.some(line => line.stokId)) lines.push({ ...buildStockQuoteItem(stock, quote.customerId), quantity: quote.stokQty, unit: 'plaka', unitPrice: 0, stockQuantity: quote.stokQty });
     document.getElementById('quote-type').value = 'kalemli';
     setQuoteItems(document.getElementById('quote-item-lines'), lines);
     activeQuoteFingerprint = '';
@@ -11695,11 +11824,11 @@ function hasDuplicateInvoiceNo(value, options = {}) {
 }
 
 function getFilteredInvoicesForReport() {
-    const search = normalizeLookupText(document.getElementById('invoices-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('invoices-search')?.value || '');
     let rows = getDBArray('faturalar');
     if (search) {
         rows = rows.filter(item => [item.faturaNo, item.firma, item.aciklama, item.tarih, item.orderNo]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('invoices', rows);
 }
@@ -11876,7 +12005,12 @@ window.openInvoicePayment = function(id) {
     document.getElementById('input-islem-tipi').value = invoice.tur === 'kesilen' ? 'tahsilat' : 'odeme_yaptik';
     updateIslemTipiInfo();
     document.getElementById('input-islem-payment-invoice-id').value = String(invoice.id);
-    document.getElementById('input-islem-tutar').value = summary.remaining;
+    // A collection saved without choosing an invoice already pays part of it (see applyUnlinkedCollections), so only the rest is offered.
+    const open = invoice.tur === 'kesilen' ? getCollectionRows().find(row => row.invoice === invoice)?.payment.remaining ?? 0 : summary.remaining;
+    document.getElementById('input-islem-tutar').value = open > 0 ? open : '';
+    if (open < summary.remaining) showToast({ type: 'warning', duration: 9000, title: 'Bu cariden gelen başka tahsilat var', message: open > 0
+        ? `${formatCurrency(roundMoney(summary.remaining - open))} tutarında faturaya bağlanmamış tahsilat bu faturadan düşüldü; kalan ${formatCurrency(open)}.`
+        : 'Faturaya bağlanmamış tahsilatlar bu faturanın tamamını karşılıyor. Yeni bir ödeme aldıysanız tutarı yazın.' });
     document.getElementById('input-islem-aciklama').value = `${invoice.faturaNo} ${invoice.tur === 'kesilen' ? 'tahsilatı' : 'ödemesi'}`;
     updatePaymentInvoiceSummary();
     markModalFormClean('modal-islem');
@@ -12204,7 +12338,7 @@ window.showFaturaDetail = function(id) {
             </table>
             ${payment.legacy || f.paymentOpeningAmount !== undefined ? `<div class="form-group" style="margin-top:16px;">
                 <label for="invoice-history-paid">Önceki kayıtlarda ödenen toplam (₺)</label>
-                <input id="invoice-history-paid" class="form-control" type="number" min="${payment.linkedPaid}" max="${f.tutar}" step="0.01" value="${payment.paid ?? ''}">
+                <input id="invoice-history-paid" class="form-control" data-money="true" type="number" min="${payment.linkedPaid}" max="${f.tutar}" step="0.01" value="${payment.paid ?? ''}">
                 <p class="dashboard-muted-text">Ödeme geçmişini tamamlar. Cari ve kasa bakiyelerini değiştirmez; yeni tahsilat oluşturmaz.</p>
                 <button type="button" class="btn btn-outline" onclick="saveInvoicePaymentHistory(${f.id})">Ödeme Geçmişini Tamamla</button>
             </div>` : ''}
@@ -12237,19 +12371,41 @@ function getSelectedInvoiceModalOrder() {
     return orderId ? getDBArray('isEmirleri').find(order => order.id == orderId) : null;
 }
 
+// The due date follows the customer and the invoice date until it is written by hand.
+window.updateInvoiceDueDate = function() {
+    const cari = findCariByReference(document.getElementById('input-fatura-firma')?.value || '');
+    const invoiceDateEl = document.getElementById('input-fatura-tarih');
+    const dueDateEl = document.getElementById('input-fatura-vade');
+    if (!invoiceDateEl?.value || !dueDateEl || dueDateEl.dataset.manual === 'true') return;
+    const due = new Date(`${invoiceDateEl.value}T12:00:00`);
+    if (Number.isNaN(due.getTime())) return;
+    due.setDate(due.getDate() + Math.max(0, Number(cari?.vadeGun) || 0));
+    dueDateEl.value = toDateInputValue(due);
+    refreshDateInputDisplay();
+};
+
+function resetInvoiceForm() {
+    ['no', 'firma', 'order', 'aciklama', 'matrah', 'kdv-tutari', 'tutar', 'seri', 'vergi-no', 'tarih', 'vade'].forEach(name => { document.getElementById(`input-fatura-${name}`).value = ''; });
+    // The next invoice starts from today and the default rate, not from the previous invoice's values.
+    document.getElementById('input-fatura-kdv-orani').value = '20';
+    document.getElementById('input-fatura-odeme-durumu').value = 'odenmedi';
+    ['matrah', 'kdv-orani', 'tutar'].forEach(name => {
+        const element = document.getElementById(`input-fatura-${name}`);
+        element.readOnly = false;
+        element.classList.remove('form-control-readonly');
+    });
+    delete document.getElementById('input-fatura-tutar').dataset.invoiceOrderId;
+    delete document.getElementById('input-fatura-aciklama').dataset.invoiceOrderDescription;
+    delete document.getElementById('input-fatura-vade').dataset.manual;
+    resetAttachmentInputs('input-fatura-ek', 'input-fatura-ek-not');
+}
+
 window.populateInvoiceOrderOptions = function() {
     const tur = document.getElementById('input-fatura-tur')?.value || invoiceTabFilter;
     const firmaId = document.getElementById('input-fatura-firma')?.value || '';
     const orderSelect = document.getElementById('input-fatura-order');
     const helper = document.getElementById('fatura-order-helper');
-    const cari = firmaId && firmaId !== 'internal' ? findCariByReference(firmaId) : null;
-    const invoiceDateEl = document.getElementById('input-fatura-tarih');
-    const dueDateEl = document.getElementById('input-fatura-vade');
-    if (cari && invoiceDateEl?.value && dueDateEl) {
-        const due = new Date(`${invoiceDateEl.value}T12:00:00`);
-        due.setDate(due.getDate() + Math.max(0, Number(cari.vadeGun) || 0));
-        dueDateEl.value = toDateInputValue(due);
-    }
+    updateInvoiceDueDate();
     if (!orderSelect) return;
 
     const previousValue = orderSelect.value;
@@ -12292,6 +12448,10 @@ window.applyInvoiceOrderSelection = function() {
         baseEl.readOnly = Boolean(linkedOrder);
         baseEl.classList.toggle('form-control-readonly', Boolean(linkedOrder));
     }
+    if (rateEl) {
+        rateEl.readOnly = Boolean(linkedOrder);
+        rateEl.classList.toggle('form-control-readonly', Boolean(linkedOrder));
+    }
 
     if (linkedOrder) {
         const linkedTaxRate = linkedOrder.taxRate == null ? 20 : Math.max(0, Number(linkedOrder.taxRate) || 0);
@@ -12326,15 +12486,26 @@ window.updateInvoiceTaxPreview = function(source = 'matrah') {
     const taxEl = document.getElementById('input-fatura-kdv-tutari');
     const totalEl = document.getElementById('input-fatura-tutar');
     if (!baseEl || !rateEl || !taxEl || !totalEl) return { matrah: 0, kdvOrani: 0, kdvTutari: 0, tutar: 0 };
+    // The box being typed in is left alone: rewriting it on every key turned 1500,50 into 50.
+    const show = (element, value) => { if (element !== document.activeElement) element.value = value; };
+    const linkedOrder = document.getElementById('input-fatura-tur')?.value === 'kesilen' ? getSelectedInvoiceModalOrder() : null;
+    if (linkedOrder) {
+        // The invoice of a finished job is exactly the job's own amounts, kuruş included.
+        const amounts = getOrderStatementAmounts(linkedOrder);
+        const tutar = roundMoney(linkedOrder.total), matrah = roundMoney(linkedOrder.subTotal ?? amounts.subTotal), kdvTutari = roundMoney(tutar - matrah);
+        const kdvOrani = linkedOrder.taxRate == null ? 20 : Math.max(0, Number(linkedOrder.taxRate) || 0);
+        baseEl.value = matrah; rateEl.value = kdvOrani; taxEl.value = kdvTutari; totalEl.value = tutar;
+        return { matrah, kdvOrani, kdvTutari, tutar };
+    }
     const rate = Math.max(0, Math.min(100, Number(rateEl.value) || 0));
-    let base = Math.max(0, Number(baseEl.value) || 0);
-    let total = Math.max(0, Number(totalEl.value) || 0);
+    let base = Math.max(0, parseTRAmount(baseEl.value) || 0);
+    let total = Math.max(0, parseTRAmount(totalEl.value) || 0);
     if (source === 'total' && total > 0) base = roundMoney(total / (1 + rate / 100));
-    else total = roundMoney(base * (1 + rate / 100));
+    else { base = roundMoney(base); total = roundMoney(base + roundMoney(base * rate / 100)); }
     const tax = roundMoney(total - base);
-    baseEl.value = base ? roundMoney(base) : '';
+    show(baseEl, base ? roundMoney(base) : '');
     taxEl.value = tax ? tax : '0';
-    totalEl.value = total ? total : '';
+    show(totalEl, total ? roundMoney(total) : '');
     return { matrah: roundMoney(base), kdvOrani: rate, kdvTutari: tax, tutar: roundMoney(total) };
 };
 
@@ -12357,6 +12528,7 @@ window.updateInvoiceModalMode = function() {
 };
 
 window.openFaturaModal = function() {
+    resetInvoiceForm();
     const turSelect = document.getElementById('input-fatura-tur');
     const turContainer = turSelect?.closest('.form-group');
     if (turSelect) {
@@ -12409,8 +12581,8 @@ window.saveFatura = function() {
         if (!validateModalFields('modal-fatura', [
             { id: 'input-fatura-firma', test: value => !!value && value !== 'internal', message: 'Gerçek bir cari seçin.' },
             { id: 'input-fatura-tarih', test: value => !!value, message: 'Fatura tarihini seçin.' },
-            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
-            { id: 'input-fatura-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
+            { id: 'input-fatura-matrah', test: value => parseTRAmount(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
+            { id: 'input-fatura-tutar', test: value => parseTRAmount(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
         ])) return;
         if (!firmaId) return;
         if (tur !== 'kesilen' && !enteredFaturaNo) {
@@ -12478,6 +12650,8 @@ window.saveFatura = function() {
                 : (aciklama || (tur === 'kesilen' ? 'Kesilen fatura cari borca işlendi' : 'Alınan fatura cari borca işlendi')),
             faturaNo: faturaNo,
             faturaId: faturaId,
+            // The account shows the invoice on its own date, not on the day it was typed in.
+            tarih: getIslemDateTime(faturaTarihiInput),
             tutar: tutar,
             bakiyeDegisimi: bakiyeDegisimi,
             orderId: linkedOrder?.id || null,
@@ -12502,25 +12676,7 @@ window.saveFatura = function() {
         renderInvoices();
 
         // Formu temizle
-        document.getElementById('input-fatura-no').value = '';
-        document.getElementById('input-fatura-firma').value = '';
-        document.getElementById('input-fatura-order').value = '';
-        document.getElementById('input-fatura-aciklama').value = '';
-        document.getElementById('input-fatura-matrah').value = '';
-        document.getElementById('input-fatura-kdv-tutari').value = '';
-        document.getElementById('input-fatura-tutar').value = '';
-        document.getElementById('input-fatura-tutar').readOnly = false;
-        document.getElementById('input-fatura-tutar').classList.remove('form-control-readonly');
-        delete document.getElementById('input-fatura-tutar').dataset.invoiceOrderId;
-        delete document.getElementById('input-fatura-aciklama').dataset.invoiceOrderDescription;
-        document.getElementById('input-fatura-seri').value = '';
-        document.getElementById('input-fatura-vergi-no').value = '';
-        document.getElementById('input-fatura-odeme-durumu').value = 'odenmedi';
-        // The next invoice starts from today and the default rate, not from the previous invoice's values.
-        document.getElementById('input-fatura-tarih').value = '';
-        document.getElementById('input-fatura-vade').value = '';
-        document.getElementById('input-fatura-kdv-orani').value = '20';
-        resetAttachmentInputs('input-fatura-ek', 'input-fatura-ek-not');
+        resetInvoiceForm();
 
         showImpactSummary('Fatura kaydedildi', [
             { label: 'Cari', value: bakiyeDegisimi }
@@ -12893,16 +13049,16 @@ function hasDuplicateCekSenetNo(value, excludeId = null, bank = '') {
 }
 
 function getFilteredCekSenetlerForReport() {
-    const searchVal = normalizeLookupText(document.getElementById('ceksenet-search')?.value || '');
+    const searchVal = normalizeSearchText(document.getElementById('ceksenet-search')?.value || '');
     const statusFilter = document.getElementById('ceksenet-status-filter')?.value || 'all';
     let rows = getDBArray('cekSenetler');
 
     if (searchVal) {
         rows = rows.filter(record =>
-            normalizeLookupText(record.firma).includes(searchVal) ||
-            normalizeLookupText(record.belgeNo).includes(searchVal) ||
-            normalizeLookupText(record.banka).includes(searchVal) ||
-            normalizeLookupText(record.aciklama).includes(searchVal)
+            normalizeSearchText(record.firma).includes(searchVal) ||
+            normalizeSearchText(record.belgeNo).includes(searchVal) ||
+            normalizeSearchText(record.banka).includes(searchVal) ||
+            normalizeSearchText(record.aciklama).includes(searchVal)
         );
     }
 
@@ -13017,11 +13173,11 @@ function renderCashBank() {
     }
 
     if (movementBody) {
-        const search = normalizeLookupText(document.getElementById('cash-movements-search')?.value || '');
+        const search = normalizeSearchText(document.getElementById('cash-movements-search')?.value || '');
         let movements = [...getDBArray('kasaHareketleri')].reverse();
         if (search) {
             movements = movements.filter(item => [item.kasaAdi, item.aciklama, item.kaynak, item.tarih, item.tip]
-                .some(value => normalizeLookupText(value).includes(search)));
+                .some(value => normalizeSearchText(value).includes(search)));
         }
         window.pageCashMovements = window.pageCashMovements || 1;
         const itemsPerPage = getListPageSize('cash-movements');
@@ -13111,11 +13267,11 @@ window.confirmSettlement = function() {
 function renderPaymentPlans() {
     const tbody = document.getElementById('payment-plans-tbody');
     if (!tbody) return;
-    const search = normalizeLookupText(document.getElementById('payment-plans-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('payment-plans-search')?.value || '');
     let records = [...getDBArray('odemePlanlari')].sort((a, b) => parseTRDate(a.vadeTarihi) - parseTRDate(b.vadeTarihi));
     if (search) {
         records = records.filter(item => [item.firma, item.planNo, item.aciklama, item.vadeTarihi, item.durum, item.tip]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     window.pagePaymentPlans = window.pagePaymentPlans || 1;
     const itemsPerPage = getListPageSize('payment-plans');
@@ -13194,7 +13350,8 @@ window.openPaymentPlanModal = function(cariId = '', planId = '') {
     document.getElementById('modal-plan-title').textContent = plan ? 'Vade Planını Düzenle' : 'Vade Planı Ekle';
     document.getElementById('btn-plan-save').textContent = plan ? 'Değişiklikleri Kaydet' : 'Planı Kaydet';
     populateKasaOptions(plan?.kasaId || '');
-    if (plan?.kasaId) document.getElementById('input-plan-kasa').value = plan.kasaId;
+    // Nothing is chosen for a new plan; the account of the record opened before must not stay behind.
+    document.getElementById('input-plan-kasa').value = plan?.kasaId || '';
     refreshDateInputDisplay();
     openModal('modal-payment-plan');
 };
@@ -13732,7 +13889,7 @@ window.openCekSenetModal = function(id = '') {
     // parseTRDate('') is 01.01.1970; a record without a due date opens with an empty field instead.
     if (vadeEl) vadeEl.value = record ? (plainText(record.vadeTarihi) ? toDateInputValue(parseTRDate(record.vadeTarihi)) : '') : toDateInputValue(new Date());
     populateKasaOptions(record?.kasaId || '');
-    if (record?.kasaId) document.getElementById('input-ceksenet-kasa').value = record.kasaId;
+    document.getElementById('input-ceksenet-kasa').value = record?.kasaId || '';
     refreshDateInputDisplay();
     openModal('modal-ceksenet');
 };
@@ -14446,7 +14603,7 @@ function quickSaleCutInput(input, stock) {
 
 function addQuickSaleCutRow(piece={}, refresh=true) {
     const row=document.createElement('div');row.className='sheet-cut-row';
-    row.innerHTML='<label>En (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="en"></label><label>Boy (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="boy"></label><label>Adet<input class="form-control" type="number" min="1" step="1" data-field="quantity"></label><button type="button" class="btn btn-outline" aria-label="Kalan parçayı kaldır">×</button>';
+    row.innerHTML='<label>En (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="en" data-money="true"></label><label>Boy (mm)<input class="form-control" type="number" min="0.01" step="any" data-field="boy" data-money="true"></label><label>Adet<input class="form-control" type="number" min="1" step="1" data-field="quantity"></label><button type="button" class="btn btn-outline" aria-label="Kalan parçayı kaldır">×</button>';
     for(const key of ['en','boy','quantity'])row.querySelector(`[data-field="${key}"]`).value=piece[key] || (key==='quantity'?1:'');
     row.oninput=updateQuickSaleWeight;row.querySelector('button').onclick=()=>{row.remove();updateQuickSaleWeight();};document.getElementById('quick-sale-cut-rows').append(row);if(refresh)updateQuickSaleWeight();
 }
@@ -14504,11 +14661,11 @@ function updateQuickSaleWeight() {
 // Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
 
 function getFilteredExpensesForReport() {
-    const search = normalizeLookupText(document.getElementById('expenses-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('expenses-search')?.value || '');
     let rows = getDBArray('giderler');
     if (search) {
         rows = rows.filter(item => [item.kategori, item.aciklama, item.tarih, item.kasaAdi]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('expenses', rows);
 }
@@ -14667,7 +14824,7 @@ function syncPayrollExpense(record, previousRecord = null) {
 }
 
 function getPersonnelSearchText() {
-    return normalizeLookupText(document.getElementById('personnel-search')?.value || '');
+    return normalizeSearchText(document.getElementById('personnel-search')?.value || '');
 }
 
 function getPersonnelRowsForUI() {
@@ -14678,7 +14835,7 @@ function getPersonnelRowsForUI() {
         rows = getFilteredPersonnelPayrollForReport()
             .map(record => ({ ...record, personel: getPersonelById(record.personelId) }))
             .filter(record => {
-                const haystack = normalizeLookupText(`${record.personel?.ad || ''} ${record.personel?.gorev || ''} ${record.not || ''}`);
+                const haystack = normalizeSearchText(`${record.personel?.ad || ''} ${record.personel?.gorev || ''} ${record.not || ''}`);
                 return !search || haystack.includes(search);
             })
             .sort((a, b) => parseTRDate(monthToReportDate(b.donem)) - parseTRDate(monthToReportDate(a.donem)) || String(b.id).localeCompare(String(a.id)));
@@ -14688,7 +14845,7 @@ function getPersonnelRowsForUI() {
     rows = getDBArray('personeller')
         .filter(p => personnelTabFilter !== 'active' || p.durum !== 'Ayrıldı')
         .filter(p => {
-            const haystack = normalizeLookupText(`${p.ad || ''} ${p.gorev || ''} ${p.tel || ''}`);
+            const haystack = normalizeSearchText(`${p.ad || ''} ${p.gorev || ''} ${p.tel || ''}`);
             return !search || haystack.includes(search);
         })
         .sort((a, b) => String(a.ad || '').localeCompare(String(b.ad || ''), 'tr'));
@@ -15084,7 +15241,8 @@ function renderPersonnelStats() {
     const monthRecords = getDBArray('personelPuantajlari').filter(r => r.donem === currentMonth);
     const workDays = monthRecords.reduce((sum, r) => sum + (Number(r.geldiGun) || 0), 0);
     const totalPayroll = monthRecords.reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
-    const pending = monthRecords.filter(r => !r.odendi).reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
+    // An unpaid salary stays owed when the month changes.
+    const pending = getDBArray('personelPuantajlari').filter(r => !r.odendi).reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
 
     const setText = (id, value) => {
         const el = document.getElementById(id);
@@ -15497,7 +15655,7 @@ window.openGiderModal = function(id = '') {
     populateKasaOptions(gider?.kasaId || '');
     const cariSelect = document.getElementById('input-gider-cari');
     if (cariSelect) {
-        cariSelect.innerHTML = '<option value="">Cari bağlantısı yok</option>' + getDBArray('cariler').filter(c => !c.isPasif && c.systemRole !== 'retail').map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu || '-')})</option>`).join('');
+        cariSelect.innerHTML = '<option value="">Cari bağlantısı yok</option>' + getDBArray('cariler').filter(c => (!c.isPasif || String(c.id) === String(gider?.cariId || '')) && c.systemRole !== 'retail').map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu || '-')})</option>`).join('');
     }
     const set = (idValue, value) => { const el = document.getElementById(idValue); if (el) el.value = value ?? ''; };
     set('input-gider-id', gider?.id || '');
@@ -16619,7 +16777,7 @@ window.checkForUpdates = async function(options = {}) {
     setUpdateStatus('checking', 'Sürüm kontrol ediliyor', 'AK LAZER sürüm bilgisi doğrulanıyor...', { currentVersion: getVisibleAppVersion() });
     try {
         const response = await window.electronAPI.checkForUpdates();
-        try { localStorage.setItem(UPDATE_CHECK_LAST_KEY, String(Date.now())); } catch (_) {}
+        if (response?.success) try { localStorage.setItem(UPDATE_CHECK_LAST_KEY, String(Date.now())); } catch (_) {}
         if (!response?.success) {
             latestUpdateInfo = null;
             setUpdateStatus('error', 'Sürüm bilgisine ulaşılamadı', response?.error || 'İnternet bağlantısını kontrol edip tekrar deneyin.', {

@@ -323,6 +323,11 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
         throw new Error('Yedek dosyası geçerli bir veri objesi değil.');
     }
     assertNoBrokenNumbers(source);
+    // Looked at before migration, which stamps every object with a schema version.
+    const hasRecognizedBackupShape = DB_ARRAY_KEYS.some(key => Array.isArray(source[key]));
+    if (requireRecords && !hasRecognizedBackupShape) {
+        throw new Error('Yedek dosyasında tanınan AK LAZER veri yapısı bulunamadı.');
+    }
     const parsed = migrateDatabase(source);
 
     const normalized = JSON.parse(JSON.stringify(defaultDB));
@@ -365,13 +370,6 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     assertUniqueRecordIds(normalized);
     normalized.cariler.forEach(updateCariStatus);
 
-    const hasRecognizedBackupShape = parsed.schemaVersion !== undefined ||
-        DB_ARRAY_KEYS.some(key => Array.isArray(parsed[key])) ||
-        (parsed.ayarlar && typeof parsed.ayarlar === 'object' && !Array.isArray(parsed.ayarlar));
-    if (requireRecords && !hasRecognizedBackupShape) {
-        throw new Error('Yedek dosyasında tanınan AK LAZER veri yapısı bulunamadı.');
-    }
-
     return normalized;
 }
 
@@ -389,7 +387,8 @@ let persistenceErrorShown = false;
 
 // A failed save must stay on screen until a later save succeeds: a 5-second toast is easy to miss,
 // and every following save fails the same way while the user keeps working.
-function showPersistenceBanner(message) {
+// fileUnreadable: nothing of the user is in memory, so saving again or an emergency backup would only copy an empty program.
+function showPersistenceBanner(message, fileUnreadable = false) {
     if (typeof document === 'undefined' || !document?.body) return null;
     let banner = document.getElementById('persistence-error-banner');
     if (!banner) {
@@ -423,10 +422,11 @@ function showPersistenceBanner(message) {
     const text = banner.querySelector('.persistence-banner-text');
     text.replaceChildren();
     const title = document.createElement('strong');
-    title.textContent = 'Son değişiklikler diske kaydedilemedi.';
+    title.textContent = fileUnreadable ? 'Kayıtlarınız açılamadı.' : 'Son değişiklikler diske kaydedilemedi.';
     const detail = document.createElement('span');
-    detail.textContent = ` ${message} Sorun giderilene kadar yaptığınız değişiklikler uygulama kapanınca kaybolabilir. Kapatmadan önce "Acil Yedek Al" ile yedek alın.`;
+    detail.textContent = fileUnreadable ? ` ${message}` : ` ${message} Sorun giderilene kadar yaptığınız değişiklikler uygulama kapanınca kaybolabilir. Kapatmadan önce "Acil Yedek Al" ile yedek alın.`;
     text.append(title, detail);
+    banner.querySelector('.persistence-banner-actions').style.display = fileUnreadable ? 'none' : '';
     return banner;
 }
 
@@ -467,7 +467,10 @@ function reportPersistenceError(message) {
     if (typeof document === 'undefined' || !document) return;
     addLog(`Kalıcı kayıt hatası: ${message}`);
     // Success toasts shown for this change were optimistic; take them back.
-    document.querySelectorAll('#toast-region .app-toast.success').forEach(toast => toast.remove());
+    const removeSuccess = () => document?.querySelectorAll('#toast-region .app-toast.success, #toast-region .app-toast.impact').forEach(toast => toast.remove());
+    removeSuccess();
+    // The form that asked for this save shows its own message just after it returns.
+    setTimeout(() => { try { removeSuccess(); } catch (_) {} }, 0);
     showPersistenceBanner(message);
     if (persistenceErrorShown) return;
     persistenceErrorShown = true;
@@ -817,10 +820,15 @@ function hydrateDBFromFileIfNeeded() {
             startupHydrationPending = false;
             startupPersistenceBlocked = true;
             console.error('Dosya verisi yüklenemedi:', error);
+            // A message that fades away would leave an empty program behind that looks healthy.
             // The file itself may be fine: only the safety copy before the code migration could not be written.
-            alert(error.safetyBackupFailed
-                ? `DİKKAT: Veri dosyası okundu, ancak düzenleme öncesi güvenlik yedeği alınamadığı için veriler değiştirilmedi ve otomatik kayıt durduruldu.\n\n${error.message}\n\nBelgeler > AkLazerYedek klasörünün yazılabilir olduğunu ve diskte yer bulunduğunu kontrol edip uygulamayı yeniden başlatın. Yedek geri yüklemeniz gerekmez.`
-                : `DİKKAT: Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı.\n\n${error.message}\n\nAyarlar bölümünden sağlam bir yedek geri yükleyin.`);
+            const advice = error.safetyBackupFailed
+                ? 'Veri dosyası okundu, ancak düzenleme öncesi güvenlik yedeği alınamadığı için veriler değiştirilmedi ve otomatik kayıt durduruldu. Belgeler > AkLazerYedek klasörünün yazılabilir olduğunu ve diskte yer bulunduğunu kontrol edip uygulamayı yeniden başlatın. Yedek geri yüklemeniz gerekmez.'
+                : /EBUSY|EPERM|EACCES/.test(error.message || '')
+                    ? 'Veri dosyası şu anda okunamıyor; başka bir program kullanıyor olabilir. Üzerine yazılmadı. Yeni kayıt girmeyin, programı kapatıp yeniden açın.'
+                    : 'Kayıtlı veri dosyası okunamadı ve üzerine yazılmadı. Yeni kayıt girmeyin; Ayarlar bölümünden sağlam bir yedek geri yükleyin.';
+            showPersistenceBanner(`${advice} (${error.message})`, true);
+            alert(`DİKKAT: ${advice}\n\n${error.message}`);
             return { success: false, error: error.message };
         }
     })();

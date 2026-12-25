@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.15.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.15.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.15.0"></script>
-    <script src="app.js?v=1.15.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.15.1">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.15.1">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.15.1"></script>
+    <script src="app.js?v=1.15.1" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -122,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.15.0</strong>
+                <strong id="app-version">v1.15.1</strong>
             </div>
         </aside>
 
@@ -483,7 +483,7 @@
                             <div class="form-row" id="quote-kg-fields" style="display:none;">
                                 <div class="form-group">
                                     <label id="label-kg-amount">Ağırlık (KG)</label>
-                                    <input type="number" id="quote-kg-amount" class="form-control" min="0" step="0.01" placeholder="Örn: 150">
+                                    <input type="number" id="quote-kg-amount" class="form-control" min="0" step="0.01" placeholder="Örn: 150" oninput="calculateQuote()">
                                 </div>
                                 <div class="form-group">
                                     <label id="label-kg-price">KG Ücreti (₺)</label>
@@ -1780,11 +1780,11 @@
             <div class="form-row">
                 <div class="form-group">
                     <label>Fatura Tarihi *</label>
-                    <input type="date" id="input-fatura-tarih" class="form-control account-date-input">
+                    <input type="date" id="input-fatura-tarih" class="form-control account-date-input" onchange="updateInvoiceDueDate()">
                 </div>
                 <div class="form-group">
                     <label>Vade Tarihi</label>
-                    <input type="date" id="input-fatura-vade" class="form-control account-date-input">
+                    <input type="date" id="input-fatura-vade" class="form-control account-date-input" onchange="this.dataset.manual=this.value?'true':'false'">
                 </div>
             </div>
             <div class="form-group">
@@ -2032,11 +2032,11 @@
                 </div>
                 <div class="form-group">
                     <label>Miktar (Plaka)</label>
-                    <input type="number" id="input-duzenle-stok-miktar" class="form-control">
+                    <input type="number" id="input-duzenle-stok-miktar" oninput="syncEditedStockWeight()" class="form-control">
                 </div>
                 <div class="form-group">
                     <label>Ağırlık (KG) *</label>
-                    <input type="number" id="input-duzenle-stok-kg" class="form-control" min="0" step="0.01">
+                    <input type="number" id="input-duzenle-stok-kg" class="form-control" min="0" step="0.01" oninput="this.dataset.manual='true'">
                 </div>
             </div>
             <div class="form-row">
@@ -2152,11 +2152,11 @@
                     <section class="sheet-purchase-line" data-first="true">
                         <div class="sheet-purchase-line-heading"><strong>1. Sac</strong></div><p class="stock-code-hint" aria-live="polite"></p>
                         <div class="quick-sale-fields">
-                    <label class="quick-sale-wide">Sac cinsi / kalite<input id="sheet-purchase-material" class="form-control" maxlength="120" placeholder="ST37" oninput="updateSheetPurchaseSummary()"></label>
-                    <label>Kalınlık (mm)<input id="sheet-purchase-mm" class="form-control" type="number" min="0.01" step="any"></label>
-                    <label>Plaka adedi<input id="sheet-purchase-quantity" class="form-control" type="number" min="1" step="1"></label>
-                    <label>En (mm)<input id="sheet-purchase-en" class="form-control" type="number" min="0.01" step="any" placeholder="1500"></label>
-                    <label>Boy (mm)<input id="sheet-purchase-boy" class="form-control" type="number" min="0.01" step="any" placeholder="3000"></label>
+                    <label class="quick-sale-wide">Sac cinsi / kalite<input id="sheet-purchase-material" class="form-control" maxlength="120" placeholder="ST37" oninput="sheetPurchaseSizeChanged(this)"></label>
+                    <label>Kalınlık (mm)<input id="sheet-purchase-mm" class="form-control" type="number" min="0.01" step="any" oninput="sheetPurchaseSizeChanged(this)"></label>
+                    <label>Plaka adedi<input id="sheet-purchase-quantity" class="form-control" type="number" min="1" step="1" oninput="sheetPurchaseSizeChanged(this)"></label>
+                    <label>En (mm)<input id="sheet-purchase-en" class="form-control" type="number" min="0.01" step="any" placeholder="1500" oninput="sheetPurchaseSizeChanged(this)"></label>
+                    <label>Boy (mm)<input id="sheet-purchase-boy" class="form-control" type="number" min="0.01" step="any" placeholder="3000" oninput="sheetPurchaseSizeChanged(this)"></label>
                     <label>Toplam ağırlık (KG)<input id="sheet-purchase-weight" class="form-control" type="number" min="0.01" step="0.01" oninput="this.dataset.basis='manual';updateSheetPurchaseSummary()"></label>
                     <label>KG alış fiyatı (₺, KDV hariç)<input id="sheet-purchase-price" class="form-control" type="number" min="0.01" step="0.01" oninput="updateSheetPurchaseSummary()"></label>
                     <label>KDV<select id="sheet-purchase-tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label>
@@ -2790,7 +2790,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.15.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.15.1</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

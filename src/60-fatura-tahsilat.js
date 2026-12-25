@@ -26,11 +26,11 @@ function hasDuplicateInvoiceNo(value, options = {}) {
 }
 
 function getFilteredInvoicesForReport() {
-    const search = normalizeLookupText(document.getElementById('invoices-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('invoices-search')?.value || '');
     let rows = getDBArray('faturalar');
     if (search) {
         rows = rows.filter(item => [item.faturaNo, item.firma, item.aciklama, item.tarih, item.orderNo]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('invoices', rows);
 }
@@ -207,7 +207,12 @@ window.openInvoicePayment = function(id) {
     document.getElementById('input-islem-tipi').value = invoice.tur === 'kesilen' ? 'tahsilat' : 'odeme_yaptik';
     updateIslemTipiInfo();
     document.getElementById('input-islem-payment-invoice-id').value = String(invoice.id);
-    document.getElementById('input-islem-tutar').value = summary.remaining;
+    // A collection saved without choosing an invoice already pays part of it (see applyUnlinkedCollections), so only the rest is offered.
+    const open = invoice.tur === 'kesilen' ? getCollectionRows().find(row => row.invoice === invoice)?.payment.remaining ?? 0 : summary.remaining;
+    document.getElementById('input-islem-tutar').value = open > 0 ? open : '';
+    if (open < summary.remaining) showToast({ type: 'warning', duration: 9000, title: 'Bu cariden gelen başka tahsilat var', message: open > 0
+        ? `${formatCurrency(roundMoney(summary.remaining - open))} tutarında faturaya bağlanmamış tahsilat bu faturadan düşüldü; kalan ${formatCurrency(open)}.`
+        : 'Faturaya bağlanmamış tahsilatlar bu faturanın tamamını karşılıyor. Yeni bir ödeme aldıysanız tutarı yazın.' });
     document.getElementById('input-islem-aciklama').value = `${invoice.faturaNo} ${invoice.tur === 'kesilen' ? 'tahsilatı' : 'ödemesi'}`;
     updatePaymentInvoiceSummary();
     markModalFormClean('modal-islem');
@@ -535,7 +540,7 @@ window.showFaturaDetail = function(id) {
             </table>
             ${payment.legacy || f.paymentOpeningAmount !== undefined ? `<div class="form-group" style="margin-top:16px;">
                 <label for="invoice-history-paid">Önceki kayıtlarda ödenen toplam (₺)</label>
-                <input id="invoice-history-paid" class="form-control" type="number" min="${payment.linkedPaid}" max="${f.tutar}" step="0.01" value="${payment.paid ?? ''}">
+                <input id="invoice-history-paid" class="form-control" data-money="true" type="number" min="${payment.linkedPaid}" max="${f.tutar}" step="0.01" value="${payment.paid ?? ''}">
                 <p class="dashboard-muted-text">Ödeme geçmişini tamamlar. Cari ve kasa bakiyelerini değiştirmez; yeni tahsilat oluşturmaz.</p>
                 <button type="button" class="btn btn-outline" onclick="saveInvoicePaymentHistory(${f.id})">Ödeme Geçmişini Tamamla</button>
             </div>` : ''}
@@ -568,19 +573,41 @@ function getSelectedInvoiceModalOrder() {
     return orderId ? getDBArray('isEmirleri').find(order => order.id == orderId) : null;
 }
 
+// The due date follows the customer and the invoice date until it is written by hand.
+window.updateInvoiceDueDate = function() {
+    const cari = findCariByReference(document.getElementById('input-fatura-firma')?.value || '');
+    const invoiceDateEl = document.getElementById('input-fatura-tarih');
+    const dueDateEl = document.getElementById('input-fatura-vade');
+    if (!invoiceDateEl?.value || !dueDateEl || dueDateEl.dataset.manual === 'true') return;
+    const due = new Date(`${invoiceDateEl.value}T12:00:00`);
+    if (Number.isNaN(due.getTime())) return;
+    due.setDate(due.getDate() + Math.max(0, Number(cari?.vadeGun) || 0));
+    dueDateEl.value = toDateInputValue(due);
+    refreshDateInputDisplay();
+};
+
+function resetInvoiceForm() {
+    ['no', 'firma', 'order', 'aciklama', 'matrah', 'kdv-tutari', 'tutar', 'seri', 'vergi-no', 'tarih', 'vade'].forEach(name => { document.getElementById(`input-fatura-${name}`).value = ''; });
+    // The next invoice starts from today and the default rate, not from the previous invoice's values.
+    document.getElementById('input-fatura-kdv-orani').value = '20';
+    document.getElementById('input-fatura-odeme-durumu').value = 'odenmedi';
+    ['matrah', 'kdv-orani', 'tutar'].forEach(name => {
+        const element = document.getElementById(`input-fatura-${name}`);
+        element.readOnly = false;
+        element.classList.remove('form-control-readonly');
+    });
+    delete document.getElementById('input-fatura-tutar').dataset.invoiceOrderId;
+    delete document.getElementById('input-fatura-aciklama').dataset.invoiceOrderDescription;
+    delete document.getElementById('input-fatura-vade').dataset.manual;
+    resetAttachmentInputs('input-fatura-ek', 'input-fatura-ek-not');
+}
+
 window.populateInvoiceOrderOptions = function() {
     const tur = document.getElementById('input-fatura-tur')?.value || invoiceTabFilter;
     const firmaId = document.getElementById('input-fatura-firma')?.value || '';
     const orderSelect = document.getElementById('input-fatura-order');
     const helper = document.getElementById('fatura-order-helper');
-    const cari = firmaId && firmaId !== 'internal' ? findCariByReference(firmaId) : null;
-    const invoiceDateEl = document.getElementById('input-fatura-tarih');
-    const dueDateEl = document.getElementById('input-fatura-vade');
-    if (cari && invoiceDateEl?.value && dueDateEl) {
-        const due = new Date(`${invoiceDateEl.value}T12:00:00`);
-        due.setDate(due.getDate() + Math.max(0, Number(cari.vadeGun) || 0));
-        dueDateEl.value = toDateInputValue(due);
-    }
+    updateInvoiceDueDate();
     if (!orderSelect) return;
 
     const previousValue = orderSelect.value;
@@ -623,6 +650,10 @@ window.applyInvoiceOrderSelection = function() {
         baseEl.readOnly = Boolean(linkedOrder);
         baseEl.classList.toggle('form-control-readonly', Boolean(linkedOrder));
     }
+    if (rateEl) {
+        rateEl.readOnly = Boolean(linkedOrder);
+        rateEl.classList.toggle('form-control-readonly', Boolean(linkedOrder));
+    }
 
     if (linkedOrder) {
         const linkedTaxRate = linkedOrder.taxRate == null ? 20 : Math.max(0, Number(linkedOrder.taxRate) || 0);
@@ -657,15 +688,26 @@ window.updateInvoiceTaxPreview = function(source = 'matrah') {
     const taxEl = document.getElementById('input-fatura-kdv-tutari');
     const totalEl = document.getElementById('input-fatura-tutar');
     if (!baseEl || !rateEl || !taxEl || !totalEl) return { matrah: 0, kdvOrani: 0, kdvTutari: 0, tutar: 0 };
+    // The box being typed in is left alone: rewriting it on every key turned 1500,50 into 50.
+    const show = (element, value) => { if (element !== document.activeElement) element.value = value; };
+    const linkedOrder = document.getElementById('input-fatura-tur')?.value === 'kesilen' ? getSelectedInvoiceModalOrder() : null;
+    if (linkedOrder) {
+        // The invoice of a finished job is exactly the job's own amounts, kuruş included.
+        const amounts = getOrderStatementAmounts(linkedOrder);
+        const tutar = roundMoney(linkedOrder.total), matrah = roundMoney(linkedOrder.subTotal ?? amounts.subTotal), kdvTutari = roundMoney(tutar - matrah);
+        const kdvOrani = linkedOrder.taxRate == null ? 20 : Math.max(0, Number(linkedOrder.taxRate) || 0);
+        baseEl.value = matrah; rateEl.value = kdvOrani; taxEl.value = kdvTutari; totalEl.value = tutar;
+        return { matrah, kdvOrani, kdvTutari, tutar };
+    }
     const rate = Math.max(0, Math.min(100, Number(rateEl.value) || 0));
-    let base = Math.max(0, Number(baseEl.value) || 0);
-    let total = Math.max(0, Number(totalEl.value) || 0);
+    let base = Math.max(0, parseTRAmount(baseEl.value) || 0);
+    let total = Math.max(0, parseTRAmount(totalEl.value) || 0);
     if (source === 'total' && total > 0) base = roundMoney(total / (1 + rate / 100));
-    else total = roundMoney(base * (1 + rate / 100));
+    else { base = roundMoney(base); total = roundMoney(base + roundMoney(base * rate / 100)); }
     const tax = roundMoney(total - base);
-    baseEl.value = base ? roundMoney(base) : '';
+    show(baseEl, base ? roundMoney(base) : '');
     taxEl.value = tax ? tax : '0';
-    totalEl.value = total ? total : '';
+    show(totalEl, total ? roundMoney(total) : '');
     return { matrah: roundMoney(base), kdvOrani: rate, kdvTutari: tax, tutar: roundMoney(total) };
 };
 
@@ -688,6 +730,7 @@ window.updateInvoiceModalMode = function() {
 };
 
 window.openFaturaModal = function() {
+    resetInvoiceForm();
     const turSelect = document.getElementById('input-fatura-tur');
     const turContainer = turSelect?.closest('.form-group');
     if (turSelect) {
@@ -740,8 +783,8 @@ window.saveFatura = function() {
         if (!validateModalFields('modal-fatura', [
             { id: 'input-fatura-firma', test: value => !!value && value !== 'internal', message: 'Gerçek bir cari seçin.' },
             { id: 'input-fatura-tarih', test: value => !!value, message: 'Fatura tarihini seçin.' },
-            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
-            { id: 'input-fatura-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
+            { id: 'input-fatura-matrah', test: value => parseTRAmount(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
+            { id: 'input-fatura-tutar', test: value => parseTRAmount(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
         ])) return;
         if (!firmaId) return;
         if (tur !== 'kesilen' && !enteredFaturaNo) {
@@ -809,6 +852,8 @@ window.saveFatura = function() {
                 : (aciklama || (tur === 'kesilen' ? 'Kesilen fatura cari borca işlendi' : 'Alınan fatura cari borca işlendi')),
             faturaNo: faturaNo,
             faturaId: faturaId,
+            // The account shows the invoice on its own date, not on the day it was typed in.
+            tarih: getIslemDateTime(faturaTarihiInput),
             tutar: tutar,
             bakiyeDegisimi: bakiyeDegisimi,
             orderId: linkedOrder?.id || null,
@@ -833,25 +878,7 @@ window.saveFatura = function() {
         renderInvoices();
 
         // Formu temizle
-        document.getElementById('input-fatura-no').value = '';
-        document.getElementById('input-fatura-firma').value = '';
-        document.getElementById('input-fatura-order').value = '';
-        document.getElementById('input-fatura-aciklama').value = '';
-        document.getElementById('input-fatura-matrah').value = '';
-        document.getElementById('input-fatura-kdv-tutari').value = '';
-        document.getElementById('input-fatura-tutar').value = '';
-        document.getElementById('input-fatura-tutar').readOnly = false;
-        document.getElementById('input-fatura-tutar').classList.remove('form-control-readonly');
-        delete document.getElementById('input-fatura-tutar').dataset.invoiceOrderId;
-        delete document.getElementById('input-fatura-aciklama').dataset.invoiceOrderDescription;
-        document.getElementById('input-fatura-seri').value = '';
-        document.getElementById('input-fatura-vergi-no').value = '';
-        document.getElementById('input-fatura-odeme-durumu').value = 'odenmedi';
-        // The next invoice starts from today and the default rate, not from the previous invoice's values.
-        document.getElementById('input-fatura-tarih').value = '';
-        document.getElementById('input-fatura-vade').value = '';
-        document.getElementById('input-fatura-kdv-orani').value = '20';
-        resetAttachmentInputs('input-fatura-ek', 'input-fatura-ek-not');
+        resetInvoiceForm();
 
         showImpactSummary('Fatura kaydedildi', [
             { label: 'Cari', value: bakiyeDegisimi }

@@ -235,7 +235,7 @@ function getDeliverySlipLines(order) {
 function getDeliverySlipRowHTML({ ad = '', miktar = '', birim = 'adet' } = {}) {
     return `<div class="delivery-slip-row" data-slip-line>
         <input type="text" class="form-control" data-field="ad" maxlength="120" aria-label="Parça veya ürün" placeholder="Parça veya ürün adı" value="${escapeHTML(ad)}">
-        <input type="number" class="form-control" data-field="miktar" min="0" step="any" aria-label="Miktar" placeholder="Miktar" value="${escapeHTML(miktar)}" oninput="updateDeliverySlipTotal()">
+        <input type="text" inputmode="decimal" autocomplete="off" class="form-control" data-field="miktar" data-money="true" aria-label="Miktar" placeholder="Miktar" value="${escapeHTML(formatMoneyInput(miktar))}" oninput="updateDeliverySlipTotal()">
         <select class="form-control" data-field="birim" aria-label="Birim" onchange="updateDeliverySlipTotal()">${DELIVERY_SLIP_UNITS.map(unit => `<option value="${unit}"${unit === birim ? ' selected' : ''}>${unit}</option>`).join('')}</select>
         <button type="button" class="btn btn-outline" aria-label="Satırı sil" title="Satırı sil" onclick="removeDeliverySlipLine(this)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
     </div>`;
@@ -244,7 +244,7 @@ function getDeliverySlipRowHTML({ ad = '', miktar = '', birim = 'adet' } = {}) {
 function readDeliverySlipLines() {
     return [...document.querySelectorAll('#delivery-slip-lines [data-slip-line]')].map(row => {
         const value = field => row.querySelector(`[data-field="${field}"]`).value;
-        return { ad: plainText(value('ad')), miktar: plainText(value('miktar')) === '' ? 0 : Number(value('miktar')), birim: value('birim') };
+        return { ad: plainText(value('ad')), miktar: plainText(value('miktar')) === '' ? 0 : parseTRAmount(value('miktar')), birim: value('birim') };
     }).filter(line => line.ad || line.miktar);
 }
 

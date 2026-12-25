@@ -93,16 +93,16 @@ function hasDuplicateCekSenetNo(value, excludeId = null, bank = '') {
 }
 
 function getFilteredCekSenetlerForReport() {
-    const searchVal = normalizeLookupText(document.getElementById('ceksenet-search')?.value || '');
+    const searchVal = normalizeSearchText(document.getElementById('ceksenet-search')?.value || '');
     const statusFilter = document.getElementById('ceksenet-status-filter')?.value || 'all';
     let rows = getDBArray('cekSenetler');
 
     if (searchVal) {
         rows = rows.filter(record =>
-            normalizeLookupText(record.firma).includes(searchVal) ||
-            normalizeLookupText(record.belgeNo).includes(searchVal) ||
-            normalizeLookupText(record.banka).includes(searchVal) ||
-            normalizeLookupText(record.aciklama).includes(searchVal)
+            normalizeSearchText(record.firma).includes(searchVal) ||
+            normalizeSearchText(record.belgeNo).includes(searchVal) ||
+            normalizeSearchText(record.banka).includes(searchVal) ||
+            normalizeSearchText(record.aciklama).includes(searchVal)
         );
     }
 
@@ -217,11 +217,11 @@ function renderCashBank() {
     }
 
     if (movementBody) {
-        const search = normalizeLookupText(document.getElementById('cash-movements-search')?.value || '');
+        const search = normalizeSearchText(document.getElementById('cash-movements-search')?.value || '');
         let movements = [...getDBArray('kasaHareketleri')].reverse();
         if (search) {
             movements = movements.filter(item => [item.kasaAdi, item.aciklama, item.kaynak, item.tarih, item.tip]
-                .some(value => normalizeLookupText(value).includes(search)));
+                .some(value => normalizeSearchText(value).includes(search)));
         }
         window.pageCashMovements = window.pageCashMovements || 1;
         const itemsPerPage = getListPageSize('cash-movements');
@@ -311,11 +311,11 @@ window.confirmSettlement = function() {
 function renderPaymentPlans() {
     const tbody = document.getElementById('payment-plans-tbody');
     if (!tbody) return;
-    const search = normalizeLookupText(document.getElementById('payment-plans-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('payment-plans-search')?.value || '');
     let records = [...getDBArray('odemePlanlari')].sort((a, b) => parseTRDate(a.vadeTarihi) - parseTRDate(b.vadeTarihi));
     if (search) {
         records = records.filter(item => [item.firma, item.planNo, item.aciklama, item.vadeTarihi, item.durum, item.tip]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     window.pagePaymentPlans = window.pagePaymentPlans || 1;
     const itemsPerPage = getListPageSize('payment-plans');
@@ -394,7 +394,8 @@ window.openPaymentPlanModal = function(cariId = '', planId = '') {
     document.getElementById('modal-plan-title').textContent = plan ? 'Vade Planını Düzenle' : 'Vade Planı Ekle';
     document.getElementById('btn-plan-save').textContent = plan ? 'Değişiklikleri Kaydet' : 'Planı Kaydet';
     populateKasaOptions(plan?.kasaId || '');
-    if (plan?.kasaId) document.getElementById('input-plan-kasa').value = plan.kasaId;
+    // Nothing is chosen for a new plan; the account of the record opened before must not stay behind.
+    document.getElementById('input-plan-kasa').value = plan?.kasaId || '';
     refreshDateInputDisplay();
     openModal('modal-payment-plan');
 };
@@ -932,7 +933,7 @@ window.openCekSenetModal = function(id = '') {
     // parseTRDate('') is 01.01.1970; a record without a due date opens with an empty field instead.
     if (vadeEl) vadeEl.value = record ? (plainText(record.vadeTarihi) ? toDateInputValue(parseTRDate(record.vadeTarihi)) : '') : toDateInputValue(new Date());
     populateKasaOptions(record?.kasaId || '');
-    if (record?.kasaId) document.getElementById('input-ceksenet-kasa').value = record.kasaId;
+    document.getElementById('input-ceksenet-kasa').value = record?.kasaId || '';
     refreshDateInputDisplay();
     openModal('modal-ceksenet');
 };

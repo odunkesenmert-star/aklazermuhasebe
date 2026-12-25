@@ -349,26 +349,26 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
 }
 
 function getFilteredOrdersForReport() {
-    const search = normalizeLookupText(document.getElementById('orders-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('orders-search')?.value || '');
     let rows = getDBArray('isEmirleri');
     if (search) {
         rows = rows.filter(item => [item.orderNo, item.customerName, item.description, item.durum, item.quoteNo]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('orders', filterOrdersByStage(rows));
 }
 
 function getFilteredProfitabilityOrders() {
-    const search = normalizeLookupText(document.getElementById('profitability-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('profitability-search')?.value || '');
     const scope = document.getElementById('profitability-status-filter')?.value || 'delivered';
     let rows = filterByReportDate('profitability', getDBArray('isEmirleri'))
         .filter(order => order.durum !== 'İptal');
 
     if (search) {
         rows = rows.filter(order =>
-            normalizeLookupText(order.orderNo).includes(search) ||
-            normalizeLookupText(order.customerName).includes(search) ||
-            normalizeLookupText(order.description).includes(search)
+            normalizeSearchText(order.orderNo).includes(search) ||
+            normalizeSearchText(order.customerName).includes(search) ||
+            normalizeSearchText(order.description).includes(search)
         );
     }
 
@@ -379,11 +379,11 @@ function getFilteredProfitabilityOrders() {
 }
 
 function getFilteredQuotesForReport() {
-    const search = normalizeLookupText(document.getElementById('quotes-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('quotes-search')?.value || '');
     let rows = getDBArray('teklifler');
     if (search) {
         rows = rows.filter(item => [item.teklifNo, item.customerName, item.description, item.durum]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('quotes', rows);
 }
@@ -538,11 +538,16 @@ function createQuoteRecord(quoteData) {
 function convertQuoteToOrder(quote) {
     if (!quote) return null;
     if (quote.orderId) {
-        alert('Bu teklif daha önce iş emrine dönüştürülmüş.');
+        alert('Bu teklif daha önce iş emrine dönüştürülmüş. Aynı iş tekrar yapılacaksa teklif detayındaki “Aynısından Yeni Teklif” düğmesini kullanın.');
         return null;
     }
     if (quote.durum === 'Reddedildi') {
-        alert('Reddedilen teklif iş emrine çevrilemez. Müşteri kabul ettiyse önce teklifi Revize olarak işaretleyin.');
+        alert('Reddedilen teklif iş emrine çevrilemez. Müşteri kabul ettiyse önce teklif detayından “Yeniden Aç” düğmesine basın.');
+        return null;
+    }
+
+    if (String(quote.customerId) !== 'internal' && getDBArray('cariler').find(cari => String(cari.id) === String(quote.customerId))?.isPasif) {
+        alert('Bu cari pasif durumda. İş emri açmak için önce Cariler bölümünden cariyi aktif yapın.');
         return null;
     }
 
@@ -1099,6 +1104,14 @@ window.printCurrentQuote = function() {
     printQuoteDocument(quoteData);
 };
 
+// The same job again: the form is filled from the old quote, but it is saved as a new one.
+window.loadQuoteAsNew = function(id) {
+    loadQuote(id);
+    activeQuoteId = null;
+    activeQuoteFingerprint = '';
+    updateQuoteFormHeading();
+};
+
 window.printQuoteById = function(id) {
     const quote = db.teklifler.find(q => q.id === id);
     if (!quote) return alert('Yazdırılacak teklif bulunamadı.');
@@ -1122,9 +1135,11 @@ window.loadQuote = function(id) {
     // An auto-filled description is left empty so it follows later changes to the machine names.
     document.getElementById('quote-description').value = machineLines.length || quoteItems.length ? getRecordSubject(quote) : (quote.description || '');
     document.getElementById('quote-minutes').value = quote.minutes || 0;
-    document.getElementById('quote-rate').value = quote.rate || 120;
+    // Line quotes store 0 for prices they do not use; only a one-type quote can really mean 0.
+    const oneType = !['items', 'lines'].includes(getQuoteOperationMeta(quote.islemTipi).pricing);
+    document.getElementById('quote-rate').value = oneType ? quote.rate ?? 120 : 120;
     document.getElementById('quote-kg-amount').value = quote.kgAmount || 0;
-    document.getElementById('quote-kg-price').value = quote.kgPrice || 50;
+    document.getElementById('quote-kg-price').value = oneType ? quote.kgPrice ?? 50 : 50;
     
     // Keep the saved material selectable even when this order consumed it.
     updateQuoteMaterials(quote.stokId);
@@ -1282,7 +1297,7 @@ window.showQuoteDetail = function(id) {
     const orderAction = q.orderNo
         ? `<button class="btn btn-outline quote-detail-primary-action" type="button" ${linkedOrder ? `onclick="closeModal('modal-quote-detail'); openOrderHistory(${linkedOrder.id})"` : 'disabled'}><i class="fa-solid fa-circle-check"></i><span>${linkedOrder ? 'İş Emrini Aç' : 'İş emri oluşturuldu'}<small>${escapeHTML(q.orderNo)}</small></span></button>`
         : q.durum === 'Reddedildi'
-            ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Çevirmek için önce Revize edin</small></span></button>`
+            ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Müşteri kabul ettiyse aşağıdan yeniden açın</small></span></button>`
             : `<button class="btn btn-primary quote-detail-primary-action" type="button" onclick="approveSavedQuoteAsOrder(${q.id})"><i class="fa-solid fa-check"></i><span>İş Emrine Çevir<small>Onayla ve üretime aktar</small></span></button>`;
 
     const html = `
@@ -1312,12 +1327,13 @@ window.showQuoteDetail = function(id) {
             <div class="quote-detail-actions">
                 ${orderAction}
                 <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Düzenle</button>
+                ${q.orderId ? `<button class="btn btn-outline" type="button" onclick="loadQuoteAsNew(${q.id}); closeModal('modal-quote-detail');"><i class="fa-regular fa-copy"></i> Aynısından Yeni Teklif</button>` : ''}
                 ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Satır Satır Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
                 <span>Durumu güncelle</span>
-                ${q.durum === 'Reddedildi' ? '' : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
+                ${q.durum === 'Reddedildi' ? `<button class="btn btn-outline" type="button" onclick="setQuoteStatus(${q.id}, 'Revize Edildi'); showQuoteDetail(${q.id})"><i class="fa-solid fa-rotate-left"></i> Yeniden Aç</button>` : `<button class="btn btn-danger" type="button" onclick="setQuoteStatus(${q.id}, 'Reddedildi')"><i class="fa-solid fa-ban"></i> Reddet</button>`}
             </div>`}
         </div>`;
     
@@ -1999,7 +2015,7 @@ function getQuoteMachineLineHTML(line = {}) {
     // A fixed-price line keeps no costs; switching it to cost mode starts from the default labour rate.
     const costValue = field => byCost ? value(field) : '';
     const laborRate = byCost ? value('laborRate') : escapeHTML(getProfitabilitySettings().iscilikSaatMaliyeti);
-    const numberInput = (field, label, attributes, current) => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="number" id="${id}-${field}" class="form-control" data-field="${field}" ${attributes} value="${current}" oninput="calculateQuote()"></div>`;
+    const numberInput = (field, label, attributes, current) => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="number" id="${id}-${field}" class="form-control" data-field="${field}"${['unitPrice', 'partsCost', 'laborRate'].includes(field) ? ' data-money="true"' : ''} ${attributes} value="${current}" oninput="calculateQuote()"></div>`;
     return `<div class="quote-machine-line" data-machine-line>
         <div class="quote-machine-line-head">
             <span class="quote-machine-line-index" aria-hidden="true"></span>
@@ -2025,14 +2041,15 @@ function readQuoteMachineLines() {
     return [...document.querySelectorAll('#quote-machine-lines [data-machine-line]')].map(row => {
         const field = name => row.querySelector(`[data-field="${name}"]`)?.value ?? '';
         const number = name => plainText(field(name)) === '' ? 0 : Number(field(name));
+        const money = name => plainText(field(name)) === '' ? 0 : parseTRAmount(field(name));
         return {
             name: plainText(field('name')),
             quantity: number('quantity'),
             mode: field('mode') === 'cost' ? 'cost' : 'fixed',
-            unitPrice: number('unitPrice'),
-            partsCost: number('partsCost'),
+            unitPrice: money('unitPrice'),
+            partsCost: money('partsCost'),
             laborHours: number('laborHours'),
-            laborRate: number('laborRate'),
+            laborRate: money('laborRate'),
             marginPercent: number('marginPercent')
         };
     });

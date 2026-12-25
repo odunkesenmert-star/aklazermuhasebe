@@ -2,11 +2,11 @@
 // Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
 
 function getFilteredExpensesForReport() {
-    const search = normalizeLookupText(document.getElementById('expenses-search')?.value || '');
+    const search = normalizeSearchText(document.getElementById('expenses-search')?.value || '');
     let rows = getDBArray('giderler');
     if (search) {
         rows = rows.filter(item => [item.kategori, item.aciklama, item.tarih, item.kasaAdi]
-            .some(value => normalizeLookupText(value).includes(search)));
+            .some(value => normalizeSearchText(value).includes(search)));
     }
     return filterByReportDate('expenses', rows);
 }
@@ -165,7 +165,7 @@ function syncPayrollExpense(record, previousRecord = null) {
 }
 
 function getPersonnelSearchText() {
-    return normalizeLookupText(document.getElementById('personnel-search')?.value || '');
+    return normalizeSearchText(document.getElementById('personnel-search')?.value || '');
 }
 
 function getPersonnelRowsForUI() {
@@ -176,7 +176,7 @@ function getPersonnelRowsForUI() {
         rows = getFilteredPersonnelPayrollForReport()
             .map(record => ({ ...record, personel: getPersonelById(record.personelId) }))
             .filter(record => {
-                const haystack = normalizeLookupText(`${record.personel?.ad || ''} ${record.personel?.gorev || ''} ${record.not || ''}`);
+                const haystack = normalizeSearchText(`${record.personel?.ad || ''} ${record.personel?.gorev || ''} ${record.not || ''}`);
                 return !search || haystack.includes(search);
             })
             .sort((a, b) => parseTRDate(monthToReportDate(b.donem)) - parseTRDate(monthToReportDate(a.donem)) || String(b.id).localeCompare(String(a.id)));
@@ -186,7 +186,7 @@ function getPersonnelRowsForUI() {
     rows = getDBArray('personeller')
         .filter(p => personnelTabFilter !== 'active' || p.durum !== 'Ayrıldı')
         .filter(p => {
-            const haystack = normalizeLookupText(`${p.ad || ''} ${p.gorev || ''} ${p.tel || ''}`);
+            const haystack = normalizeSearchText(`${p.ad || ''} ${p.gorev || ''} ${p.tel || ''}`);
             return !search || haystack.includes(search);
         })
         .sort((a, b) => String(a.ad || '').localeCompare(String(b.ad || ''), 'tr'));
@@ -582,7 +582,8 @@ function renderPersonnelStats() {
     const monthRecords = getDBArray('personelPuantajlari').filter(r => r.donem === currentMonth);
     const workDays = monthRecords.reduce((sum, r) => sum + (Number(r.geldiGun) || 0), 0);
     const totalPayroll = monthRecords.reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
-    const pending = monthRecords.filter(r => !r.odendi).reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
+    // An unpaid salary stays owed when the month changes.
+    const pending = getDBArray('personelPuantajlari').filter(r => !r.odendi).reduce((sum, r) => sum + roundMoney(r.netMaas || 0), 0);
 
     const setText = (id, value) => {
         const el = document.getElementById(id);
@@ -995,7 +996,7 @@ window.openGiderModal = function(id = '') {
     populateKasaOptions(gider?.kasaId || '');
     const cariSelect = document.getElementById('input-gider-cari');
     if (cariSelect) {
-        cariSelect.innerHTML = '<option value="">Cari bağlantısı yok</option>' + getDBArray('cariler').filter(c => !c.isPasif && c.systemRole !== 'retail').map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu || '-')})</option>`).join('');
+        cariSelect.innerHTML = '<option value="">Cari bağlantısı yok</option>' + getDBArray('cariler').filter(c => (!c.isPasif || String(c.id) === String(gider?.cariId || '')) && c.systemRole !== 'retail').map(c => `<option value="${c.id}">${escapeHTML(c.adi)} (${escapeHTML(c.kodu || '-')})</option>`).join('');
     }
     const set = (idValue, value) => { const el = document.getElementById(idValue); if (el) el.value = value ?? ''; };
     set('input-gider-id', gider?.id || '');
