@@ -771,16 +771,16 @@ setTimeout(() => {
     dom.window.renderProfitability();
     dom.window.printList('profitability');
     const profitabilityPrint = dom.window.document.querySelector('.print-preview-frame')?.srcdoc || '';
-    assert(profitabilityPrint.includes('Şirket İçi İş Emri Kârlılık Raporu') && profitabilityPrint.includes('Brüt Kâr'), "Internal profitability report includes cost and profit columns.");
-    assert(profitabilityPrint.includes('Net Satış') && profitabilityPrint.includes('Ortalama Kâr Marjı'), "Profitability print includes the management summary cards.");
+    assert(profitabilityPrint.includes('Şirket İçi İş Emri Kârlılık Raporu') && profitabilityPrint.includes('Kâr Oranı'), "Internal profitability report includes cost and profit columns.");
+    assert(profitabilityPrint.includes('Net Satış') && profitabilityPrint.includes('Ortalama Kâr Oranı'), "Profitability print includes the management summary cards.");
     assert(profitabilityPrint.includes('size: A4 landscape') && dom.window.document.getElementById('print-preview-overlay')?.dataset.orientation === 'landscape', "Wide profitability report opens in landscape A4 preview.");
 
     dom.window.printOrderStatement(1702);
     const customerOrderPrint = dom.window.document.querySelector('.print-preview-frame')?.srcdoc || '';
-    assert(!customerOrderPrint.includes('Brüt Kâr') && !customerOrderPrint.includes('Kâr Marjı') && !customerOrderPrint.includes('Toplam Maliyet'), "Customer-facing work order print hides internal profitability data.");
+    assert(!customerOrderPrint.includes('Kâr') && !customerOrderPrint.includes('Toplam Maliyet'), "Customer-facing work order print hides internal profitability data.");
     dom.window.printQuoteDocument(db.isEmirleri[0]);
     const customerQuotePrint = dom.window.document.querySelector('.print-preview-frame')?.srcdoc || '';
-    assert(!customerQuotePrint.includes('Brüt Kâr') && !customerQuotePrint.includes('Kâr Marjı') && !customerQuotePrint.includes('Toplam Maliyet'), "Customer-facing quote print hides internal profitability data.");
+    assert(!customerQuotePrint.includes('Kâr') && !customerQuotePrint.includes('Toplam Maliyet'), "Customer-facing quote print hides internal profitability data.");
     assert(customerQuotePrint.includes('Fiyat Teklifi') && customerQuotePrint.includes('15 gün geçerlidir'), "Customer-facing quote print uses the requested title and validity statement.");
     assert(!customerQuotePrint.includes('Teklif No: Taslak') && !customerQuotePrint.includes('Ad Soyad'), "Draft quote print hides the empty document number and name-surname prompts.");
     assert(customerQuotePrint.includes('Müşteri Onayı') && customerQuotePrint.includes('Bu teklifi yukarıdaki koşullarla kabul ediyoruz.'), "Quote print includes the approved customer acceptance box.");
@@ -846,7 +846,7 @@ setTimeout(() => {
     assert(dom.window.eval("getReservedStockQuantity(window.__reservedStock.id, 'miktar')") === 4, "Approved work order reserves its required plate quantity.");
     assert(dom.window.eval("getAvailableStockQuantity(window.__reservedStock, 'miktar')") === 1, "Available stock excludes quantities reserved by active work orders.");
     const selectedMaterialOption = dom.window.document.querySelector('#quote-material option:checked');
-    assert(selectedMaterialOption && selectedMaterialOption.textContent.includes('Kullanılabilir: 1'), "Quote material list refreshes the available quantity immediately after reservation.");
+    assert(selectedMaterialOption && selectedMaterialOption.textContent.includes('Boşta: 1'), "Quote material list refreshes the available quantity immediately after reservation.");
 
     const overbookQuote = {
         id: 1803,

@@ -511,18 +511,18 @@ function enhanceInnerPageActions() {
 }
 
 const INNER_PAGE_LAYOUTS = Object.freeze({
-    quicksales: { category: 'Finans', title: 'Hızlı Satış', description: 'Peşin satışları müşteri kartı açmadan kaydedin, tahsilat ve stok hareketlerini birlikte takip edin.', context: 'Satış · Tahsilat · Stok', icon: 'fa-bolt', accent: '37, 99, 235' },
+    quicksales: { category: 'Para İşleri', title: 'Hızlı Satış', description: 'Peşin satışları müşteri kartı açmadan kaydedin, tahsilat ve stok hareketlerini birlikte takip edin.', context: 'Satış · Tahsilat · Stok', icon: 'fa-bolt', accent: '37, 99, 235' },
     quotation: {
-        category: 'Operasyon',
-        title: 'Teklif Merkezi',
+        category: 'Üretim ve Satış',
+        title: 'Teklifler',
         description: 'Satırları listeden seçin ya da kendiniz yazın; teklifi iş emrine dönüştürün.',
         context: 'Hesapla · Kaydet · Onayla',
         icon: 'fa-file-invoice-dollar',
         accent: '255, 51, 102'
     },
-    infoslips: { category: 'Operasyon', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
+    infoslips: { category: 'Üretim ve Satış', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
     orders: {
-        category: 'Operasyon',
+        category: 'Üretim ve Satış',
         title: 'İş Emirleri',
         description: 'Onaylanan işleri üretimden teslimata kadar tek akışta izleyin.',
         context: 'Planla · Üret · Teslim et',
@@ -530,39 +530,39 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         accent: '76, 201, 240'
     },
     accounts: {
-        category: 'Finans',
-        title: 'Cari Hesaplar',
+        category: 'Para İşleri',
+        title: 'Cariler',
         description: 'Müşteri ve tedarikçi bakiyelerini, vadeleri ve tahsilat geçmişini yönetin.',
         context: 'Bakiye · Tahsilat · Vade',
         icon: 'fa-users',
         accent: '6, 214, 160'
     },
     inventory: {
-        category: 'Operasyon',
-        title: 'Stok ve Malzeme',
-        description: 'Fiziki stok, rezervasyon, kullanılabilir miktar ve hareketleri birlikte görün.',
-        context: 'Stok · Rezervasyon · Hareket',
+        category: 'Üretim ve Satış',
+        title: 'Stoklar',
+        description: 'Eldeki sacları, işlere ayrılanları ve boşta kalanları birlikte görün.',
+        context: 'Stok · Ayrılan · Hareket',
         icon: 'fa-boxes-stacked',
         accent: '255, 209, 102'
     },
     scraps: {
-        category: 'Operasyon',
-        title: 'Kalan Parça ve Hurda',
+        category: 'Üretim ve Satış',
+        title: 'Kalan Parça / Hurda',
         description: 'Yeniden kullanılabilir parçaları ölçü, sahiplik ve tarih bilgisiyle takip edin.',
         context: 'Parça · Sahiplik · Ölçü',
         icon: 'fa-recycle',
         accent: '6, 214, 160'
     },
     expenses: {
-        category: 'Finans',
-        title: 'Gider Yönetimi',
+        category: 'Para İşleri',
+        title: 'Giderler',
         description: 'İşletme giderlerini kategorileri ve ödeme kaynaklarıyla kontrollü kaydedin.',
         context: 'Kategori · Ödeme · Takip',
         icon: 'fa-money-bill-wave',
         accent: '239, 71, 111'
     },
     collections: {
-        category: 'Finans', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
+        category: 'Para İşleri', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
         context: 'Açık faturalar · Vade · Tahsilat', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
     },
     accountcheck: {
@@ -571,47 +571,47 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
     },
     profitability: {
         category: 'Raporlar',
-        title: 'İş Emri Kârlılığı',
-        description: 'KDV hariç satış, doğrudan maliyet ve brüt kârı iş emri bazında karşılaştırın.',
-        context: 'Net satış · Maliyet · Marj',
+        title: 'İş Kârlılığı',
+        description: 'Her işin KDV\'siz satış tutarını, masrafını ve kârını görün.',
+        context: 'Satış · Maliyet · Kâr oranı',
         icon: 'fa-chart-line',
         accent: '76, 201, 240'
     },
     cashbank: {
-        category: 'Finans',
-        title: 'Kasa ve Banka',
+        category: 'Para İşleri',
+        title: 'Kasa / Banka',
         description: 'Nakit ve banka hesaplarının bakiyesini, girişlerini ve çıkışlarını izleyin.',
-        context: 'Hesap · Hareket · Mutabakat',
+        context: 'Hesap · Hareket · Bakiye',
         icon: 'fa-building-columns',
         accent: '76, 201, 240'
     },
     personnel: {
         category: 'Yönetim',
-        title: 'Personel ve Puantaj',
+        title: 'Personel',
         description: 'Personel kartlarını, çalışma kayıtlarını ve maaş ödemelerini yönetin.',
-        context: 'Personel · Puantaj · Maaş',
+        context: 'Personel · Çalışma günleri · Maaş',
         icon: 'fa-user-clock',
         accent: '156, 125, 255'
     },
     audit: {
         category: 'Yönetim',
-        title: 'Denetim Geçmişi',
-        description: 'Oluşturma, düzenleme, durum değişikliği ve geri alma işlemlerini kronolojik olarak inceleyin.',
+        title: 'Yapılan İşlemler',
+        description: 'Programda kim, ne zaman, ne yaptı; tarih sırasıyla görün.',
         context: 'Ara · Filtrele · Dışa aktar',
         icon: 'fa-clock-rotate-left',
         accent: '76, 201, 240'
     },
     cheques: {
-        category: 'Finans',
-        title: 'Çek ve Senet Takibi',
+        category: 'Para İşleri',
+        title: 'Çek / Senet',
         description: 'Alınan ve verilen belgeleri vade, durum, cari ve kasa etkisiyle takip edin.',
         context: 'Belge · Vade · Tahsilat',
         icon: 'fa-money-check-dollar',
         accent: '255, 209, 102'
     },
     invoices: {
-        category: 'Finans',
-        title: 'Fatura Merkezi',
+        category: 'Para İşleri',
+        title: 'Faturalar',
         description: 'Kesilen ve alınan faturaları ilgili cari ve iş emirleriyle birlikte yönetin.',
         context: 'Kesilen · Alınan · İş Emri',
         icon: 'fa-file-invoice',
@@ -634,7 +634,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-stok-duzenle': { icon: 'fa-pen-to-square', accent: '255, 209, 102', width: 640, subtitle: 'Mevcut stok kartının temel bilgilerini güncelleyin.' },
     'modal-fire': { icon: 'fa-recycle', accent: '255, 159, 67', width: 640, subtitle: 'Kalan malzeme veya kullanılabilir parçayı kayıt altına alın.' },
     'modal-islem': { icon: 'fa-arrow-right-arrow-left', accent: '76, 201, 240', width: 680, subtitle: 'Cari, kasa ve belge etkisini tek işlemde yönetin.' },
-    'modal-cari-detay': { icon: 'fa-address-card', accent: '6, 214, 160', width: 860, subtitle: 'Finansal hareketleri ve müşteriye ait malzemeleri inceleyin.' },
+    'modal-cari-detay': { icon: 'fa-address-card', accent: '6, 214, 160', width: 860, subtitle: 'Hesap hareketlerini ve müşteriye ait malzemeleri inceleyin.' },
     'modal-cari-ekstre': { icon: 'fa-list-check', accent: '6, 214, 160', width: 980 },
     'modal-cari-duzenle': { icon: 'fa-user-pen', accent: '6, 214, 160', width: 540, subtitle: 'Cari kart bilgilerini ve aktiflik durumunu güncelleyin.' },
     'modal-gider': { icon: 'fa-receipt', accent: '239, 71, 111', width: 660, subtitle: 'Gideri sınıflandırın ve ödeme yapılan hesabı seçin.' },
@@ -1848,7 +1848,7 @@ window.renderAuditTrail = function() {
             <td class="audit-detail-cell">${escapeHTML(record.detail || 'Açıklama bulunmuyor')}</td>
             <td class="audit-actor-cell"><i class="fa-solid fa-desktop" aria-hidden="true"></i>${escapeHTML(record.actor || 'Yerel Kullanıcı')}</td>
         </tr>`;
-    }).join('') : renderTableEmptyState(6, 'Denetim kaydı bulunamadı', 'Filtreleri temizleyin veya yeni bir işlem gerçekleştirin.', 'fa-clock-rotate-left');
+    }).join('') : renderTableEmptyState(6, 'İşlem kaydı bulunamadı', 'Filtreleri temizleyin veya yeni bir işlem gerçekleştirin.', 'fa-clock-rotate-left');
 
     updateReportSelectionUI('audit');
     enhanceSortableTableHeaders('audit');
@@ -2742,8 +2742,8 @@ const LIST_SORT_TABLES = Object.freeze({
     inventory: { tbodyId: 'inventory-tbody', columns: { 'Kod': 'code', 'Cinsi / Kalite': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Miktar (Plaka)': 'quantity', 'Ağırlık (KG)': 'weight', 'Sahibi': 'owner', 'KG Birim Fiyatı (₺)': 'cost', 'Toplam Maliyet (₺)': 'totalCost' } },
     scraps: { tbodyId: 'scraps-tbody', columns: { 'Cinsi': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Sahibi': 'owner', 'Tarih': 'date' } },
     expenses: { tbodyId: 'expenses-tbody', columns: { 'Tarih': 'date', 'Kategori': 'category', 'Açıklama': 'description', 'Tutar': 'amount' } },
-    profitability: { tbodyId: 'profitability-tbody', columns: { 'İş Emri': 'number', 'Tarih': 'date', 'Müşteri / İş': 'customer', 'Net Satış': 'revenue', 'Maliyet': 'cost', 'Kâr': 'profit', 'Marj': 'margin', 'Maliyet Durumu': 'status' } },
-    personnel: { tbodyId: 'personnel-tbody', columns: { 'Dönem': 'period', 'Personel': 'person', 'Gün / İzin / Eksik': 'attendance', 'Net Maaş': 'salary', 'Durum': 'status', 'Telefon': 'phone', 'Görev': 'role', 'Maaş': 'salary', 'Son Puantaj': 'period' } },
+    profitability: { tbodyId: 'profitability-tbody', columns: { 'İş Emri': 'number', 'Tarih': 'date', 'Müşteri / İş': 'customer', 'Net Satış': 'revenue', 'Maliyet': 'cost', 'Kâr': 'profit', 'Kâr Oranı': 'margin', 'Maliyet Durumu': 'status' } },
+    personnel: { tbodyId: 'personnel-tbody', columns: { 'Dönem': 'period', 'Personel': 'person', 'Gün / İzin / Eksik': 'attendance', 'Net Maaş': 'salary', 'Durum': 'status', 'Telefon': 'phone', 'Görev': 'role', 'Maaş': 'salary', 'Son Maaş Kaydı': 'period' } },
     audit: { tbodyId: 'audit-tbody', columns: { 'Tarih': 'date', 'İşlem': 'action', 'Kayıt Türü': 'entity', 'Açıklama': 'detail', 'Kullanıcı': 'actor' } },
     cheques: { tbodyId: 'cheques-tbody', columns: { 'Tip': 'type', 'Firma / Belge No': 'company', 'Vade': 'date', 'Banka': 'bank', 'Tutar': 'amount', 'Durum': 'status' } },
     invoices: { tbodyId: 'invoices-tbody', columns: { 'Fatura No': 'number', 'Tarih': 'date', 'Firma': 'company', 'Açıklama': 'description', 'Tutar': 'amount' } }
@@ -2941,7 +2941,6 @@ function createHighVolumeSearch(scope, tbodyId, placeholder) {
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <input type="search" id="${inputId}" class="form-control" placeholder="${placeholder}" autocomplete="off">
         </div>
-        <span class="high-volume-list-hint"><i class="fa-solid fa-database" aria-hidden="true"></i> İsim, kod veya açıklamayla bulun</span>
     `;
     toolbar.querySelector('input')?.addEventListener('input', () => handleHighVolumeSearch(scope));
     shell.insertAdjacentElement('beforebegin', toolbar);
@@ -3279,7 +3278,7 @@ function getListReport(type) {
             type: 'expenses',
             title: 'Gider Kayıtları',
             dateRangeLabel: getReportDateRangeLabel('expenses'),
-            headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', 'Matrah', 'KDV', 'Toplam'],
+            headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', "KDV'siz Tutar", 'KDV', 'Toplam'],
             rows: [...getFilteredExpensesForReport()].reverse().map(g => ({
                 id: String(g.id),
                 values: [
@@ -3300,7 +3299,7 @@ function getListReport(type) {
                 type: 'invoices',
                 title: invoiceTabFilter === 'kesilen' ? 'Kesilen Faturalar' : 'Alınan Faturalar',
                 dateRangeLabel: getReportDateRangeLabel('invoices'),
-                headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', 'Matrah', 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
+                headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', "KDV'siz Tutar", 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
                 rows: [...filtered].reverse().map(f => ({
                     id: String(f.id),
                     values: [
@@ -3339,7 +3338,7 @@ function getListReport(type) {
             type: 'profitability',
             title: 'Şirket İçi İş Emri Kârlılık Raporu',
             dateRangeLabel: getReportDateRangeLabel('profitability'),
-            headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Brüt Kâr', 'Kâr Marjı', 'Maliyet Durumu'],
+            headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Kâr', 'Kâr Oranı', 'Maliyet Durumu'],
             rows: [...getFilteredProfitabilityOrders()].reverse().map(order => {
                 const result = getOrderProfitability(order);
                 return {
@@ -3362,7 +3361,7 @@ function getListReport(type) {
             const rows = getPersonnelReportRows();
             return {
                 type: 'personnel',
-                title: personnelTabFilter === 'payroll' ? 'Personel Maaş ve Puantaj' : 'Personel Listesi',
+                title: personnelTabFilter === 'payroll' ? 'Personel Maaş ve Çalışma Günleri' : 'Personel Listesi',
                 dateRangeLabel: getReportDateRangeLabel('personnel'),
                 headers: personnelTabFilter === 'payroll'
                     ? ['Dönem', 'Personel', 'Geldiği Gün', 'İzin', 'Eksik', 'Net Maaş', 'Durum']
@@ -3372,7 +3371,7 @@ function getListReport(type) {
         },
         audit: () => ({
             type: 'audit',
-            title: 'Denetim Geçmişi',
+            title: 'Yapılan İşlemler',
             dateRangeLabel: getReportDateRangeLabel('audit'),
             headers: ['Tarih', 'İşlem', 'Kayıt Türü', 'Açıklama', 'Kullanıcı'],
             rows: getSortedAuditRecords().map(record => ({
@@ -3390,7 +3389,7 @@ function getListReport(type) {
             type: 'cheques',
             title: 'Çek / Senet Takibi',
             dateRangeLabel: getReportDateRangeLabel('cheques'),
-            headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Keşideci', 'Lehtar', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
+            headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Çeki Yazan', 'Yazıldığı Kişi', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
             rows: [...getFilteredCekSenetlerForReport()].reverse().map(record => ({
                 id: String(record.id),
                 values: [
@@ -3460,7 +3459,7 @@ function exportReportToExcel(type, selectedOnly = false) {
         </html>
     `;
     const suffix = selectedOnly ? 'secilen' : 'tum';
-    const fileName = `${report.title.toLowerCase().replace(/\s+/g, '-')}-${suffix}-${getReportDateSlug()}.xls`;
+    const fileName = `${report.title.toLocaleLowerCase('tr-TR').replace(/\s+/g, '-')}-${suffix}-${getReportDateSlug()}.xls`;
     downloadTextFile(fileName, `\uFEFF${html}`, 'application/vnd.ms-excel;charset=utf-8;');
 }
 
@@ -3498,28 +3497,34 @@ function updateFilterPanelIndicator(panel) {
     if (!panel) return;
     const dateInputs = [...panel.querySelectorAll('input[type="date"]')];
     const hasActiveFilter = dateInputs.some(input => !!input.value);
-    const toggle = panel.querySelector('.filter-panel-toggle');
+    const toggle = getFilterPanelToggle(panel);
     const status = toggle?.querySelector('.filter-panel-toggle-status');
     panel.classList.toggle('has-active-filter', hasActiveFilter);
-    if (status) status.textContent = hasActiveFilter ? 'Etkin' : 'Tümü';
+    toggle?.classList.toggle('has-active-filter', hasActiveFilter);
+    if (status) status.textContent = !hasActiveFilter ? 'Tümü' : (plainText(panel.querySelector('.account-date-preset.active')?.textContent) || 'Seçili');
+}
+
+// The button may sit beside the list search, away from the panel it opens.
+function getFilterPanelToggle(panel) {
+    return document.querySelector(`.filter-panel-toggle[aria-controls="${panel.id}"]`);
 }
 
 function setFilterPanelExpanded(panel, expanded) {
     if (!panel) return;
-    const toggle = panel.querySelector('.filter-panel-toggle');
+    const toggle = getFilterPanelToggle(panel);
     panel.classList.toggle('is-collapsed', !expanded);
     if (toggle) {
         toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        const label = toggle.querySelector('.filter-panel-toggle-label');
-        if (label) label.textContent = expanded ? 'Filtreleri gizle' : 'Filtreler';
     }
 }
 
 window.toggleFilterPanel = function(button) {
-    const panel = button?.closest('.filter-panel');
+    const panel = document.getElementById(button?.getAttribute('aria-controls') || '');
     if (!panel) return;
     setFilterPanelExpanded(panel, panel.classList.contains('is-collapsed'));
 };
+
+const DATE_PANEL_SEARCH = Object.freeze({ orders: 'orders-search', inventory: 'stok-search', scraps: 'scraps-search', expenses: 'expenses-search', invoices: 'invoices-search', quotes: 'quotes-search', profitability: 'profitability-search', personnel: 'personnel-search', cheques: 'ceksenet-search', audit: 'audit-search', accounts: 'cari-search' });
 
 function enhanceFilterPanels() {
     document.querySelectorAll('.report-date-panel, .account-date-panel-main').forEach(panel => {
@@ -3527,6 +3532,8 @@ function enhanceFilterPanels() {
         panel.dataset.filterEnhanced = 'true';
         panel.classList.add('filter-panel');
 
+        const type = panel.dataset.reportDatePanel || 'accounts';
+        panel.id = panel.id || `date-panel-${type}`;
         const copy = panel.querySelector('.account-statement-copy');
         if (copy) {
             const toggle = document.createElement('button');
@@ -3534,8 +3541,15 @@ function enhanceFilterPanels() {
             toggle.className = 'filter-panel-toggle';
             toggle.setAttribute('aria-expanded', 'false');
             toggle.setAttribute('onclick', 'toggleFilterPanel(this)');
-            toggle.innerHTML = '<i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="filter-panel-toggle-label">Filtreler</span><span class="filter-panel-toggle-status">Tümü</span><i class="fa-solid fa-chevron-down filter-panel-chevron" aria-hidden="true"></i>';
-            copy.appendChild(toggle);
+            toggle.innerHTML = `<i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="filter-panel-toggle-label">${type === 'accounts' ? 'Ekstre tarihi' : 'Tarih'}</span><span class="filter-panel-toggle-status">Tümü</span><i class="fa-solid fa-chevron-down filter-panel-chevron" aria-hidden="true"></i>`;
+            toggle.setAttribute('aria-controls', panel.id);
+            const search = document.getElementById(DATE_PANEL_SEARCH[type])?.closest('.search-box');
+            const row = search?.closest('.high-volume-list-toolbar, .workspace-list-row, .cheque-workspace-row, .profitability-filter-bar, .flex-between') || search?.parentElement;
+            if (search) {
+                search.insertAdjacentElement('afterend', toggle);
+                panel.classList.add('is-detached');
+                if (!row.contains(panel)) row.insertAdjacentElement('afterend', panel);
+            } else copy.appendChild(toggle);
         }
 
         panel.addEventListener('change', () => updateFilterPanelIndicator(panel));
@@ -3625,10 +3639,10 @@ window.printList = function(type, selectedOnly = false) {
             <section class="print-summary-grid" aria-label="Kârlılık özeti">
                 <div class="print-summary-card"><span>Net Satış</span><strong>${escapeHTML(formatCurrency(summary.revenue))}</strong></div>
                 <div class="print-summary-card"><span>Toplam Maliyet</span><strong>${escapeHTML(formatCurrency(summary.cost))}</strong></div>
-                <div class="print-summary-card ${summary.profit < 0 ? 'is-negative' : ''}"><span>Brüt Kâr</span><strong>${escapeHTML(formatCurrency(summary.profit))}</strong></div>
-                <div class="print-summary-card ${summary.margin < 0 ? 'is-negative' : ''}"><span>Ortalama Kâr Marjı</span><strong>${escapeHTML(formatProfitPercent(summary.margin))}</strong></div>
+                <div class="print-summary-card ${summary.profit < 0 ? 'is-negative' : ''}"><span>Kâr</span><strong>${escapeHTML(formatCurrency(summary.profit))}</strong></div>
+                <div class="print-summary-card ${summary.margin < 0 ? 'is-negative' : ''}"><span>Ortalama Kâr Oranı</span><strong>${escapeHTML(formatProfitPercent(summary.margin))}</strong></div>
             </section>
-            ${incompleteCount ? `<div class="print-summary-note">Not: ${incompleteCount} iş emrinin maliyet durumu kesinleştirilmemiştir.</div>` : ''}
+            ${incompleteCount ? `<div class="print-summary-note">Not: ${incompleteCount} iş emrinin maliyeti henüz onaylanmadı.</div>` : ''}
         `;
     }
 
@@ -4691,7 +4705,7 @@ function saveCorrectedCariMovement(options = {}) {
 
     try {
         const reversal = addCariMovement(cari, {
-            tip: `Düzeltme Ters Kaydı (${original.tip || 'Cari İşlem'})`,
+            tip: `Düzeltme İçin Geri Alma (${original.tip || 'Cari İşlem'})`,
             aciklama: `Hatalı kayıt düzeltme amacıyla ters çevrildi.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
             tutar: original.tutar,
             bakiyeDegisimi: -originalDelta,
@@ -4700,7 +4714,7 @@ function saveCorrectedCariMovement(options = {}) {
             reversalOf: original.id,
             correctionReversal: true
         });
-        if (!reversal) throw new Error('Düzeltme ters kaydı oluşturulamadı.');
+        if (!reversal) throw new Error('Düzeltme için geri alma kaydı oluşturulamadı.');
         original.reversedBy = reversal.id;
 
         if (originalCash) {
@@ -5056,7 +5070,7 @@ window.openDetayModal = function(id) {
         
         tbody.innerHTML += `<tr>
             <td>${escapeHTML(islem.tarih)}</td>
-            <td><strong>${escapeHTML(islem.tip)}</strong>${islem.movementNo ? '<br><span class="dashboard-muted-text">'+escapeHTML(islem.movementNo)+'</span>' : ''}${islem.aciklama ? `<br><span style="font-size:11px; color:var(--text-muted);">${escapeHTML(islem.aciklama)}</span>` : ''}</td>
+            <td><strong>${escapeHTML(islem.tip)}</strong>${islem.movementNo ? '<br><span class="dashboard-muted-text">'+escapeHTML(islem.movementNo)+'</span>' : ''}${islem.aciklama ? `<br><span style="font-size:12px; color:var(--text-muted);">${escapeHTML(islem.aciklama)}</span>` : ''}</td>
             <td class="${colorClass}" style="text-align:right; font-weight:600;">${islemSign}${formatCurrency(islem.tutar)}</td>
         </tr>`;
     });
@@ -5120,7 +5134,7 @@ window.reverseCariMovement = function(id) {
     if (!original) return alert('Cari hareketi bulunamadı.');
     if(original.sheetPurchase)return cancelSheetPurchase(original.id);
     if (original.reversedBy) return alert('Bu cari hareketi daha önce geri alınmış.');
-    if (original.reversalOf) return alert('Ters kayıt yeniden geri alınamaz.');
+    if (original.reversalOf) return alert('Geri alma kaydı yeniden geri alınamaz.');
 
     const owner = getCariMovementOwner(original);
     if (owner) return alert(`Bu hareket ${owner} kaydına bağlı. İptal veya silme işlemini ilgili modülden yapın.`);
@@ -5129,7 +5143,7 @@ window.reverseCariMovement = function(id) {
     if (!cari) return alert('Cari bulunamadığı için hareket geri alınamadı.');
     const cashBlock = original.kasaHareketId ? getCashMovementBlockReason(original.kasaHareketId) : '';
     if (cashBlock) return alert(cashBlock);
-    confirmAction(`${original.tip || 'Cari işlemi'} geri alınsın mı?\n\nCari ve kasa/banka etkisi ters kayıtla düzeltilecek.`, () => {
+    confirmAction(`${original.tip || 'Cari işlemi'} geri alınsın mı?\n\nCari ve kasa/banka etkisi geri alınacak.`, () => {
         if (!getDBArray('islemler').includes(original) || !canReverseCariMovement(original) ||
             findCariByReference(original.cariId, original.firma) !== cari) {
             return alert('Bu işlem değişti veya daha önce geri alındı. Listeyi yenileyin.');
@@ -5143,7 +5157,7 @@ window.reverseCariMovement = function(id) {
         }
         const reversal = addCariMovement(cari, {
             tip: `İşlem Geri Alındı (${original.tip || 'Cari İşlem'})`,
-            aciklama: `Hatalı işlem ters kayıtla geri alındı.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
+            aciklama: `Hatalı işlem geri alındı.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
             tutar: original.tutar,
             bakiyeDegisimi: -originalDelta,
             isSuccess: false,
@@ -5171,7 +5185,7 @@ window.reverseCariMovement = function(id) {
         openCariDetay(cari.id);
         const impacts = [{ label: 'Cari', value: -originalDelta }];
         if (originalCash) impacts.push({ label: 'Kasa', value: originalCash.tip === 'giris' ? -originalCash.tutar : originalCash.tutar });
-        showImpactSummary('İşlem geri alındı', impacts, { message: 'Cari ve varsa kasa etkisi ters kayıtla düzeltildi.' });
+        showImpactSummary('İşlem geri alındı', impacts, { message: 'Cari ve varsa kasa etkisi geri alındı.' });
     }, { title: 'İşlemi Geri Al', confirmLabel: 'Geri Al' });
 };
 
@@ -5363,6 +5377,9 @@ window.openCariDetay = function(id) {
     // Aggregate transactions
     let history = [];
 
+    const orderIds = new Map(getDBArray('isEmirleri').flatMap(order => [[String(order.id), order.id], ...(order.orderNo ? [[order.orderNo, order.id]] : [])]));
+    const invoiceIds = new Map(getDBArray('faturalar').map(invoice => [String(invoice.id), invoice.id]));
+
     // 1. Finansal İşlemler (Tahsilat / Ödeme vb.)
     (db.islemler || []).filter(i => i.cariId != null ? i.cariId == id : i.firma === cari.adi).forEach(islem => {
         const bakiyeDegisimi = typeof islem.bakiyeDegisimi === 'number'
@@ -5373,10 +5390,12 @@ window.openCariDetay = function(id) {
             tarih: islem.tarih,
             tarihObj: parseTRDate(islem.tarih),
             tip: islem.tip,
-            aciklama: islem.aciklama || 'Finansal İşlem',
+            aciklama: islem.aciklama || 'Hesap hareketi',
             tutar: bakiyeDegisimi,
             isGelir: islem.isGelir,
             ek: islem.ek || null,
+            orderId: orderIds.get(String(islem.orderId ?? '')) ?? orderIds.get(islem.orderNo) ?? null,
+            invoiceId: invoiceIds.get(String(islem.faturaId ?? '')) ?? null,
             kaynak: islem.orderId ? 'satis' : 'finans',
             canReverse: canReverseCariMovement(islem),
             canEdit: canEditCariMovement(islem),
@@ -5422,6 +5441,7 @@ window.openCariDetay = function(id) {
             // A quote never changes the balance: show its amount for reference, not as a (+) debit.
             tutar: 0,
             bilgiTutar: Number(quote.total) || 0,
+            quoteId: quote.id,
             isGelir: null,
             kaynak: 'fiyat'
         });
@@ -5441,6 +5461,16 @@ window.openCariDetay = function(id) {
 
     renderCariHistory();
     openModal('modal-cari-ekstre');
+}
+
+// The quickest way from a balance back to the job, quote or invoice behind it.
+function getCariHistoryOpenButton(entry) {
+    // Record lookups compare ids strictly, so a numeric id must stay a number.
+    const idArg = id => typeof id === 'number' ? id : escapeJSStringForAttr(id);
+    const [action, label] = entry.quoteId != null ? [`showQuoteDetail(${idArg(entry.quoteId)})`, 'Teklifi aç']
+        : entry.orderId != null ? [`openOrderHistory(${idArg(entry.orderId)})`, 'İşi aç']
+        : entry.invoiceId != null ? [`showFaturaDetail(${idArg(entry.invoiceId)})`, 'Faturayı aç'] : [];
+    return action ? `<button type="button" class="btn btn-outline cari-history-action" onclick="${action}" aria-label="${label}" title="${label}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Aç</button>` : '';
 }
 
 window.renderCariHistory = function() {
@@ -5480,12 +5510,11 @@ window.renderCariHistory = function() {
                 ${h.tutar === 0 ? (h.bilgiTutar ? `${formatCurrency(h.bilgiTutar)} <small>(teklif)</small>` : '-') : formatCurrency(Math.abs(h.tutar))} ${h.tutar > 0 ? '(+)' : (h.tutar < 0 ? '(-)' : '')}
             </td>
             <td style="text-align:right;">
-                ${h.canReverse
-                    ? `<div class="cari-history-actions">
+                <div class="cari-history-actions">${getCariHistoryOpenButton(h)}${h.canReverse
+                    ? `
                         ${h.canEdit ? `<button type="button" class="btn btn-outline cari-history-action cari-history-edit" onclick="openEditCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini düzelt" title="Düzelt"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzelt</button>` : ''}
-                        <button type="button" class="btn btn-outline cari-history-action cari-history-undo" onclick="reverseCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini geri al" title="Geri Al"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Geri Al</button>
-                    </div>`
-                    : (h.corrected ? '<span class="badge info"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzeltildi</span>' : (h.reversed ? '<span class="badge warning">Geri Alındı</span>' : '-'))}
+                        <button type="button" class="btn btn-outline cari-history-action cari-history-undo" onclick="reverseCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini geri al" title="Geri Al"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Geri Al</button>`
+                    : (h.corrected ? '<span class="badge info"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzeltildi</span>' : (h.reversed ? '<span class="badge warning">Geri Alındı</span>' : (getCariHistoryOpenButton(h) ? '' : '-')))}</div>
             </td>
         </tr>
     `).join('') || renderTableEmptyState(5, 'Geçmiş hareket bulunamadı.', 'Cari işlemleri kaydedildikçe ekstre burada oluşacak.', 'fa-clock-rotate-left');
@@ -5765,10 +5794,10 @@ window.updateStok = function() {
         if (sahibiTipi === 'musteri' && getDBArray('hizliSatislar').some(s => s.stokId === id && s.status === 'active')) return alert('Bu stokta geçerli hızlı satış var. Sahiplik değişmeden önce ilgili satışları kontrol edin.');
         const reservedQuantity = getReservedStockQuantity(stok.id, 'miktar');
         if (miktar < reservedQuantity) {
-            return alert(`Bu malzemeden ${reservedQuantity} adet/plaka aktif iş emirlerine rezerve edildi. Fiziki miktar rezervasyonun altına düşürülemez.`);
+            return alert(`Bu malzemeden ${reservedQuantity} adet/plaka açık iş emirlerine ayrıldı. Stok bu miktarın altına düşürülemez.`);
         }
         const reservedKg = getReservedStockQuantity(stok.id, 'kg');
-        if (kg < reservedKg) return alert(`Bu malzemeden ${reservedKg} KG aktif iş emirlerine rezerve edildi. Ağırlık rezervasyonun altına düşürülemez.`);
+        if (kg < reservedKg) return alert(`Bu malzemeden ${reservedKg} KG açık iş emirlerine ayrıldı. Ağırlık bu miktarın altına düşürülemez.`);
         const reservationError = getStockEditReservationError(stok, { miktar, kg, en, boy, mm });
         if (reservationError) return alert(reservationError);
         const eskiMiktar = Number(stok.miktar) || 0;
@@ -6300,10 +6329,10 @@ function renderStoklar() {
                 <td style="color:var(--text-muted);">${escapeHTML(stok.ebat || '-')}</td>
                 <td style="text-align:center;">
                     <strong style="color:${kritikMi ? 'var(--alert)' : 'var(--text-main)'};">${stok.miktar || 0}</strong>
-                    ${reservedPlates > 0 ? `<br><span class="dashboard-muted-text">Rezerve: ${reservedPlates} | Kullanılabilir: ${availablePlates}</span>` : ''}
+                    ${reservedPlates > 0 ? `<br><span class="dashboard-muted-text">Ayrılan: ${reservedPlates}<br>Boşta: ${availablePlates}</span>` : ''}
                     ${kritikSeviye > 0 ? `<br><span class="dashboard-muted-text">Kritik: ${kritikSeviye} ${trackedQuantity.unit}</span>` : ''}
                 </td>
-                <td style="text-align:center;"><span style="color:var(--success); font-weight:600;">${stok.kg || 0} KG</span>${stok.weightBasis === 'estimate' ? '<small class="text-muted" style="display:block">Tahmini</small>' : ''}${reservedKg > 0 ? `<br><span class="dashboard-muted-text">Rezerve: ${reservedKg} KG | Kullanılabilir: ${availableKg} KG</span>` : ''}</td>
+                <td style="text-align:center;"><span style="color:var(--success); font-weight:600;">${stok.kg || 0} KG</span>${stok.weightBasis === 'estimate' ? '<small class="text-muted" style="display:block">Tahmini</small>' : ''}${reservedKg > 0 ? `<br><span class="dashboard-muted-text">Ayrılan: ${reservedKg} KG<br>Boşta: ${availableKg} KG</span>` : ''}</td>
                 <td style="text-align:center;"><span class="badge ${stok.sahibiTipi === 'musteri' ? 'info' : 'success'}">${escapeHTML(stok.sahibi || 'Biz')}</span></td>
                 <td style="text-align:right; font-weight:600;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(stok.maliyet)}${stok.costReviewRequired ? '<br><small>KG fiyatını kontrol edin</small>' : ''}</td>
                 <td style="text-align:right;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(getStockTotalCost(stok))}</td>
@@ -6417,7 +6446,7 @@ function validateSheetCutInput(input) {
     if (weightAlreadyDeducted && weight !== Number(part.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
     const availableWeight = weightAlreadyDeducted ? 0 : Number(stock.kg) || 0;
     if (availableWeight > 0 && weight <= 0) throw new Error('Bu stokta ağırlık tutuluyor. Kesime giren toplam KG bilgisini girin.');
-    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, kullanılabilir stok ağırlığını aşamaz.');
+    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
     if (!Array.isArray(input.pieces) || input.pieces.length > 50) throw new Error('En fazla 50 farklı parça ölçüsü ekleyebilirsiniz.');
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
@@ -6573,7 +6602,7 @@ function updateSheetCutSource() {
     }
     document.getElementById('sheet-cut-weight').dataset.manual='false';
     document.getElementById('sheet-cut-weight').readOnly=Number(part?.stokDusulenKg)>0;
-    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Kullanılabilir: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${part?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
+    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Boşta: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${part?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
     if(weightField.dataset.estimate==='true')document.getElementById('sheet-cut-source-info').textContent+=' KG ölçülerden tahmini hesaplandı.';
     updateSheetCutSummary();
 }
@@ -6646,7 +6675,7 @@ function getSheetCutLinkError(cut,database=db) {
     if(movements.some(m=>!m||m.stokId!==cut.stokId))return 'Kesimin kaynak stok hareketi eksik veya farklı stoğa bağlı.';
     const total=field=>roundMoney(movements.filter(m=>m.alan===field).reduce((n,m)=>n+m.miktar,0));
     if(total('miktar')!==(cut.alreadyDeducted?0:-cut.quantity)||total('kg')!==(cut.weightAlreadyDeducted?0:-cut.consumedKg))return 'Kesimde düşülen adet veya KG kayıtla eşleşmiyor.';
-    if(cut.orderId){const part=getOrderStockPart((database.isEmirleri || []).find(o=>o.id===cut.orderId),cut.stokId);if(!part||part.sheetCutId!==cut.id||!part.stokDusuldu||Number(part.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü tutarsız.';}
+    if(cut.orderId){const part=getOrderStockPart((database.isEmirleri || []).find(o=>o.id===cut.orderId),cut.stokId);if(!part||part.sheetCutId!==cut.id||!part.stokDusuldu||Number(part.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü uyuşmuyor.';}
     for(const p of cut.pieces){
         const remainder=(database.stoklar || []).find(s=>s.id===p.stockId), movement=(database.stokHareketleri || []).find(m=>m.id===p.movementId);
         if(!remainder||remainder.originCutId!==cut.id||!movement||movement.stokId!==p.stockId||movement.alan!=='miktar'||movement.miktar!==p.quantity)return 'Kalan parçanın stok kaydı veya giriş hareketi eksik.';
@@ -6862,7 +6891,7 @@ function sheetPurchaseUndoError(movement) {
         if(!stock || stock.purchaseMovementId!==movement.id || stock.isPasif || Number(stock.miktar)!==line.quantity || roundMoney(stock.kg)!==line.weight)return 'Alınan sacın miktarı değişmiş. Önce bağlı kullanımları geri alın.';
         if(getDBArray('sacKesimleri').some(c=>c.status==='active'&&c.stokId===stock.id)||getDBArray('isEmirleri').some(o=>o.durum!=='İptal'&&recordUsesStock(o,stock.id))||getDBArray('teklifler').some(q=>recordUsesStock(q,stock.id))||getDBArray('hizliSatislar').some(q=>q.status==='active'&&q.stokId===stock.id))return 'Sac kesime, satışa, teklife veya iş emrine bağlı. Önce bağlı işlemleri geri alın.';
     }
-    if(movement.bakiyeDegisimi!==-p.total||roundMoney(movement.tutar)!==p.total)return 'Alımın cari tutarı tutarsız.';
+    if(movement.bakiyeDegisimi!==-p.total||roundMoney(movement.tutar)!==p.total)return 'Alımın cari tutarı uyuşmuyor.';
     if(p.paid>0){const accountBlock=getCashMovementBlockReason(p.cashMovementId);if(accountBlock)return accountBlock;}
     if(p.paid>0){const payment=getDBArray('islemler').find(m=>m.id===p.paymentId),cash=getDBArray('kasaHareketleri').find(m=>m.id===p.cashMovementId);
         if(!payment||payment.reversedBy||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||!cash||cash.reversedBy||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id)return 'Alıma bağlı ödeme kaydı eksik veya değiştirilmiş.';}
@@ -6956,25 +6985,25 @@ function getSheetPurchaseLinkError(movement,database=db) {
     let base=0,tax=0;
     for(const line of lines){
         const stock=(database.stoklar||[]).find(s=>s.id===line.stockId);
-        if(!stock||stock.purchaseMovementId!==movement.id||stock.supplierId!==movement.cariId||stock.sahibiTipi!=='biz')return 'Sac alımının stok veya tedarikçi bağlantısı tutarsız.';
+        if(!stock||stock.purchaseMovementId!==movement.id||stock.supplierId!==movement.cariId||stock.sahibiTipi!=='biz')return 'Sac alımının stok veya tedarikçi bağlantısı uyuşmuyor.';
         let checked;try{checked=validateSheetPurchaseLine(line);}catch(_){return 'Sac alımı kaleminin KG, ölçü veya fiyatı geçersiz.';}
         if(line.base!==checked.base||line.taxAmount!==checked.taxAmount||line.total!==checked.total)return 'KG, KG fiyatı ve KDV tutarı eşleşmiyor.';
         base=roundMoney(base+line.base);tax=roundMoney(tax+line.taxAmount);
         if(!Array.isArray(line.stockMovements)||line.stockMovements.length!==2)return 'Sac alımının stok giriş hareketleri eksik.';
         for(const [index,field] of ['miktar','kg'].entries()){
             const row=(database.stokHareketleri||[]).find(r=>r.id===line.stockMovements[index]),amount=field==='kg'?line.weight:line.quantity;
-            if(!row||row.stokId!==stock.id||row.alan!==field||row.miktar!==amount||row.onceki!==0||row.sonraki!==amount||row.ref!==p.code)return 'Sac alımının stok giriş hareketleri tutarsız.';
+            if(!row||row.stokId!==stock.id||row.alan!==field||row.miktar!==amount||row.onceki!==0||row.sonraki!==amount||row.ref!==p.code)return 'Sac alımının stok giriş hareketleri uyuşmuyor.';
         }
         if(movement.reversedBy&&(!stock.purchaseVoided||!stock.isPasif||stock.miktar!==0||stock.kg!==0))return 'Geri alınan alımın stoku hâlâ aktif.';
         if(!movement.reversedBy&&(stock.purchaseVoided||stock.isPasif))return 'Sac alımının stok kartı pasif.';
     }
     const calculatedTotal=roundMoney(base+tax),mode=p.totalMode||'calculated',adjustment=p.totalAdjustment??0;
     if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Kalem hesabı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
-    if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı tutarsız.';
+    if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı uyuşmuyor.';
     if(p.paid>0){
         const payment=(database.islemler||[]).find(m=>m.id===p.paymentId),cash=(database.kasaHareketleri||[]).find(m=>m.id===p.cashMovementId);
-        if(!payment||payment.cariId!==movement.cariId||payment.tutar!==p.paid||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||payment.kasaHareketId!==p.cashMovementId||!cash||cash.kaynak!=='sac-alimi'||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id||cash.kasaId!==p.cashId||!(database.kasaHesaplari||[]).some(k=>k.id===p.cashId))return 'Sac alımının ödeme ve kasa bağlantısı tutarsız.';
-        if(Boolean(payment.reversedBy)!==Boolean(movement.reversedBy)||Boolean(cash.reversedBy)!==Boolean(movement.reversedBy))return 'Sac alımının geri alınan ödeme bağlantısı tutarsız.';
+        if(!payment||payment.cariId!==movement.cariId||payment.tutar!==p.paid||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||payment.kasaHareketId!==p.cashMovementId||!cash||cash.kaynak!=='sac-alimi'||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id||cash.kasaId!==p.cashId||!(database.kasaHesaplari||[]).some(k=>k.id===p.cashId))return 'Sac alımının ödeme ve kasa bağlantısı uyuşmuyor.';
+        if(Boolean(payment.reversedBy)!==Boolean(movement.reversedBy)||Boolean(cash.reversedBy)!==Boolean(movement.reversedBy))return 'Sac alımının geri alınan ödeme bağlantısı uyuşmuyor.';
     }else if(p.paymentId||p.cashMovementId)return 'Ödenmeyen sac alımında ödeme bağlantısı var.';
     return '';
 }
@@ -7552,7 +7581,7 @@ window.updateQuoteMaterials = function(retainStockId = null) {
         const option = document.createElement('option');
         option.value = stok.id;
         const available = getAvailableStockQuantity(stok, stockField);
-        option.textContent = `[${stok.originCutId ? 'KALAN PARÇA' : 'BİZ'}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Kullanılabilir: ${available} ${stockUnit} - Maliyet ${formatCurrency(stok.maliyet)}/KG`;
+        option.textContent = `[${stok.originCutId ? 'KALAN PARÇA' : 'BİZ'}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Boşta: ${available} ${stockUnit} - Maliyet ${formatCurrency(stok.maliyet)}/KG`;
         selectMaterial.appendChild(option);
     });
 
@@ -7562,7 +7591,7 @@ window.updateQuoteMaterials = function(retainStockId = null) {
             const option = document.createElement('option');
             option.value = stok.id;
             const available = getAvailableStockQuantity(stok, stockField);
-            option.textContent = `[EMANET${stok.originCutId ? ' PARÇA' : ''}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Kullanılabilir: ${available} ${stockUnit}`;
+            option.textContent = `[EMANET${stok.originCutId ? ' PARÇA' : ''}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Boşta: ${available} ${stockUnit}`;
             selectMaterial.appendChild(option);
         });
     }
@@ -7660,7 +7689,7 @@ function convertQuoteToOrder(quote) {
         if (stockUsage.quantity > available) {
             const physical = Number(stock[stockUsage.field]) || 0;
             const reserved = getReservedStockQuantity(stock.id, stockUsage.field);
-            alert(`İş emri oluşturulamadı: ${stock.cinsi || 'Malzeme'} için ${stockUsage.quantity} ${stockUsage.unit} gerekiyor. Fiziki stok ${physical}, rezerve ${reserved}, kullanılabilir ${available} ${stockUsage.unit}.`);
+            alert(`İş emri oluşturulamadı: ${stock.cinsi || 'Malzeme'} için ${stockUsage.quantity} ${stockUsage.unit} gerekiyor. Stokta ${physical}, ayrılan ${reserved}, boşta ${available} ${stockUsage.unit}.`);
             return null;
         }
     }
@@ -8030,7 +8059,7 @@ function getQuoteData() {
         const reservedQty = getReservedStockQuantity(stok.id, stockField, excludeOrderId);
         const unitLabel = islemTipi === 'hammadde' ? 'KG' : 'adet/plaka';
         if (requiredQty > availableQty) {
-            alert(`Yetersiz Stok! Fiziki: ${physicalQty}, rezerve: ${reservedQty}, kullanılabilir: ${availableQty} ${unitLabel}. Lütfen miktarı düşürün.`);
+            alert(`Yetersiz Stok! Stokta: ${physicalQty}, ayrılan: ${reservedQty}, boşta: ${availableQty} ${unitLabel}. Lütfen miktarı düşürün.`);
             return null;
         }
     }
@@ -8296,14 +8325,14 @@ function renderQuoteHistory() {
                 <span>${escapeHTML(q.tarih)}</span>
             </div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top:2px;">
-                <span class="badge ${operationMeta.badgeClass}" style="font-size:10px; margin-right:4px;">${tipLabel}</span>
+                <span class="badge ${operationMeta.badgeClass}" style="font-size:12px; margin-right:4px;">${tipLabel}</span>
                 ${escapeHTML(q.description || 'İş Tanımı Yok')}
             </div>
             <div class="flex-between" style="margin-top:4px;">
                 <span class="text-primary" style="font-weight:bold;">${formatCurrency(q.total)}</span>
                 <span>
-                    <span class="badge ${q.durum === 'Onaylandı' ? 'success' : (q.durum === 'Reddedildi' ? 'alert' : 'warning')}" style="font-size:10px;">${escapeHTML(q.durum || 'Beklemede')}</span>
-                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:10px;">%${q.discountPercent} İndirim</span>` : ''}
+                    <span class="badge ${q.durum === 'Onaylandı' ? 'success' : (q.durum === 'Reddedildi' ? 'alert' : 'warning')}" style="font-size:12px;">${escapeHTML(q.durum || 'Beklemede')}</span>
+                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:12px;">%${q.discountPercent} İndirim</span>` : ''}
                 </span>
             </div>
         </div>
@@ -8373,8 +8402,9 @@ window.showQuoteDetail = function(id) {
             <strong>${item.value}</strong>
         </div>
     `).join('');
+    const linkedOrder = q.orderNo && getDBArray('isEmirleri').find(order => String(order.id) === String(q.orderId));
     const orderAction = q.orderNo
-        ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-circle-check"></i><span>İş emri oluşturuldu<small>${escapeHTML(q.orderNo)}</small></span></button>`
+        ? `<button class="btn btn-outline quote-detail-primary-action" type="button" ${linkedOrder ? `onclick="closeModal('modal-quote-detail'); openOrderHistory(${linkedOrder.id})"` : 'disabled'}><i class="fa-solid fa-circle-check"></i><span>${linkedOrder ? 'İş Emrini Aç' : 'İş emri oluşturuldu'}<small>${escapeHTML(q.orderNo)}</small></span></button>`
         : q.durum === 'Reddedildi'
             ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Çevirmek için önce Revize edin</small></span></button>`
             : `<button class="btn btn-primary quote-detail-primary-action" type="button" onclick="approveSavedQuoteAsOrder(${q.id})"><i class="fa-solid fa-check"></i><span>İş Emrine Çevir<small>Onayla ve üretime aktar</small></span></button>`;
@@ -8477,7 +8507,7 @@ function renderOrders() {
                 <td style="width:100px;"><button type="button" class="order-code-button" onclick="openOrderHistory(${o.id})" title="İş emri detayını aç">${escapeHTML(o.orderNo || '-')}</button></td>
                 <td><strong>${escapeHTML(o.customerName || '-')}</strong></td>
                 <td style="color:var(--text-muted); font-size:13px;">
-                    <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:10px;">${operationMeta.shortLabel}</span>
+                    <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:12px;">${operationMeta.shortLabel}</span>
                     ${o.islemTipi === 'hammadde' ? `${escapeHTML(o.kgAmount || 0)} KG Satış` : escapeHTML(o.description || '-')}
                 </td>
                 <td>${getOrderDueHTML(o)}</td>
@@ -8487,7 +8517,7 @@ function renderOrders() {
                     <div class="order-action-stack">
                         <button class="btn btn-outline order-row-action-button" aria-label="Bağlı kayıtları aç" title="Bağlı teklif, cari, stok, fatura ve ödemeleri aç" onclick="openOrderHistory(${o.id})"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Bağlantılar</span></button>
                         <button class="btn btn-outline order-row-action-button" aria-label="Kârlılık detayını aç" title="İş emri kârlılık detayını aç" onclick="openOrderProfitability(${o.id})"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Kârlılık</span></button>
-                        ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>` : ''}
+                        ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Sac kesimi ve kalan parça" title="Sac kesimi ve kalan parça" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i><span>Kesim</span></button>` : ''}
                         ${o.durum === 'Hazır' || o.durum === 'Teslim Edildi' ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Teslim fişi hazırla" title="Teslim fişi hazırla ve yazdır" onclick="openDeliverySlip(${o.id})"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i><span>Teslim Fişi</span></button>` : ''}
                         <button class="btn btn-outline order-row-action-button" aria-label="İş takibi: durum, teslim tarihi ve gerçek süre" title="Durum, teslim tarihi ve gerçek süre" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>İş Takibi</span></button>
                     </div>
@@ -8710,7 +8740,7 @@ window.saveOrderProfitability = function() {
         values.costExternal + values.costShipping + values.costOther
     );
     if (values.costScrapRecovery > grossCost) {
-        return alert('Fire geri kazanım değeri toplam maliyetten büyük olamaz.');
+        return alert('Hurdadan gelen para toplam maliyetten büyük olamaz.');
     }
 
     // Minutes corrected here are the real machine time as well, so both windows always show the same number.
@@ -8721,12 +8751,12 @@ window.saveOrderProfitability = function() {
     applyOrderProfitability(order, values, 'Kesin');
     order.costUpdatedAt = formatTRDateTime();
     order.costConfirmedAt = order.costUpdatedAt;
-    addAuditLog('Kesinleştirildi', 'İş Emri Maliyeti', order.id, `${order.orderNo || '-'} / Maliyet: ${formatCurrency(order.costTotal)} / Kâr: ${formatCurrency(order.grossProfit)}`);
+    addAuditLog('Maliyet onaylandı', 'İş Emri Maliyeti', order.id, `${order.orderNo || '-'} / Maliyet: ${formatCurrency(order.costTotal)} / Kâr: ${formatCurrency(order.grossProfit)}`);
     saveDB();
     closeModal('modal-order-profitability');
     renderOrders();
     renderProfitability();
-    alert(`${order.orderNo || 'İş emri'} maliyeti kesinleştirildi.`);
+    alert(`${order.orderNo || 'İş emri'} maliyeti onaylandı.`);
 };
 
 window.openOrderStatusModal = function(id) {
@@ -8942,7 +8972,7 @@ window.updateOrderStatus = function() {
             const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
             const unitLabel = usage.unit;
             if (deductQty > availableQty) {
-                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Fiziki stok ${physicalQty}, diğer işlere rezerve ${reservedForOthers}, kullanılabilir ${availableQty} ${unitLabel}.`);
+                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`);
             }
         }
     }
@@ -9808,7 +9838,7 @@ function getStockPartsError(parts, excludeOrderId = null) {
         if (stock.originCutId && usage.field !== 'miktar') return `${label}: kalan parçalar tam adetle kullanılır.`;
         const available = getAvailableStockQuantity(stock, usage.field, excludeOrderId);
         if (usage.quantity > available) {
-            return `${label} için stok yetersiz: ${formatPrintQuantity(usage.quantity)} ${usage.unit} isteniyor, kullanılabilir ${formatPrintQuantity(available)} ${usage.unit}. Miktarı düşürün ya da satırın stok bağını kaldırın.`;
+            return `${label} için stok yetersiz: ${formatPrintQuantity(usage.quantity)} ${usage.unit} isteniyor, boşta ${formatPrintQuantity(available)} ${usage.unit}. Miktarı düşürün ya da satırın stok bağını kaldırın.`;
         }
         try { validateStockUsage(stock, usage.field, usage.quantity, excludeOrderId); }
         catch (error) { return `${label}: ${error.message}`; }
@@ -12147,7 +12177,7 @@ window.showFaturaDetail = function(id) {
                     <tr><td style="color:var(--text-muted);">Firma / Müşteri</td><td><strong>${escapeHTML(f.firma)}</strong></td></tr>
                     <tr><td style="color:var(--text-muted);">Açıklama</td><td>${escapeHTML(f.aciklama || '-')}</td></tr>
                     ${f.ek ? `<tr><td style="color:var(--text-muted);">Belge Eki</td><td><strong>${escapeHTML(f.ek.name || 'Ek belge')}</strong>${f.ek.note ? `<br><span class="dashboard-muted-text">${escapeHTML(f.ek.note)}</span>` : ''}</td></tr>` : ''}
-                    <tr><td style="color:var(--text-muted);">Matrah</td><td>${formatCurrency(getInvoiceDocumentLine(f).subTotal)}</td></tr>
+                    <tr><td style="color:var(--text-muted);">KDV'siz Tutar</td><td>${formatCurrency(getInvoiceDocumentLine(f).subTotal)}</td></tr>
                     <tr><td style="color:var(--text-muted);">KDV (${escapeHTML(getInvoiceDocumentLine(f).taxRate)}%)</td><td>${formatCurrency(getInvoiceDocumentLine(f).tax)}</td></tr>
                     <tr style="border-top:2px solid var(--border);"><td style="font-weight:700; font-size:15px; padding-top:10px;">GENEL TOPLAM</td><td style="font-weight:700; font-size:20px; color:${turColor}; padding-top:10px;">${f.tur === 'kesilen' ? '+' : '-'}${formatCurrency(f.tutar)}</td></tr>
                     <tr><td>${f.tur === 'kesilen' ? 'Tahsil Edilen' : 'Ödenen'}</td><td>${payment.paid === null ? 'Önceki kayıtta tutar belirtilmemiş' : formatCurrency(payment.paid)}</td></tr>
@@ -12361,7 +12391,7 @@ window.saveFatura = function() {
         if (!validateModalFields('modal-fatura', [
             { id: 'input-fatura-firma', test: value => !!value && value !== 'internal', message: 'Gerçek bir cari seçin.' },
             { id: 'input-fatura-tarih', test: value => !!value, message: 'Fatura tarihini seçin.' },
-            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'Sıfırdan büyük matrah girin.' },
+            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
             { id: 'input-fatura-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
         ])) return;
         if (!firmaId) return;
@@ -12494,7 +12524,7 @@ window.deleteFatura = function(id) {
     if (!fatura) return alert('Fatura kaydı bulunamadı.');
     const payment = getInvoicePaymentSummary(fatura);
     if (payment.linkedPaid > 0 || Number(fatura.paymentOpeningAmount) > 0 || payment.legacy) return alert('Ödemesi bulunan fatura silinemez. Önce fatura detayından bağlı ödemeleri geri alın veya hatalı ödeme geçmişini düzeltin.');
-    confirmAction('Bu fatura kaydı silinsin mi? Cari etkisi varsa ters kayıtla geri alınacak.', () => {
+    confirmAction('Bu fatura kaydı silinsin mi? Cari etkisi varsa geri alınacak.', () => {
         if (!getDBArray('faturalar').includes(fatura)) return alert('Bu fatura daha önce kaldırıldı.');
         const currentPayment = getInvoicePaymentSummary(fatura);
         if (currentPayment.linkedPaid > 0 || Number(fatura.paymentOpeningAmount) > 0 || currentPayment.legacy) {
@@ -12548,7 +12578,7 @@ window.deleteFatura = function(id) {
         renderInvoices();
         closeModal('modal-fatura-detail');
         showImpactSummary('Fatura silindi', [{ label: 'Cari', value: -originalBakiyeDegisimi }], {
-            message: originalBakiyeDegisimi === 0 ? 'Fatura kaldırıldı; cari bakiye teslimatta işlendiği için değişmedi.' : 'Faturanın cari etkisi ters kayıtla düzeltildi.'
+            message: originalBakiyeDegisimi === 0 ? 'Fatura kaldırıldı; cari bakiye teslimatta işlendiği için değişmedi.' : 'Faturanın cari etkisi geri alındı.'
         });
     }, { title: 'Fatura Kaydını Sil', confirmLabel: 'Faturayı Sil' });
 };
@@ -12965,7 +12995,7 @@ function renderCashBank() {
                     ${canDelete ? `<button class="btn btn-danger table-action-button" onclick="deleteKasaHesap('${account.id}')" aria-label="${escapeHTML(account.ad || 'Hesap')} hesabını sil" title="Sil"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>` : ''}
                 </div></td>
             </tr>
-        `}).join('') || renderTableEmptyState(6, 'Kasa veya banka hesabı yok.', 'İlk hesabı ekleyerek finans hareketlerini takip etmeye başlayın.', 'fa-building-columns');
+        `}).join('') || renderTableEmptyState(6, 'Kasa veya banka hesabı yok.', 'İlk hesabı ekleyerek para hareketlerini takip etmeye başlayın.', 'fa-building-columns');
     }
 
     if (movementBody) {
@@ -12990,7 +13020,7 @@ function renderCashBank() {
         movementBody.innerHTML = paginatedMovements.map(record => {
             const isReversal = String(record.kaynak || '').endsWith('-ters-kayit');
             const canUndo = record.kaynak === 'manuel' && !record.reversedBy && !isReversal;
-            const statusLabel = record.reversedBy ? 'Geri Alındı' : (isReversal ? 'Ters Kayıt' : (record.kaynak === 'manuel' ? 'Manuel' : 'Bağlı Kayıt'));
+            const statusLabel = record.reversedBy ? 'Geri Alındı' : (isReversal ? 'Geri Alma' : (record.kaynak === 'manuel' ? 'Manuel' : 'Bağlı Kayıt'));
             const statusClass = record.reversedBy ? 'neutral' : (isReversal ? 'warning' : (record.kaynak === 'manuel' ? 'info' : 'success'));
             return `
             <tr>
@@ -13252,7 +13282,7 @@ window.undoPaymentPlanSettlement = function(id) {
     if (plan.durum !== 'odendi') return alert('Yalnızca kapatılmış bir vade planı geri alınabilir.');
     const cari = findCariByReference(plan.cariId, plan.firma);
     if (!cari) return alert('Cari bulunamadığı için ödeme geri alınamadı.');
-    confirmAction(`${plan.planNo} numaralı ${formatCurrency(plan.tutar)} tutarlı ödeme/tahsilat geri alınsın mı?\n\nCari ve kasa etkileri ters kayıtla düzeltilecek; plan yeniden beklemeye alınacak.`, () => {
+    confirmAction(`${plan.planNo} numaralı ${formatCurrency(plan.tutar)} tutarlı ödeme/tahsilat geri alınsın mı?\n\nCari ve kasa etkileri geri alınecek; plan yeniden beklemeye alınacak.`, () => {
         if (!getDBArray('odemePlanlari').includes(plan) || plan.durum !== 'odendi' || findCariByReference(plan.cariId, plan.firma) !== cari) {
             return alert('Vade planı değişti veya daha önce geri alındı. Listeyi yenileyin.');
         }
@@ -13264,7 +13294,7 @@ window.undoPaymentPlanSettlement = function(id) {
         const undoBlock = plan.kasaHareketId ? getCashMovementBlockReason(plan.kasaHareketId) : '';
         if (undoBlock) return alert(undoBlock);
         const cashReversal = plan.kasaHareketId ? reverseCashMovement(plan.kasaHareketId, `Vade ödemesi geri alındı: ${plan.planNo}`) : null;
-        if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka ters kaydı oluşturulamadı.');
+        if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka geri alma kaydı oluşturulamadı.');
         const cariReversal = addCariMovement(cari, {
             tip: `Vade Ödemesi Geri Alındı (${plan.planNo})`,
             aciklama: 'Vade planı yeniden beklemeye alındı.',
@@ -13288,13 +13318,13 @@ window.undoPaymentPlanSettlement = function(id) {
             { label: 'Cari', value: -originalDelta },
             { label: 'Kasa', value: plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar }
         ], { message: 'Plan yeniden beklemede; artık düzenlenebilir.' });
-    }, { title: 'Vade Ödemesini Geri Al', confirmLabel: 'Ters Kayıt Oluştur' });
+    }, { title: 'Vade Ödemesini Geri Al', confirmLabel: 'Geri Al' });
 };
 
 window.deletePaymentPlan = function(id) {
     const plan = getDBArray('odemePlanlari').find(p => String(p.id) === String(id));
     if (!plan) return alert('Vade planı bulunamadı.');
-    confirmAction('Bu vade planı silinsin mi? Ödenmiş bir plansa cari ve kasa etkileri ters kayıtla düzeltilecek.', () => {
+    confirmAction('Bu vade planı silinsin mi? Ödenmiş bir plansa cari ve kasa etkileri geri alınecek.', () => {
         if (!getDBArray('odemePlanlari').includes(plan)) return alert('Bu vade planı daha önce kaldırıldı.');
         const originalDelta = plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar;
         if (plan.durum === 'odendi') {
@@ -13310,7 +13340,7 @@ window.deletePaymentPlan = function(id) {
             if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka hareketi geri alınamadığı için plan silinmedi.');
             const cariReversal = addCariMovement(cari, {
                 tip: `Vade Planı Silindi (${plan.planNo})`,
-                aciklama: 'Ödenmiş vade planı silindi; cari etkisi ters kayıtla geri alındı.',
+                aciklama: 'Ödenmiş vade planı silindi; cari etkisi geri alındı.',
                 tutar: plan.tutar,
                 bakiyeDegisimi: -originalDelta,
                 isSuccess: false,
@@ -13330,7 +13360,7 @@ window.deletePaymentPlan = function(id) {
                 { label: 'Kasa', value: plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar }
             ]
             : [];
-        showImpactSummary('Vade planı silindi', impacts, { message: plan.durum === 'odendi' ? 'Ödenmiş planın etkileri ters kayıtla düzeltildi.' : 'Bekleyen vade planı kaldırıldı.' });
+        showImpactSummary('Vade planı silindi', impacts, { message: plan.durum === 'odendi' ? 'Ödenmiş planın etkileri geri alındı.' : 'Bekleyen vade planı kaldırıldı.' });
     }, { title: 'Vade Planını Sil', confirmLabel: 'Planı Sil' });
 };
 
@@ -13368,7 +13398,7 @@ function ensureKasaModals() {
                 <div class="form-group"><label>İşlem Tarihi</label><input id="input-kasa-hareket-tarih" type="date" class="form-control account-date-input"></div>
                 <div class="form-group"><label>Açıklama</label><input id="input-kasa-hareket-aciklama" class="form-control" placeholder="Örn: Elden tahsilat"></div>
                 <div class="form-group"><label>Tutar</label><input id="input-kasa-hareket-tutar" type="number" class="form-control" placeholder="0"></div>
-                <div class="modal-impact-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Yanlış girilen manuel hareketler silinmez; hareket listesinden ters kayıtla geri alınır.</span></div>
+                <div class="modal-impact-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Yanlış girilen manuel hareketler silinmez; hareket listesinden geri alınır.</span></div>
                 <button class="btn btn-primary w-100 mt-4" onclick="saveKasaHareket()">Kaydet</button>
             </div>`;
         document.body.appendChild(modal);
@@ -13456,7 +13486,7 @@ window.toggleKasaHesapStatus = function(id) {
         addAuditLog('Pasife Alındı', 'Kasa / Banka Hesabı', account.id, `${account.kodu} / ${account.ad}`);
         saveDB();
         renderCashBank();
-        showToast({ type: 'success', title: 'Hesap pasife alındı', message: 'Geçmiş hareketler ve denetim izi korundu.' });
+        showToast({ type: 'success', title: 'Hesap pasife alındı', message: 'Geçmiş hareketler korundu.' });
     }, { title: 'Hesabı Pasife Al', confirmLabel: 'Pasife Al' });
 };
 
@@ -13528,17 +13558,17 @@ window.undoManualCashMovement = function(id) {
     if (movement.reversedBy) return alert('Bu hareket daha önce geri alınmış.');
     const accountBlock = getCashAccountBlockReason(movement.kasaId);
     if (accountBlock) return alert(accountBlock);
-    confirmAction(`${movement.kasaAdi || 'Hesap'} üzerindeki ${formatCurrency(movement.tutar || 0)} tutarlı ${movement.tip === 'giris' ? 'giriş' : 'çıkış'} geri alınsın mı?\n\nHareket silinmeyecek; denetim izi için ters kayıt oluşturulacak.`, () => {
+    confirmAction(`${movement.kasaAdi || 'Hesap'} üzerindeki ${formatCurrency(movement.tutar || 0)} tutarlı ${movement.tip === 'giris' ? 'giriş' : 'çıkış'} geri alınsın mı?\n\nHareket silinmez; geri alındığı listede görünür.`, () => {
         if (!getDBArray('kasaHareketleri').includes(movement) || movement.reversedBy) return alert('Bu hareket daha önce geri alındı veya değişti.');
         const reversal = reverseCashMovement(movement.id, 'Manuel kasa hareketi geri alındı');
-        if (!reversal) return alert('Ters kasa hareketi oluşturulamadı.');
+        if (!reversal) return alert('Geri alma hareketi oluşturulamadı.');
         addAuditLog('Geri Alındı', 'Manuel Kasa Hareketi', movement.id, `${movement.kasaAdi} / ${formatCurrency(movement.tutar || 0)}`);
         saveDB();
         renderCashBank();
         showImpactSummary('Manuel kasa hareketi geri alındı', [
             { label: 'Kasa', value: movement.tip === 'giris' ? -movement.tutar : movement.tutar }
-        ], { message: 'Orijinal hareket ve ters kayıt birlikte korunuyor.' });
-    }, { title: 'Manuel Hareketi Geri Al', confirmLabel: 'Ters Kayıt Oluştur' });
+        ], { message: 'Orijinal hareket ve geri alma kaydı birlikte korunuyor.' });
+    }, { title: 'Manuel Hareketi Geri Al', confirmLabel: 'Geri Al' });
 };
 
 const CEK_SENET_STATUS = {
@@ -13652,7 +13682,7 @@ function syncCekSenetCariEffect(record, kasaId = '') {
 window.openCekSenetModal = function(id = '') {
     const record = id ? getDBArray('cekSenetler').find(item => String(item.id) === String(id)) : null;
     if (record?.cariYansitildi) {
-        return showToast({ type: 'warning', title: 'Kapatılmış belge doğrudan düzenlenemez', message: 'Önce durumunu Beklemede veya İptal yaparak finans etkisini geri alın.' });
+        return showToast({ type: 'warning', title: 'Kapatılmış belge doğrudan düzenlenemez', message: 'Önce durumunu Beklemede veya İptal yaparak cari ve kasa etkisini geri alın.' });
     }
     ['input-ceksenet-no', 'input-ceksenet-banka', 'input-ceksenet-kesideci', 'input-ceksenet-lehtar', 'input-ceksenet-seri', 'input-ceksenet-iban', 'input-ceksenet-teslim', 'input-ceksenet-tutar', 'input-ceksenet-aciklama', 'input-ceksenet-ek-not'].forEach(fieldId => {
         const field = document.getElementById(fieldId);
@@ -13914,7 +13944,7 @@ window.showCekSenetHistory = function(id) {
         <div class="flex-between mb-4"><h3>Belge ve Durum Tarihçesi</h3><button type="button" class="btn-close" onclick="closeModal('modal-ceksenet-history')"><i class="fa-solid fa-xmark"></i></button></div>
         <div class="modal-impact-note" style="margin-bottom:14px;"><i class="fa-solid fa-money-check-dollar"></i><span><strong>${escapeHTML(record.belgeNo || '-')}</strong> · ${escapeHTML(record.firma || '-')} · ${formatCurrency(record.tutar || 0)}</span></div>
         <div class="history-timeline">${history.map(item => `<div class="history-timeline-item"><span class="history-timeline-icon"><i class="fa-solid fa-clock-rotate-left"></i></span><span><strong>${escapeHTML(getCekSenetStatusLabel(item.durum))}</strong><small>${escapeHTML(item.tarih || '-')} · ${escapeHTML(item.aciklama || 'Durum güncellendi')}</small></span></div>`).join('')}</div>
-        <div class="modal-impact-note" style="margin-top:14px;"><i class="fa-solid fa-link"></i><span>${record.kesideci ? `Keşideci: ${escapeHTML(record.kesideci)} · ` : ''}${record.lehtar ? `Lehtar: ${escapeHTML(record.lehtar)} · ` : ''}${record.seriNo ? `Seri: ${escapeHTML(record.seriNo)} · ` : ''}${record.teslimAlan ? `Teslim: ${escapeHTML(record.teslimAlan)}` : 'Teslim bilgisi yok'}</span></div>
+        <div class="modal-impact-note" style="margin-top:14px;"><i class="fa-solid fa-link"></i><span>${record.kesideci ? `Yazan: ${escapeHTML(record.kesideci)} · ` : ''}${record.lehtar ? `Yazıldığı kişi: ${escapeHTML(record.lehtar)} · ` : ''}${record.seriNo ? `Seri: ${escapeHTML(record.seriNo)} · ` : ''}${record.teslimAlan ? `Teslim: ${escapeHTML(record.teslimAlan)}` : 'Teslim bilgisi yok'}</span></div>
     </div>`;
     openModal('modal-ceksenet-history');
 };
@@ -13942,7 +13972,7 @@ window.deleteCekSenet = function(id) {
         saveDB();
         renderCekSenetler();
         const impacts = wasReflected ? [{ label: 'Cari', value: -oldDelta }, { label: 'Kasa', value: cashDelta }] : [];
-        showImpactSummary('Çek / senet silindi', impacts, { message: wasReflected ? 'Cari ve kasa etkileri ters kayıtla düzeltildi.' : 'Bekleyen kayıt kaldırıldı.' });
+        showImpactSummary('Çek / senet silindi', impacts, { message: wasReflected ? 'Cari ve kasa etkileri geri alındi.' : 'Bekleyen kayıt kaldırıldı.' });
     }, { title: 'Çek / Senet Kaydını Sil', confirmLabel: 'Kaydı Sil' });
 };
 
@@ -14061,7 +14091,7 @@ function getQuickSaleLinkError(sale, database = db) {
     const receipt = (database.islemler || []).find(m => same(m.id, sale.receiptMovementId));
     const cash = (database.kasaHareketleri || []).find(m => same(m.id, sale.cashMovementId));
     if (!cari || !debit || !receipt || !cash) return 'Satışın bağlı cari veya tahsilat kaydı eksik.';
-    if (!['active','cancelled','corrected'].includes(sale.status) || !(sale.tutar > 0) || roundMoney(sale.matrah + sale.kdvTutari) !== sale.tutar) return 'Satış durumu veya tutar bilgisi tutarsız.';
+    if (!['active','cancelled','corrected'].includes(sale.status) || !(sale.tutar > 0) || roundMoney(sale.matrah + sale.kdvTutari) !== sale.tutar) return 'Satış durumu veya tutar bilgisi uyuşmuyor.';
     if (![debit,receipt].every(m => same(m.cariId, cari.id) && same(m.quickSaleId, sale.id)) || debit.bakiyeDegisimi !== sale.tutar || receipt.bakiyeDegisimi !== -sale.tutar || cash.tutar !== sale.tutar || cash.tip !== 'giris' || !same(cash.kasaId,sale.kasaId) || !same(cash.refId,receipt.id) || !same(receipt.kasaHareketId,cash.id)) return 'Satış, cari ve tahsilat tutarları veya bağlantıları eşleşmiyor.';
     if (!(database.kasaHesaplari || []).some(k => same(k.id,sale.kasaId))) return 'Tahsilat hesabı bulunamadı.';
     const active = sale.status === 'active';
@@ -14076,7 +14106,7 @@ function getQuickSaleLinkError(sale, database = db) {
     }
     if (sale.sheetCutId) {
         const cut = (database.sacKesimleri || []).find(c => c.id === sale.sheetCutId);
-        if (!cut || cut.quickSaleId !== sale.id || cut.stokId !== sale.stokId || cut.quantity !== sale.stokMiktar || (cut.status === 'active') !== active) return 'Satışın kesim bağlantısı tutarsız.';
+        if (!cut || cut.quickSaleId !== sale.id || cut.stokId !== sale.stokId || cut.quantity !== sale.stokMiktar || (cut.status === 'active') !== active) return 'Satışın kesim bağlantısı uyuşmuyor.';
         return getSheetCutLinkError(cut, database);
     }
     if (sale.stokId) {
@@ -14277,7 +14307,7 @@ function updateQuickSaleStockHint() {
     const field = document.getElementById('quick-sale-unit').value;
     const previous = getDBArray('hizliSatislar').find(s => String(s.id) === document.getElementById('quick-sale-edit-id').value);
     const returned = previous?.status === 'active' && previous.stokId === stock?.id && previous.stokAlan === field ? previous.stokMiktar : 0;
-    document.getElementById('quick-sale-stock-hint').textContent = stock ? `Kullanılabilir: ${roundMoney(getAvailableStockQuantity(stock,field) + returned).toLocaleString('tr-TR')} ${field === 'kg' ? 'KG' : 'adet'}${returned ? ' (bu satışın iadesi dahil)' : ''}` : 'Malzeme seçmezseniz stok miktarı değişmez.';
+    document.getElementById('quick-sale-stock-hint').textContent = stock ? `Boşta: ${roundMoney(getAvailableStockQuantity(stock,field) + returned).toLocaleString('tr-TR')} ${field === 'kg' ? 'KG' : 'adet'}${returned ? ' (bu satışın iadesi dahil)' : ''}` : 'Malzeme seçmezseniz stok miktarı değişmez.';
     updateQuickSaleWeight();
     updateQuickSaleSummary();
 }
@@ -14294,7 +14324,7 @@ function updateQuickSaleSummary() {
     const stockLine = !stock ? '<small class="quick-sale-stock-warning" role="note">Malzeme seçilmedi: stok miktarı değişmeyecek.</small>'
         : quantity > 0 ? `<small>Stoktan düşülecek: ${escapeHTML(quantity.toLocaleString('tr-TR'))} ${unit} · ${escapeHTML(getStockDisplayCode(stock))}</small>`
         : '<small class="quick-sale-stock-warning" role="note">Malzeme seçildi ancak miktar girilmedi.</small>';
-    document.getElementById('quick-sale-summary').innerHTML = `<div><span>Tahsil edilecek</span><strong>${formatCurrency(total)}</strong></div><small>Matrah ${formatCurrency(base)} · KDV ${formatCurrency(total-base)}</small>${stockLine}`;
+    document.getElementById('quick-sale-summary').innerHTML = `<div><span>Tahsil edilecek</span><strong>${formatCurrency(total)}</strong></div><small>KDV'siz tutar ${formatCurrency(base)} · KDV ${formatCurrency(total-base)}</small>${stockLine}`;
 }
 
 async function saveQuickSale() {
@@ -14844,7 +14874,7 @@ window.openPayrollModal = function(recordId = '', personelId = '') {
     if (!getDBArray('personeller').length) return alert('Önce personel ekleyin.');
     const record = recordId ? getDBArray('personelPuantajlari').find(r => String(r.id) === String(recordId)) : null;
     populatePayrollPersonelOptions(record?.personelId || personelId);
-    document.getElementById('modal-puantaj-title').textContent = record ? 'Puantaj / Maaş Düzenle' : 'Puantaj / Maaş Kaydı';
+    document.getElementById('modal-puantaj-title').textContent = record ? 'Maaş Kaydını Düzenle' : 'Maaş ve Çalışma Günleri';
     document.getElementById('input-puantaj-id').value = record?.id || '';
     document.getElementById('input-puantaj-ay').value = record?.donem || getCurrentMonthValue();
     document.getElementById('input-puantaj-gun').value = record?.geldiGun ?? 26;
@@ -14914,7 +14944,7 @@ window.savePuantaj = function() {
         return;
     }
     const editingRecord = id ? getDBArray('personelPuantajlari').find(r => String(r.id) === String(id)) : null;
-    if (id && !editingRecord) return alert('Puantaj kaydı bulunamadı.');
+    if (id && !editingRecord) return alert('Maaş kaydı bulunamadı.');
     const samePeriod = getDBArray('personelPuantajlari').find(r => String(r.personelId) === String(personel.id) && r.donem === data.donem && String(r.id) !== String(id));
     if (samePeriod) {
         setFieldError('input-puantaj-ay', 'Bu personelin seçilen dönemde kaydı var. Mevcut kaydı düzenleyin.');
@@ -14989,7 +15019,7 @@ window.savePuantaj = function() {
     }
 
     syncPayrollExpense(record, previousRecord);
-    addAuditLog(id ? 'Güncellendi' : 'Oluşturuldu', 'Puantaj / Maaş', record.id, `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}`);
+    addAuditLog(id ? 'Güncellendi' : 'Oluşturuldu', 'Maaş Kaydı', record.id, `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}`);
     saveDB();
     closeModal('modal-puantaj');
     renderPersonnel();
@@ -15003,7 +15033,7 @@ window.savePuantaj = function() {
             { label: 'Gider', value: paymentDelta }
         ], { message: `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}` });
     } else {
-        showToast({ type: 'success', title: 'Puantaj kaydedildi', message: `${personel.ad} için ödeme bekleyen maaş kaydı oluşturuldu.` });
+        showToast({ type: 'success', title: 'Maaş kaydı eklendi', message: `${personel.ad} için ödeme bekleyen maaş kaydı oluşturuldu.` });
     }
     } finally {
         unlock();
@@ -15012,21 +15042,21 @@ window.savePuantaj = function() {
 
 window.deletePuantaj = function(id) {
     const record = getDBArray('personelPuantajlari').find(r => String(r.id) === String(id));
-    if (!record) return alert('Puantaj / maaş kaydı bulunamadı.');
+    if (!record) return alert('Maaş kaydı bulunamadı.');
     const accountBlock = record.kasaHareketId ? getCashMovementBlockReason(record.kasaHareketId) : '';
     if (accountBlock) return alert(`Maaş ödemesi geri alınamıyor. ${accountBlock}`);
-    confirmAction('Bu puantaj / maaş kaydı silinsin mi? Ödenmişse gider ve kasa etkisi ters kayıtla düzeltilecek.', () => {
+    confirmAction('Bu maaş kaydı silinsin mi? Ödenmişse gider ve kasa etkisi geri alınacak.', () => {
         if (record.giderId) {
             db.giderler = getDBArray('giderler').filter(g => String(g.id) !== String(record.giderId));
         }
         if (record.kasaHareketId) reverseCashMovement(record.kasaHareketId, `${getPersonelDisplayName(record.personelId)} maaş kaydı silindi`);
-        addAuditLog('Silindi', 'Puantaj / Maaş', record.id, `${getPersonelDisplayName(record.personelId)} / ${formatMonthLabel(record.donem)}`);
+        addAuditLog('Silindi', 'Maaş Kaydı', record.id, `${getPersonelDisplayName(record.personelId)} / ${formatMonthLabel(record.donem)}`);
         db.personelPuantajlari = getDBArray('personelPuantajlari').filter(r => String(r.id) !== String(id));
         saveDB();
         renderPersonnel();
         renderExpenses();
         const impacts = record.odendi ? [{ label: 'Kasa', value: record.netMaas }, { label: 'Gider', value: -record.netMaas }] : [];
-        showImpactSummary('Maaş kaydı silindi', impacts, { message: record.odendi ? 'Ödeme ve gider etkileri ters kayıtla düzeltildi.' : 'Bekleyen maaş kaydı kaldırıldı.' });
+        showImpactSummary('Maaş kaydı silindi', impacts, { message: record.odendi ? 'Ödeme ve gider etkileri geri alındı.' : 'Bekleyen maaş kaydı kaldırıldı.' });
     }, { title: 'Maaş Kaydını Sil', confirmLabel: 'Kaydı Sil' });
 };
 
@@ -15057,10 +15087,10 @@ function renderPersonnel() {
     const isPayroll = personnelTabFilter === 'payroll';
     const title = document.getElementById('personnel-list-title');
     const subtitle = document.getElementById('personnel-list-subtitle');
-    if (title) title.textContent = isPayroll ? 'Maaş / Puantaj Kayıtları' : 'Personel Listesi';
+    if (title) title.textContent = isPayroll ? 'Maaş ve Çalışma Günleri' : 'Personel Listesi';
     if (subtitle) subtitle.textContent = isPayroll
         ? 'Seçilen tarih aralığındaki maaş, izin, eksik gün ve ödeme kayıtları.'
-        : 'Personel bilgileri ve son maaş/puantaj durumları.';
+        : 'Personel bilgileri ve son maaş durumları.';
 
     const rows = applyListSort('personnel', getPersonnelRowsForUI(), {
         period: item => parseTRDate(monthToReportDate(item.donem || getLatestPayrollForPersonel(item.id)?.donem || '')),
@@ -15106,11 +15136,11 @@ function renderPersonnel() {
                 <td class="text-info" style="font-weight:700;">${formatCurrency(record.netMaas || 0)}</td>
                 <td><span class="status-pill ${record.odendi ? 'completed' : 'pending'}">${record.odendi ? 'Ödendi' : 'Bekliyor'}</span></td>
                 <td style="text-align:right;"><div class="table-actions">
-                    <button class="btn btn-outline table-action-button" aria-label="Puantaj kaydını düzenle" title="Düzenle" onclick="openPayrollModal('${record.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
-                    <button class="btn btn-danger table-action-button" aria-label="Puantaj kaydını sil" title="Sil" onclick="deletePuantaj('${record.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
+                    <button class="btn btn-outline table-action-button" aria-label="Maaş kaydını düzenle" title="Düzenle" onclick="openPayrollModal('${record.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
+                    <button class="btn btn-danger table-action-button" aria-label="Maaş kaydını sil" title="Sil" onclick="deletePuantaj('${record.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                 </div></td>
             </tr>
-        `).join('') || renderTableEmptyState(7, 'Puantaj veya maaş kaydı bulunamadı.', 'Yeni bir puantaj kaydı ekleyin ya da tarih filtresini değiştirin.', 'fa-calendar-check');
+        `).join('') || renderTableEmptyState(7, 'Maaş kaydı bulunamadı.', 'Yeni bir maaş kaydı ekleyin ya da tarih filtresini değiştirin.', 'fa-calendar-check');
     } else {
         thead.innerHTML = `
             <tr>
@@ -15119,7 +15149,7 @@ function renderPersonnel() {
                 <th>Telefon</th>
                 <th>Görev</th>
                 <th>Maaş</th>
-                <th>Son Puantaj</th>
+                <th>Son Maaş Kaydı</th>
                 <th>İşlem</th>
             </tr>
         `;
@@ -15134,7 +15164,7 @@ function renderPersonnel() {
                     <td>${escapeHTML(personel.maasTipi === 'gunluk' ? 'Günlük' : (personel.maasTipi === 'saatlik' ? 'Saatlik' : 'Aylık'))}<br><strong>${formatCurrency(personel.maas || 0)}</strong></td>
                     <td>${latest ? `${escapeHTML(formatMonthLabel(latest.donem))}<br><span class="dashboard-muted-text">${formatCurrency(latest.netMaas || 0)} / ${latest.odendi ? 'Ödendi' : 'Bekliyor'}</span>` : '<span class="dashboard-muted-text">Henüz kayıt yok</span>'}</td>
                     <td style="text-align:right;"><div class="table-actions">
-                        <button class="btn btn-outline table-action-button" aria-label="Puantaj kaydı ekle" title="Puantaj ekle" onclick="openPayrollModal('', '${personel.id}')"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Puantaj</button>
+                        <button class="btn btn-outline table-action-button" aria-label="Maaş kaydı ekle" title="Maaş kaydı ekle" onclick="openPayrollModal('', '${personel.id}')"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Maaş Kaydı</button>
                         <button class="btn btn-outline table-action-button" aria-label="Personel kaydını düzenle" title="Düzenle" onclick="openPersonnelModal('${personel.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
                         <button class="btn btn-danger table-action-button" aria-label="Personel kaydını sil" title="Sil" onclick="deletePersonel('${personel.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                     </div></td>
@@ -15198,7 +15228,7 @@ function printPayrollStatement(rowId) {
                 <div class="document-card-detail">${savedBasis ? `Baz ücret: ${escapeHTML(formatCurrency(savedBasis.maas || 0))}` : 'Bu dönemin baz ücreti kayıtta yok; tutarlar kayıttan alınmıştır.'}</div>
             </div>
         </div>
-        <div class="section-heading"><h2>Puantaj Bilgileri</h2></div>
+        <div class="section-heading"><h2>Çalışma Günleri</h2></div>
         <table class="payroll-attendance">
             <thead><tr><th>Geldiği Gün</th><th>İzin</th><th>Eksik</th><th>Fazla Mesai</th></tr></thead>
             <tbody><tr><td>${record.geldiGun || 0}</td><td>${record.izinGun || 0}</td><td>${record.eksikGun || 0}</td><td>${record.mesaiSaat || 0} saat</td></tr></tbody>
@@ -15488,10 +15518,10 @@ window.nextExpensesPage = function() {
 window.deleteGider = function(id) {
     const gider = getDBArray('giderler').find(item => item.id === id);
     if (!gider) return alert('Gider kaydı bulunamadı.');
-    if (gider.kaynak === 'personel-maas') return alert('Maaş gideri Personel > Maaş / Puantaj bölümünden düzenlenmeli veya silinmelidir.');
+    if (gider.kaynak === 'personel-maas') return alert('Maaş gideri Personel > Maaş / Çalışma Günleri bölümünden düzenlenmeli veya silinmelidir.');
     const accountBlock = gider.kasaHareketId ? getCashMovementBlockReason(gider.kasaHareketId) : '';
     if (accountBlock) return alert(accountBlock);
-    confirmAction('Bu gider kaydı silinsin mi? Kasa/banka çıkışı ters kayıtla geri alınacak.', () => {
+    confirmAction('Bu gider kaydı silinsin mi? Kasa/banka çıkışı geri alınacak.', () => {
         if (!getDBArray('giderler').includes(gider)) return alert('Bu gider daha önce kaldırıldı.');
         if (gider.kasaHareketId && !reverseCashMovement(gider.kasaHareketId, `Gider silindi: ${gider.aciklama || gider.kategori || ''}`)) {
             return alert('Kasa/banka hareketi geri alınamadığı için gider silinmedi.');
@@ -15702,26 +15732,26 @@ window.openStatModal = function(type) {
     if (searchInput) searchInput.value = '';
 
     if (type === 'gelir') {
-        if (kicker) kicker.textContent = 'Finansal hareketler';
+        if (kicker) kicker.textContent = 'Para hareketleri';
         title.textContent = 'Toplam Gelir Detayları';
         thead.innerHTML = '<tr><th>Tarih</th><th>Firma</th><th>İşlem</th><th>Tutar</th></tr>';
         window.currentStatData = (db.islemler || []).filter(isActiveIncomeMovement).reverse();
     } else if (type === 'alacak') {
-        if (kicker) kicker.textContent = 'Finansal dağılım';
+        if (kicker) kicker.textContent = 'Tutar dağılımı';
         title.textContent = 'Kimlerden Alacaklıyız?';
         thead.innerHTML = '<tr><th>Firma / Cari</th><th>İletişim</th><th>Durum</th><th>Alacağımız</th><th>İşlem</th></tr>';
         window.currentStatData = (db.cariler || [])
             .filter(c => Number(c.bakiye) > 0)
             .sort((a, b) => Number(b.bakiye) - Number(a.bakiye));
     } else if (type === 'borc') {
-        if (kicker) kicker.textContent = 'Finansal dağılım';
+        if (kicker) kicker.textContent = 'Tutar dağılımı';
         title.textContent = 'Kimlere Borçluyuz?';
         thead.innerHTML = '<tr><th>Firma / Cari</th><th>İletişim</th><th>Durum</th><th>Borcumuz</th><th>İşlem</th></tr>';
         window.currentStatData = (db.cariler || [])
             .filter(c => Number(c.bakiye) < 0)
             .sort((a, b) => Math.abs(Number(b.bakiye)) - Math.abs(Number(a.bakiye)));
     } else if (type === 'teklif') {
-        if (kicker) kicker.textContent = 'Operasyon dağılımı';
+        if (kicker) kicker.textContent = 'İş dağılımı';
         title.textContent = 'Onaylanan ve Bekleyen İşler';
         thead.innerHTML = '<tr><th>Müşteri</th><th>İş Tanımı</th><th>Tutar</th><th>Durum</th></tr>';
         window.currentStatData = (db.isEmirleri || []).filter(o => !['Teslim Edildi', 'İptal'].includes(o.durum)).reverse();
@@ -15796,7 +15826,7 @@ window.renderStatModal = function() {
     if (window.currentStatType === 'gelir') {
         tbody.innerHTML = paginatedItems.map(i => `
             <tr><td>${escapeHTML(i.tarih || '-')}</td><td>${escapeHTML(i.firma || '-')}</td><td>${escapeHTML(i.tip || '-')}</td><td class="text-info">${formatCurrency(i.tutar)}</td></tr>
-        `).join('') || renderTableEmptyState(4, 'Gelir kaydı bulunamadı.', 'Finansal hareketler oluştukça burada listelenecek.', 'fa-arrow-trend-up');
+        `).join('') || renderTableEmptyState(4, 'Gelir kaydı bulunamadı.', 'Para hareketleri oluştukça burada listelenecek.', 'fa-arrow-trend-up');
     } else if (isBalanceDetail) {
         const isPayable = window.currentStatType === 'borc';
         tbody.innerHTML = paginatedItems.map(c => `
@@ -15919,7 +15949,7 @@ window.toggleStats = function() {
             ? '<i class="fa-solid fa-eye" aria-hidden="true"></i> Gizle'
             : '<i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Göster';
         btn.setAttribute('aria-pressed', isStatsVisible ? 'true' : 'false');
-        btn.setAttribute('aria-label', isStatsVisible ? 'Finansal rakamları gizle' : 'Finansal rakamları göster');
+        btn.setAttribute('aria-label', isStatsVisible ? 'Para tutarlarını gizle' : 'Para tutarlarını göster');
     }
     renderDashboard();
 };
@@ -15934,7 +15964,7 @@ function renderDashboard() {
                 weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
             }).format(new Date());
             dashboardFormattedDate = `${formattedDate.charAt(0).toLocaleUpperCase('tr-TR')}${formattedDate.slice(1)}`;
-            dashboardDateLabel.textContent = `${dashboardFormattedDate} · Güncel finans ve operasyon görünümü`;
+            dashboardDateLabel.textContent = `${dashboardFormattedDate} · Bugünkü para ve iş durumu`;
         }
         const chartPeriod = document.getElementById('dashboard-chart-period');
         if (chartPeriod) chartPeriod.textContent = `${new Date().getFullYear()} · Aylık`;
@@ -16040,7 +16070,7 @@ function renderDashboard() {
                 <tr>
                     <td colspan="4" class="dashboard-empty">
                         <i class="fa-solid fa-receipt"></i>
-                        Henüz finansal işlem yok.
+                        Henüz para hareketi yok.
                     </td>
                 </tr>
             `;
@@ -16178,7 +16208,7 @@ function updateDashboardChart() {
     ctx.setAttribute('aria-hidden', !isStatsVisible || !hasChartData ? 'true' : 'false');
     if (chartA11y) {
         chartA11y.textContent = !isStatsVisible
-            ? 'Finansal rakamlar gizli.'
+            ? 'Para tutarları gizli.'
             : hasChartData
                 ? `${new Date().getFullYear()} yılı aylık özeti. Toplam gelir ${formatCurrency(chartIncomeTotal)}, toplam gider ${formatCurrency(chartExpenseTotal)}, net ${formatCurrency(chartNetTotal)}.`
                 : 'Bu yıl için henüz gelir veya gider kaydı bulunmuyor.';
@@ -16470,8 +16500,8 @@ function updateSidebarBadges() {
         operationBadge.setAttribute('aria-label', `${pendingOrders} bekleyen iş, ${criticalStocks} kritik stok`);
         operationBadge.title = `${pendingOrders} bekleyen iş / ${criticalStocks} kritik stok`;
         operationBadge.closest('.nav-section-toggle')?.setAttribute('aria-label', totalAlerts > 0
-            ? `Operasyon, ${pendingOrders} bekleyen iş, ${criticalStocks} kritik stok`
-            : 'Operasyon');
+            ? `Üretim ve Satış, ${pendingOrders} bekleyen iş, ${criticalStocks} kritik stok`
+            : 'Üretim ve Satış');
     }
 }
 
@@ -16730,7 +16760,7 @@ function getWorkspaceSearchItems(query) {
         { title: 'Yeni gider ekle', detail: 'İşletme gideri ve ödeme kaynağı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('expenses', () => openGiderModal()) },
         { title: 'Yeni fatura ekle', detail: 'Kesilen veya alınan fatura', kind: 'İşlem', icon: 'fa-file-circle-plus', run: () => navigateToLinkedModule('invoices', () => openFaturaModal()) },
         { title: 'Ayarlar ve yedekleme', detail: 'Firma bilgileri, yedekler ve sürüm', kind: 'Menü', icon: 'fa-gear', run: () => openAyarlarModal() },
-        { title: 'Gösterge Paneli', detail: 'İşletme özeti ve öncelikler', kind: 'Menü', icon: 'fa-chart-pie', run: () => navigateTo('dashboard') },
+        { title: 'Ana Sayfa', detail: 'İşletme özeti ve öncelikler', kind: 'Menü', icon: 'fa-chart-pie', run: () => navigateTo('dashboard') },
         ...Object.entries(INNER_PAGE_LAYOUTS).map(([page, meta]) => ({ title: meta.title, detail: `${meta.category} · ${meta.context}`, kind: 'Menü', icon: meta.icon, run: () => navigateTo(page) }))
     ];
     if (terms.join('').length >= 2) {
@@ -16872,7 +16902,7 @@ function buildStockCheckFindings(database=db) {
         if(part.stockTrackingVersion===2)for(const [amountKey,idKey,field] of [['stokDusulenKg','stockKgMovementId','kg'],['stokDusulenPlaka','stockPlateMovementId','miktar']]) {
             if(!(Number(part[amountKey])>0))continue;
             const m=movements.find(m=>m.id===part[idKey]);
-            if(!m||String(m.stokId)!==String(stock.id)||m.alan!==field||m.miktar!==-part[amountKey])add(stock,`${order.orderNo}: bağlı plaka / KG düşüm hareketi eksik veya tutarsız.`);
+            if(!m||String(m.stokId)!==String(stock.id)||m.alan!==field||m.miktar!==-part[amountKey])add(stock,`${order.orderNo}: bağlı plaka / KG düşüm hareketi eksik veya uyuşmuyor.`);
         }
         const field=part.stokDusulenAlan||getOrderStockField(part);
         if(field==='miktar'&&!part.sheetCutId&&!(Number(part.stokDusulenKg)>0)&&Number(stock.kg)>0)add(stock,`${order.orderNo}: plaka düşülmüş ancak KG düşümü kayıtlı değil.`,'review');
@@ -16937,7 +16967,7 @@ function buildAccountCheckReport(database = db) {
         const summary = getInvoicePaymentSummary(invoice, '', database, paymentIndex);
         if (summary.remaining === null) add('review','Fatura',label,'Eski kısmi ödemenin tutarı bilinmiyor. Fatura detayından ödeme geçmişini tamamlayın.','invoice',invoice.id);
         if (summary.paid !== null && summary.paid > Number(invoice.tutar)) add('error','Fatura',label,`Bağlı ödeme toplamı ${formatCurrency(summary.paid)}, fatura tutarı ${formatCurrency(invoice.tutar)}.`, 'invoice',invoice.id);
-        if (numeric(invoice.matrah) && numeric(invoice.kdvTutari) && Math.abs(roundMoney(invoice.matrah + invoice.kdvTutari - Number(invoice.tutar))) > .01) add('error','Fatura',label,'Matrah ve KDV toplamı fatura tutarıyla eşleşmiyor.','invoice',invoice.id);
+        if (numeric(invoice.matrah) && numeric(invoice.kdvTutari) && Math.abs(roundMoney(invoice.matrah + invoice.kdvTutari - Number(invoice.tutar))) > .01) add('error','Fatura',label,'KDV\'siz tutar ve KDV toplamı fatura tutarıyla eşleşmiyor.','invoice',invoice.id);
         if (invoice.cariIslemId != null) {
             const movement = movementMap.get(String(invoice.cariIslemId));
             if (!movement || movement.reversedBy || resolveCari(movement)?.id !== resolveCari(invoice)?.id || (numeric(invoice.cariBakiyeDegisimi) && roundMoney(movement.bakiyeDegisimi) !== roundMoney(invoice.cariBakiyeDegisimi))) add('error','Fatura',label,'Faturanın cari hareketi eksik, geri alınmış veya cari/tutar bilgisi farklı.','invoice',invoice.id);
@@ -16967,9 +16997,9 @@ function buildAccountCheckReport(database = db) {
             if (reversalSource(row) != null) {
                 const original = map.get(String(reversalSource(row)));
                 const delta = item => category === 'Cari' ? Number(item.bakiyeDegisimi) : (item.tip === 'cikis' ? -1 : 1) * Number(item.tutar);
-                if (!original || String(original.reversedBy) !== String(row.id) || Math.abs(roundMoney(delta(original) + delta(row))) > .01) add('error',category,`Ters kayıt · ${row.id}`,'Kaynak hareket ve ters kayıt bağlantısı veya tutarı eşleşmiyor.',target,targetId);
+                if (!original || String(original.reversedBy) !== String(row.id) || Math.abs(roundMoney(delta(original) + delta(row))) > .01) add('error',category,`Geri alma kaydı · ${row.id}`,'İlk hareket ile geri alma kaydının bağlantısı veya tutarı eşleşmiyor.',target,targetId);
             }
-            if (row.reversedBy != null && String(reversalSource(map.get(String(row.reversedBy)))) !== String(row.id)) add('error',category,`Geri alınan işlem · ${row.id}`,'İşaretlenen ters kayıt bulunamıyor veya kaynak bağlantısı farklı.',target,targetId);
+            if (row.reversedBy != null && String(reversalSource(map.get(String(row.reversedBy)))) !== String(row.id)) add('error',category,`Geri alınan işlem · ${row.id}`,'Geri alma kaydı bulunamıyor veya kaynak bağlantısı farklı.',target,targetId);
         }
     }
     for (const order of database.isEmirleri || []) {
@@ -17000,10 +17030,10 @@ function renderAccountChecks() {
     const report = buildAccountCheckReport();
     const errors = report.findings.filter(f => f.severity === 'error').length;
     const reviews = report.findings.length - errors;
-    document.getElementById('account-check-summary').innerHTML = financeSummaryCard('Kontrol edilen kayıt', String(report.records)) + financeSummaryCard('Tutarsızlık', String(errors), 'Bağlantı veya tutar farkı') + financeSummaryCard('İncelenecek', String(reviews), 'Eski veri / devir bilgisi') + financeSummaryCard('Kontrol sonucu', errors ? 'Kontrol gerekli' : reviews ? 'İnceleme gerekli' : 'Fark bulunmadı', 'Mevcut kayıtlar üzerinden');
+    document.getElementById('account-check-summary').innerHTML = financeSummaryCard('Kontrol edilen kayıt', String(report.records)) + financeSummaryCard('Uyuşmayan', String(errors), 'Bağlantı veya tutar farkı') + financeSummaryCard('İncelenecek', String(reviews), 'Eski veri / devir bilgisi') + financeSummaryCard('Kontrol sonucu', errors ? 'Kontrol gerekli' : reviews ? 'İnceleme gerekli' : 'Fark bulunmadı', 'Mevcut kayıtlar üzerinden');
     const filter = document.getElementById('account-check-filter').value;
     currentAccountCheckFindings = report.findings.filter(f => filter === 'all' || f.severity === filter).sort((a,b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
-    document.getElementById('account-check-results').innerHTML = currentAccountCheckFindings.slice(0,accountCheckLimit).map((f,index) => `<article class="finance-check-item"><div><span class="finance-status ${f.severity}">${f.severity === 'error' ? 'Tutarsızlık' : 'İncelenecek'} · ${escapeHTML(f.category)}</span><h4>${escapeHTML(f.title)}</h4><p>${escapeHTML(f.detail)}</p></div><button type="button" class="btn btn-outline" onclick="openAccountCheckFinding(${index})">Kaydı İncele</button></article>`).join('') || `<div class="finance-empty"><strong>${report.records ? 'Bu görünümde bulgu yok.' : 'Henüz kontrol edilecek kayıt yok.'}</strong>${report.records ? 'Kontrol mevcut kayıtların tutar ve bağlantılarıyla sınırlıdır.' : 'Kayıtlar eklendikçe burada kontrol edebilirsiniz.'}</div>`;
+    document.getElementById('account-check-results').innerHTML = currentAccountCheckFindings.slice(0,accountCheckLimit).map((f,index) => `<article class="finance-check-item"><div><span class="finance-status ${f.severity}">${f.severity === 'error' ? 'Uyuşmayan' : 'İncelenecek'} · ${escapeHTML(f.category)}</span><h4>${escapeHTML(f.title)}</h4><p>${escapeHTML(f.detail)}</p></div><button type="button" class="btn btn-outline" onclick="openAccountCheckFinding(${index})">Kaydı İncele</button></article>`).join('') || `<div class="finance-empty"><strong>${report.records ? 'Bu görünümde bulgu yok.' : 'Henüz kontrol edilecek kayıt yok.'}</strong>${report.records ? 'Kontrol mevcut kayıtların tutar ve bağlantılarıyla sınırlıdır.' : 'Kayıtlar eklendikçe burada kontrol edebilirsiniz.'}</div>`;
     document.getElementById('account-check-more').hidden = currentAccountCheckFindings.length <= accountCheckLimit;
     document.getElementById('account-check-time').textContent = `Son kontrol: ${formatTRDateTime()}`;
 }
@@ -17186,10 +17216,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         addLog("Uygulama başlatıldı.");
         await runStartupStep('çalışma alanı', initializeWorkspace);
         await runStartupStep('kapat düğmeleri', enhanceCloseButtons);
-        await runStartupStep('filtre panelleri', enhanceFilterPanels);
         await runStartupStep('teklif bölümleri', enhanceQuoteSections);
         await runStartupStep('sayfa işlemleri', enhanceInnerPageActions);
         await runStartupStep('sayfa düzeni', enhanceContentPageLayouts);
+        await runStartupStep('filtre panelleri', enhanceFilterPanels);
         await runStartupStep('sürüm', renderAppVersion);
         await runStartupStep('veri dosyası', hydrateDBFromFileIfNeeded);
         await runStartupStep('teklif koşulları', applyQuoteTermDefaults);

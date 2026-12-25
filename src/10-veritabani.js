@@ -752,7 +752,7 @@ window.renderAuditTrail = function() {
             <td class="audit-detail-cell">${escapeHTML(record.detail || 'Açıklama bulunmuyor')}</td>
             <td class="audit-actor-cell"><i class="fa-solid fa-desktop" aria-hidden="true"></i>${escapeHTML(record.actor || 'Yerel Kullanıcı')}</td>
         </tr>`;
-    }).join('') : renderTableEmptyState(6, 'Denetim kaydı bulunamadı', 'Filtreleri temizleyin veya yeni bir işlem gerçekleştirin.', 'fa-clock-rotate-left');
+    }).join('') : renderTableEmptyState(6, 'İşlem kaydı bulunamadı', 'Filtreleri temizleyin veya yeni bir işlem gerçekleştirin.', 'fa-clock-rotate-left');
 
     updateReportSelectionUI('audit');
     enhanceSortableTableHeaders('audit');

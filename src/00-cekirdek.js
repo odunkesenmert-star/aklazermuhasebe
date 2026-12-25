@@ -509,18 +509,18 @@ function enhanceInnerPageActions() {
 }
 
 const INNER_PAGE_LAYOUTS = Object.freeze({
-    quicksales: { category: 'Finans', title: 'Hızlı Satış', description: 'Peşin satışları müşteri kartı açmadan kaydedin, tahsilat ve stok hareketlerini birlikte takip edin.', context: 'Satış · Tahsilat · Stok', icon: 'fa-bolt', accent: '37, 99, 235' },
+    quicksales: { category: 'Para İşleri', title: 'Hızlı Satış', description: 'Peşin satışları müşteri kartı açmadan kaydedin, tahsilat ve stok hareketlerini birlikte takip edin.', context: 'Satış · Tahsilat · Stok', icon: 'fa-bolt', accent: '37, 99, 235' },
     quotation: {
-        category: 'Operasyon',
-        title: 'Teklif Merkezi',
+        category: 'Üretim ve Satış',
+        title: 'Teklifler',
         description: 'Satırları listeden seçin ya da kendiniz yazın; teklifi iş emrine dönüştürün.',
         context: 'Hesapla · Kaydet · Onayla',
         icon: 'fa-file-invoice-dollar',
         accent: '255, 51, 102'
     },
-    infoslips: { category: 'Operasyon', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
+    infoslips: { category: 'Üretim ve Satış', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
     orders: {
-        category: 'Operasyon',
+        category: 'Üretim ve Satış',
         title: 'İş Emirleri',
         description: 'Onaylanan işleri üretimden teslimata kadar tek akışta izleyin.',
         context: 'Planla · Üret · Teslim et',
@@ -528,39 +528,39 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         accent: '76, 201, 240'
     },
     accounts: {
-        category: 'Finans',
-        title: 'Cari Hesaplar',
+        category: 'Para İşleri',
+        title: 'Cariler',
         description: 'Müşteri ve tedarikçi bakiyelerini, vadeleri ve tahsilat geçmişini yönetin.',
         context: 'Bakiye · Tahsilat · Vade',
         icon: 'fa-users',
         accent: '6, 214, 160'
     },
     inventory: {
-        category: 'Operasyon',
-        title: 'Stok ve Malzeme',
-        description: 'Fiziki stok, rezervasyon, kullanılabilir miktar ve hareketleri birlikte görün.',
-        context: 'Stok · Rezervasyon · Hareket',
+        category: 'Üretim ve Satış',
+        title: 'Stoklar',
+        description: 'Eldeki sacları, işlere ayrılanları ve boşta kalanları birlikte görün.',
+        context: 'Stok · Ayrılan · Hareket',
         icon: 'fa-boxes-stacked',
         accent: '255, 209, 102'
     },
     scraps: {
-        category: 'Operasyon',
-        title: 'Kalan Parça ve Hurda',
+        category: 'Üretim ve Satış',
+        title: 'Kalan Parça / Hurda',
         description: 'Yeniden kullanılabilir parçaları ölçü, sahiplik ve tarih bilgisiyle takip edin.',
         context: 'Parça · Sahiplik · Ölçü',
         icon: 'fa-recycle',
         accent: '6, 214, 160'
     },
     expenses: {
-        category: 'Finans',
-        title: 'Gider Yönetimi',
+        category: 'Para İşleri',
+        title: 'Giderler',
         description: 'İşletme giderlerini kategorileri ve ödeme kaynaklarıyla kontrollü kaydedin.',
         context: 'Kategori · Ödeme · Takip',
         icon: 'fa-money-bill-wave',
         accent: '239, 71, 111'
     },
     collections: {
-        category: 'Finans', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
+        category: 'Para İşleri', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
         context: 'Açık faturalar · Vade · Tahsilat', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
     },
     accountcheck: {
@@ -569,47 +569,47 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
     },
     profitability: {
         category: 'Raporlar',
-        title: 'İş Emri Kârlılığı',
-        description: 'KDV hariç satış, doğrudan maliyet ve brüt kârı iş emri bazında karşılaştırın.',
-        context: 'Net satış · Maliyet · Marj',
+        title: 'İş Kârlılığı',
+        description: 'Her işin KDV\'siz satış tutarını, masrafını ve kârını görün.',
+        context: 'Satış · Maliyet · Kâr oranı',
         icon: 'fa-chart-line',
         accent: '76, 201, 240'
     },
     cashbank: {
-        category: 'Finans',
-        title: 'Kasa ve Banka',
+        category: 'Para İşleri',
+        title: 'Kasa / Banka',
         description: 'Nakit ve banka hesaplarının bakiyesini, girişlerini ve çıkışlarını izleyin.',
-        context: 'Hesap · Hareket · Mutabakat',
+        context: 'Hesap · Hareket · Bakiye',
         icon: 'fa-building-columns',
         accent: '76, 201, 240'
     },
     personnel: {
         category: 'Yönetim',
-        title: 'Personel ve Puantaj',
+        title: 'Personel',
         description: 'Personel kartlarını, çalışma kayıtlarını ve maaş ödemelerini yönetin.',
-        context: 'Personel · Puantaj · Maaş',
+        context: 'Personel · Çalışma günleri · Maaş',
         icon: 'fa-user-clock',
         accent: '156, 125, 255'
     },
     audit: {
         category: 'Yönetim',
-        title: 'Denetim Geçmişi',
-        description: 'Oluşturma, düzenleme, durum değişikliği ve geri alma işlemlerini kronolojik olarak inceleyin.',
+        title: 'Yapılan İşlemler',
+        description: 'Programda kim, ne zaman, ne yaptı; tarih sırasıyla görün.',
         context: 'Ara · Filtrele · Dışa aktar',
         icon: 'fa-clock-rotate-left',
         accent: '76, 201, 240'
     },
     cheques: {
-        category: 'Finans',
-        title: 'Çek ve Senet Takibi',
+        category: 'Para İşleri',
+        title: 'Çek / Senet',
         description: 'Alınan ve verilen belgeleri vade, durum, cari ve kasa etkisiyle takip edin.',
         context: 'Belge · Vade · Tahsilat',
         icon: 'fa-money-check-dollar',
         accent: '255, 209, 102'
     },
     invoices: {
-        category: 'Finans',
-        title: 'Fatura Merkezi',
+        category: 'Para İşleri',
+        title: 'Faturalar',
         description: 'Kesilen ve alınan faturaları ilgili cari ve iş emirleriyle birlikte yönetin.',
         context: 'Kesilen · Alınan · İş Emri',
         icon: 'fa-file-invoice',
@@ -632,7 +632,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-stok-duzenle': { icon: 'fa-pen-to-square', accent: '255, 209, 102', width: 640, subtitle: 'Mevcut stok kartının temel bilgilerini güncelleyin.' },
     'modal-fire': { icon: 'fa-recycle', accent: '255, 159, 67', width: 640, subtitle: 'Kalan malzeme veya kullanılabilir parçayı kayıt altına alın.' },
     'modal-islem': { icon: 'fa-arrow-right-arrow-left', accent: '76, 201, 240', width: 680, subtitle: 'Cari, kasa ve belge etkisini tek işlemde yönetin.' },
-    'modal-cari-detay': { icon: 'fa-address-card', accent: '6, 214, 160', width: 860, subtitle: 'Finansal hareketleri ve müşteriye ait malzemeleri inceleyin.' },
+    'modal-cari-detay': { icon: 'fa-address-card', accent: '6, 214, 160', width: 860, subtitle: 'Hesap hareketlerini ve müşteriye ait malzemeleri inceleyin.' },
     'modal-cari-ekstre': { icon: 'fa-list-check', accent: '6, 214, 160', width: 980 },
     'modal-cari-duzenle': { icon: 'fa-user-pen', accent: '6, 214, 160', width: 540, subtitle: 'Cari kart bilgilerini ve aktiflik durumunu güncelleyin.' },
     'modal-gider': { icon: 'fa-receipt', accent: '239, 71, 111', width: 660, subtitle: 'Gideri sınıflandırın ve ödeme yapılan hesabı seçin.' },

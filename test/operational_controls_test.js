@@ -330,7 +330,7 @@ setTimeout(async () => {
         const firstAuditCheck = dom.window.document.querySelector('input[data-select-row="audit"]');
         if (firstAuditCheck) dom.window.toggleReportSelection('audit', firstAuditCheck.value, true);
         dom.window.exportSelectedListToExcel('audit');
-        assert(downloads.some(item => item.filename.includes('denetim-geçmişi-secilen')), 'Seçilen denetim kayıtları Excel uyumlu dosya olarak aktarılıyor.');
+        assert(downloads.some(item => item.filename.includes('yapılan-işlemler-secilen')), 'Seçilen denetim kayıtları Excel uyumlu dosya olarak aktarılıyor.');
 
         console.log('\n--- Yedek, geri yükleme ve güvenli sıfırlama ---');
         await dom.window.eval('saveDB(true)');

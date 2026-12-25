@@ -213,7 +213,7 @@ function renderCashBank() {
                     ${canDelete ? `<button class="btn btn-danger table-action-button" onclick="deleteKasaHesap('${account.id}')" aria-label="${escapeHTML(account.ad || 'Hesap')} hesabını sil" title="Sil"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>` : ''}
                 </div></td>
             </tr>
-        `}).join('') || renderTableEmptyState(6, 'Kasa veya banka hesabı yok.', 'İlk hesabı ekleyerek finans hareketlerini takip etmeye başlayın.', 'fa-building-columns');
+        `}).join('') || renderTableEmptyState(6, 'Kasa veya banka hesabı yok.', 'İlk hesabı ekleyerek para hareketlerini takip etmeye başlayın.', 'fa-building-columns');
     }
 
     if (movementBody) {
@@ -238,7 +238,7 @@ function renderCashBank() {
         movementBody.innerHTML = paginatedMovements.map(record => {
             const isReversal = String(record.kaynak || '').endsWith('-ters-kayit');
             const canUndo = record.kaynak === 'manuel' && !record.reversedBy && !isReversal;
-            const statusLabel = record.reversedBy ? 'Geri Alındı' : (isReversal ? 'Ters Kayıt' : (record.kaynak === 'manuel' ? 'Manuel' : 'Bağlı Kayıt'));
+            const statusLabel = record.reversedBy ? 'Geri Alındı' : (isReversal ? 'Geri Alma' : (record.kaynak === 'manuel' ? 'Manuel' : 'Bağlı Kayıt'));
             const statusClass = record.reversedBy ? 'neutral' : (isReversal ? 'warning' : (record.kaynak === 'manuel' ? 'info' : 'success'));
             return `
             <tr>
@@ -500,7 +500,7 @@ window.undoPaymentPlanSettlement = function(id) {
     if (plan.durum !== 'odendi') return alert('Yalnızca kapatılmış bir vade planı geri alınabilir.');
     const cari = findCariByReference(plan.cariId, plan.firma);
     if (!cari) return alert('Cari bulunamadığı için ödeme geri alınamadı.');
-    confirmAction(`${plan.planNo} numaralı ${formatCurrency(plan.tutar)} tutarlı ödeme/tahsilat geri alınsın mı?\n\nCari ve kasa etkileri ters kayıtla düzeltilecek; plan yeniden beklemeye alınacak.`, () => {
+    confirmAction(`${plan.planNo} numaralı ${formatCurrency(plan.tutar)} tutarlı ödeme/tahsilat geri alınsın mı?\n\nCari ve kasa etkileri geri alınecek; plan yeniden beklemeye alınacak.`, () => {
         if (!getDBArray('odemePlanlari').includes(plan) || plan.durum !== 'odendi' || findCariByReference(plan.cariId, plan.firma) !== cari) {
             return alert('Vade planı değişti veya daha önce geri alındı. Listeyi yenileyin.');
         }
@@ -512,7 +512,7 @@ window.undoPaymentPlanSettlement = function(id) {
         const undoBlock = plan.kasaHareketId ? getCashMovementBlockReason(plan.kasaHareketId) : '';
         if (undoBlock) return alert(undoBlock);
         const cashReversal = plan.kasaHareketId ? reverseCashMovement(plan.kasaHareketId, `Vade ödemesi geri alındı: ${plan.planNo}`) : null;
-        if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka ters kaydı oluşturulamadı.');
+        if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka geri alma kaydı oluşturulamadı.');
         const cariReversal = addCariMovement(cari, {
             tip: `Vade Ödemesi Geri Alındı (${plan.planNo})`,
             aciklama: 'Vade planı yeniden beklemeye alındı.',
@@ -536,13 +536,13 @@ window.undoPaymentPlanSettlement = function(id) {
             { label: 'Cari', value: -originalDelta },
             { label: 'Kasa', value: plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar }
         ], { message: 'Plan yeniden beklemede; artık düzenlenebilir.' });
-    }, { title: 'Vade Ödemesini Geri Al', confirmLabel: 'Ters Kayıt Oluştur' });
+    }, { title: 'Vade Ödemesini Geri Al', confirmLabel: 'Geri Al' });
 };
 
 window.deletePaymentPlan = function(id) {
     const plan = getDBArray('odemePlanlari').find(p => String(p.id) === String(id));
     if (!plan) return alert('Vade planı bulunamadı.');
-    confirmAction('Bu vade planı silinsin mi? Ödenmiş bir plansa cari ve kasa etkileri ters kayıtla düzeltilecek.', () => {
+    confirmAction('Bu vade planı silinsin mi? Ödenmiş bir plansa cari ve kasa etkileri geri alınecek.', () => {
         if (!getDBArray('odemePlanlari').includes(plan)) return alert('Bu vade planı daha önce kaldırıldı.');
         const originalDelta = plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar;
         if (plan.durum === 'odendi') {
@@ -558,7 +558,7 @@ window.deletePaymentPlan = function(id) {
             if (plan.kasaHareketId && !cashReversal) return alert('Kasa/banka hareketi geri alınamadığı için plan silinmedi.');
             const cariReversal = addCariMovement(cari, {
                 tip: `Vade Planı Silindi (${plan.planNo})`,
-                aciklama: 'Ödenmiş vade planı silindi; cari etkisi ters kayıtla geri alındı.',
+                aciklama: 'Ödenmiş vade planı silindi; cari etkisi geri alındı.',
                 tutar: plan.tutar,
                 bakiyeDegisimi: -originalDelta,
                 isSuccess: false,
@@ -578,7 +578,7 @@ window.deletePaymentPlan = function(id) {
                 { label: 'Kasa', value: plan.tip === 'tahsilat' ? -plan.tutar : plan.tutar }
             ]
             : [];
-        showImpactSummary('Vade planı silindi', impacts, { message: plan.durum === 'odendi' ? 'Ödenmiş planın etkileri ters kayıtla düzeltildi.' : 'Bekleyen vade planı kaldırıldı.' });
+        showImpactSummary('Vade planı silindi', impacts, { message: plan.durum === 'odendi' ? 'Ödenmiş planın etkileri geri alındı.' : 'Bekleyen vade planı kaldırıldı.' });
     }, { title: 'Vade Planını Sil', confirmLabel: 'Planı Sil' });
 };
 
@@ -616,7 +616,7 @@ function ensureKasaModals() {
                 <div class="form-group"><label>İşlem Tarihi</label><input id="input-kasa-hareket-tarih" type="date" class="form-control account-date-input"></div>
                 <div class="form-group"><label>Açıklama</label><input id="input-kasa-hareket-aciklama" class="form-control" placeholder="Örn: Elden tahsilat"></div>
                 <div class="form-group"><label>Tutar</label><input id="input-kasa-hareket-tutar" type="number" class="form-control" placeholder="0"></div>
-                <div class="modal-impact-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Yanlış girilen manuel hareketler silinmez; hareket listesinden ters kayıtla geri alınır.</span></div>
+                <div class="modal-impact-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Yanlış girilen manuel hareketler silinmez; hareket listesinden geri alınır.</span></div>
                 <button class="btn btn-primary w-100 mt-4" onclick="saveKasaHareket()">Kaydet</button>
             </div>`;
         document.body.appendChild(modal);
@@ -704,7 +704,7 @@ window.toggleKasaHesapStatus = function(id) {
         addAuditLog('Pasife Alındı', 'Kasa / Banka Hesabı', account.id, `${account.kodu} / ${account.ad}`);
         saveDB();
         renderCashBank();
-        showToast({ type: 'success', title: 'Hesap pasife alındı', message: 'Geçmiş hareketler ve denetim izi korundu.' });
+        showToast({ type: 'success', title: 'Hesap pasife alındı', message: 'Geçmiş hareketler korundu.' });
     }, { title: 'Hesabı Pasife Al', confirmLabel: 'Pasife Al' });
 };
 
@@ -776,17 +776,17 @@ window.undoManualCashMovement = function(id) {
     if (movement.reversedBy) return alert('Bu hareket daha önce geri alınmış.');
     const accountBlock = getCashAccountBlockReason(movement.kasaId);
     if (accountBlock) return alert(accountBlock);
-    confirmAction(`${movement.kasaAdi || 'Hesap'} üzerindeki ${formatCurrency(movement.tutar || 0)} tutarlı ${movement.tip === 'giris' ? 'giriş' : 'çıkış'} geri alınsın mı?\n\nHareket silinmeyecek; denetim izi için ters kayıt oluşturulacak.`, () => {
+    confirmAction(`${movement.kasaAdi || 'Hesap'} üzerindeki ${formatCurrency(movement.tutar || 0)} tutarlı ${movement.tip === 'giris' ? 'giriş' : 'çıkış'} geri alınsın mı?\n\nHareket silinmez; geri alındığı listede görünür.`, () => {
         if (!getDBArray('kasaHareketleri').includes(movement) || movement.reversedBy) return alert('Bu hareket daha önce geri alındı veya değişti.');
         const reversal = reverseCashMovement(movement.id, 'Manuel kasa hareketi geri alındı');
-        if (!reversal) return alert('Ters kasa hareketi oluşturulamadı.');
+        if (!reversal) return alert('Geri alma hareketi oluşturulamadı.');
         addAuditLog('Geri Alındı', 'Manuel Kasa Hareketi', movement.id, `${movement.kasaAdi} / ${formatCurrency(movement.tutar || 0)}`);
         saveDB();
         renderCashBank();
         showImpactSummary('Manuel kasa hareketi geri alındı', [
             { label: 'Kasa', value: movement.tip === 'giris' ? -movement.tutar : movement.tutar }
-        ], { message: 'Orijinal hareket ve ters kayıt birlikte korunuyor.' });
-    }, { title: 'Manuel Hareketi Geri Al', confirmLabel: 'Ters Kayıt Oluştur' });
+        ], { message: 'Orijinal hareket ve geri alma kaydı birlikte korunuyor.' });
+    }, { title: 'Manuel Hareketi Geri Al', confirmLabel: 'Geri Al' });
 };
 
 const CEK_SENET_STATUS = {
@@ -900,7 +900,7 @@ function syncCekSenetCariEffect(record, kasaId = '') {
 window.openCekSenetModal = function(id = '') {
     const record = id ? getDBArray('cekSenetler').find(item => String(item.id) === String(id)) : null;
     if (record?.cariYansitildi) {
-        return showToast({ type: 'warning', title: 'Kapatılmış belge doğrudan düzenlenemez', message: 'Önce durumunu Beklemede veya İptal yaparak finans etkisini geri alın.' });
+        return showToast({ type: 'warning', title: 'Kapatılmış belge doğrudan düzenlenemez', message: 'Önce durumunu Beklemede veya İptal yaparak cari ve kasa etkisini geri alın.' });
     }
     ['input-ceksenet-no', 'input-ceksenet-banka', 'input-ceksenet-kesideci', 'input-ceksenet-lehtar', 'input-ceksenet-seri', 'input-ceksenet-iban', 'input-ceksenet-teslim', 'input-ceksenet-tutar', 'input-ceksenet-aciklama', 'input-ceksenet-ek-not'].forEach(fieldId => {
         const field = document.getElementById(fieldId);
@@ -1162,7 +1162,7 @@ window.showCekSenetHistory = function(id) {
         <div class="flex-between mb-4"><h3>Belge ve Durum Tarihçesi</h3><button type="button" class="btn-close" onclick="closeModal('modal-ceksenet-history')"><i class="fa-solid fa-xmark"></i></button></div>
         <div class="modal-impact-note" style="margin-bottom:14px;"><i class="fa-solid fa-money-check-dollar"></i><span><strong>${escapeHTML(record.belgeNo || '-')}</strong> · ${escapeHTML(record.firma || '-')} · ${formatCurrency(record.tutar || 0)}</span></div>
         <div class="history-timeline">${history.map(item => `<div class="history-timeline-item"><span class="history-timeline-icon"><i class="fa-solid fa-clock-rotate-left"></i></span><span><strong>${escapeHTML(getCekSenetStatusLabel(item.durum))}</strong><small>${escapeHTML(item.tarih || '-')} · ${escapeHTML(item.aciklama || 'Durum güncellendi')}</small></span></div>`).join('')}</div>
-        <div class="modal-impact-note" style="margin-top:14px;"><i class="fa-solid fa-link"></i><span>${record.kesideci ? `Keşideci: ${escapeHTML(record.kesideci)} · ` : ''}${record.lehtar ? `Lehtar: ${escapeHTML(record.lehtar)} · ` : ''}${record.seriNo ? `Seri: ${escapeHTML(record.seriNo)} · ` : ''}${record.teslimAlan ? `Teslim: ${escapeHTML(record.teslimAlan)}` : 'Teslim bilgisi yok'}</span></div>
+        <div class="modal-impact-note" style="margin-top:14px;"><i class="fa-solid fa-link"></i><span>${record.kesideci ? `Yazan: ${escapeHTML(record.kesideci)} · ` : ''}${record.lehtar ? `Yazıldığı kişi: ${escapeHTML(record.lehtar)} · ` : ''}${record.seriNo ? `Seri: ${escapeHTML(record.seriNo)} · ` : ''}${record.teslimAlan ? `Teslim: ${escapeHTML(record.teslimAlan)}` : 'Teslim bilgisi yok'}</span></div>
     </div>`;
     openModal('modal-ceksenet-history');
 };
@@ -1190,7 +1190,7 @@ window.deleteCekSenet = function(id) {
         saveDB();
         renderCekSenetler();
         const impacts = wasReflected ? [{ label: 'Cari', value: -oldDelta }, { label: 'Kasa', value: cashDelta }] : [];
-        showImpactSummary('Çek / senet silindi', impacts, { message: wasReflected ? 'Cari ve kasa etkileri ters kayıtla düzeltildi.' : 'Bekleyen kayıt kaldırıldı.' });
+        showImpactSummary('Çek / senet silindi', impacts, { message: wasReflected ? 'Cari ve kasa etkileri geri alındi.' : 'Bekleyen kayıt kaldırıldı.' });
     }, { title: 'Çek / Senet Kaydını Sil', confirmLabel: 'Kaydı Sil' });
 };
 

@@ -141,7 +141,7 @@ const { JSDOM } = require('jsdom');
     reset();
     addStockQuote(2, 5);
     assert.equal(w.saveQuote(), undefined);
-    assert.match(alerts.at(-1), /STK-5MM-01.*5 adet\/plaka isteniyor, kullanılabilir 4/);
+    assert.match(alerts.at(-1), /STK-5MM-01.*5 adet\/plaka isteniyor, boşta 4/);
     addStockQuote(2, 3);
     w.approveQuoteAsOrder();
     const blocked = db().isEmirleri[0];
@@ -156,7 +156,7 @@ const { JSDOM } = require('jsdom');
     w.startNewQuote(); set('quote-customer', 10);
     pick(rows()[0], 'st37 3'); type(rows()[0], 'stockQuantity', 6); w.duplicateQuoteItem(rows()[0].querySelector('button'));
     assert.equal(w.saveQuote(), undefined);
-    assert.match(alerts.at(-1), /12 adet\/plaka isteniyor, kullanılabilir 10/);
+    assert.match(alerts.at(-1), /12 adet\/plaka isteniyor, boşta 10/);
 
     // --- Sheet cutting works on one sheet of the order; delivery then takes only the other one ---
     reset();

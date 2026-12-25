@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0",
+  "version": "1.14.0",
   "releaseDate": "2026-12-25",
-  "notes": "CypNest PDF'leri teklifle birlikte saklanır; teklif ve iş emrinden açılır. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Ekrandaki zor kelimeler sadeleşti, düzen kolaylaştı; cari sayfasından teklif, iş ve fatura açılır. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

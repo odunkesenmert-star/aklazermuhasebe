@@ -327,7 +327,7 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Satırlar kopyalanabilir, açıklama eklenebilir; fiyat istenirse malzeme, işçilik ve kâr oranından hesaplanır.
 - Bir iş emri birden fazla sacı ayırabilir. Teslimde her sacın plaka ve KG değeri birlikte düşer, iptalde geri gelir; saclardan biri yetersizse hiçbir kayıt değişmez. Kesim / Kalan Parça işlemi her sac için ayrı yapılır.
 - Eski teklifler kendi formunda açılır ve aynı şekilde basılır. Teklif detayındaki Kalemli Aç düğmesi eski teklifi yeni forma aktarır.
-- Operasyon > Bilgi Fişleri: elle doldurulan, yazdırılan veya WhatsApp ile paylaşılan bilgi fişi. Fiyatlar gizlenebilir, KDV isteğe bağlı eklenir. Cari, stok ve kasayı etkilemez; mali değeri yoktur, fatura veya fiş yerine geçmez.
+- Üretim ve Satış > Bilgi Fişleri: elle doldurulan, yazdırılan veya WhatsApp ile paylaşılan bilgi fişi. Fiyatlar gizlenebilir, KDV isteğe bağlı eklenir. Cari, stok ve kasayı etkilemez; mali değeri yoktur, fatura veya fiş yerine geçmez.
 - Bu sürümde alınan yedek 1.5.33 ve daha eski sürümlerde açılmamalıdır; bilgi fişleri kaybolur ve kalemli teklifler doğru görünmez. Bütün bilgisayarları güncelleyin.
 
 1.7.0 — CypNest raporundan teklif ve kalan parça DXF'i
@@ -395,3 +395,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - CypNest'ten yüklenen PDF'ler, teklif kaydedilince Belgeler > AkLazerBelgeler > CypNest Raporlari klasörüne kopyalanır. Asıl dosya sonradan silinse de kopyası kalır; aynı PDF bir kez saklanır.
 - Teklif detayında ve iş emrinin Bağlantılar penceresinde PDF'i açan düğme ve parça listesi vardır.
 - Önceki sürümlerde yüklenen PDF'ler kendiliğinden eklenmez. PDF'ler programın veri yedeğine girmez; bilgisayar değiştirirken AkLazerBelgeler klasörünü de kopyalayın.
+
+1.14.0 — Sade kelimeler ve kolay düzen
+- Menüde Operasyon yerine Üretim ve Satış, Finans yerine Para İşleri, Gösterge Paneli yerine Ana Sayfa, Denetim Geçmişi yerine Yapılan İşlemler yazar. Matrah, Brüt Kâr, Marj, Fason, Rezerve, Puantaj, Keşideci ve Lehtar gibi kelimeler de sade karşılıklarıyla değişti.
+- Her sayfanın adı menüdeki adıyla aynıdır. Küçük yazılar büyütüldü.
+- Tarih süzgeci arama kutusunun yanında bir düğmedir. İş emri satırındaki düğmelerin adı yazar, stok listesi ekrana sığar.
+- Cari sayfasındaki teklif, iş ve fatura satırlarında Aç düğmesi vardır. Teklif detayından iş emri de açılır.
+- Kayıtlar ve hesaplamalar değişmedi.

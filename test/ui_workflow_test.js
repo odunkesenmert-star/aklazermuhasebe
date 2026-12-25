@@ -14,13 +14,13 @@ bulkIconActions.forEach(([button, content]) => {
     assert(/^<i\b[^>]*><\/i>$/.test(content.trim()), 'Toplu liste düğmesinde görünür metin kalmamalı');
 });
 
-['Operasyon', 'Finans', 'Raporlar', 'Yönetim'].forEach(group => {
+['Üretim ve Satış', 'Para İşleri', 'Raporlar', 'Yönetim'].forEach(group => {
     assert(html.includes(`>${group}</span>`), `${group} menü grubu eksik`);
 });
 
 assert(html.includes('class="nav-item nav-item-home active"'), 'Sabit gösterge paneli bağlantısı eksik');
 assert(html.includes('class="nav-section-toggle" aria-expanded="false"'), 'Açılıp kapanan menü başlığı eksik');
-assert(html.includes('id="nav-group-badge-operations"'), 'Kapalı Operasyon uyarı rozeti eksik');
+assert(html.includes('id="nav-group-badge-operations"'), 'Kapalı Üretim ve Satış uyarı rozeti eksik');
 assert(html.includes('id="nav-badge-orders"'), 'Bekleyen iş rozeti eksik');
 assert(html.includes('id="nav-badge-stock"'), 'Kritik stok rozeti eksik');
 assert(html.includes('id="toast-region"'), 'Toast bildirim bölgesi eksik');

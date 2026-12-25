@@ -116,10 +116,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         addLog("Uygulama başlatıldı.");
         await runStartupStep('çalışma alanı', initializeWorkspace);
         await runStartupStep('kapat düğmeleri', enhanceCloseButtons);
-        await runStartupStep('filtre panelleri', enhanceFilterPanels);
         await runStartupStep('teklif bölümleri', enhanceQuoteSections);
         await runStartupStep('sayfa işlemleri', enhanceInnerPageActions);
         await runStartupStep('sayfa düzeni', enhanceContentPageLayouts);
+        await runStartupStep('filtre panelleri', enhanceFilterPanels);
         await runStartupStep('sürüm', renderAppVersion);
         await runStartupStep('veri dosyası', hydrateDBFromFileIfNeeded);
         await runStartupStep('teklif koşulları', applyQuoteTermDefaults);

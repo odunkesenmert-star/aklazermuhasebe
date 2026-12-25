@@ -184,7 +184,7 @@ function getStockPartsError(parts, excludeOrderId = null) {
         if (stock.originCutId && usage.field !== 'miktar') return `${label}: kalan parçalar tam adetle kullanılır.`;
         const available = getAvailableStockQuantity(stock, usage.field, excludeOrderId);
         if (usage.quantity > available) {
-            return `${label} için stok yetersiz: ${formatPrintQuantity(usage.quantity)} ${usage.unit} isteniyor, kullanılabilir ${formatPrintQuantity(available)} ${usage.unit}. Miktarı düşürün ya da satırın stok bağını kaldırın.`;
+            return `${label} için stok yetersiz: ${formatPrintQuantity(usage.quantity)} ${usage.unit} isteniyor, boşta ${formatPrintQuantity(available)} ${usage.unit}. Miktarı düşürün ya da satırın stok bağını kaldırın.`;
         }
         try { validateStockUsage(stock, usage.field, usage.quantity, excludeOrderId); }
         catch (error) { return `${label}: ${error.message}`; }

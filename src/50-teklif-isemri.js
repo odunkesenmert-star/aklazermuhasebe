@@ -457,7 +457,7 @@ window.updateQuoteMaterials = function(retainStockId = null) {
         const option = document.createElement('option');
         option.value = stok.id;
         const available = getAvailableStockQuantity(stok, stockField);
-        option.textContent = `[${stok.originCutId ? 'KALAN PARÇA' : 'BİZ'}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Kullanılabilir: ${available} ${stockUnit} - Maliyet ${formatCurrency(stok.maliyet)}/KG`;
+        option.textContent = `[${stok.originCutId ? 'KALAN PARÇA' : 'BİZ'}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Boşta: ${available} ${stockUnit} - Maliyet ${formatCurrency(stok.maliyet)}/KG`;
         selectMaterial.appendChild(option);
     });
 
@@ -467,7 +467,7 @@ window.updateQuoteMaterials = function(retainStockId = null) {
             const option = document.createElement('option');
             option.value = stok.id;
             const available = getAvailableStockQuantity(stok, stockField);
-            option.textContent = `[EMANET${stok.originCutId ? ' PARÇA' : ''}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Kullanılabilir: ${available} ${stockUnit}`;
+            option.textContent = `[EMANET${stok.originCutId ? ' PARÇA' : ''}] ${getStockDisplayCode(stok)} ${plainText(stok.cinsi)} (${plainText(stok.mm)}mm · ${plainText(stok.ebat || '')}) - Boşta: ${available} ${stockUnit}`;
             selectMaterial.appendChild(option);
         });
     }
@@ -565,7 +565,7 @@ function convertQuoteToOrder(quote) {
         if (stockUsage.quantity > available) {
             const physical = Number(stock[stockUsage.field]) || 0;
             const reserved = getReservedStockQuantity(stock.id, stockUsage.field);
-            alert(`İş emri oluşturulamadı: ${stock.cinsi || 'Malzeme'} için ${stockUsage.quantity} ${stockUsage.unit} gerekiyor. Fiziki stok ${physical}, rezerve ${reserved}, kullanılabilir ${available} ${stockUsage.unit}.`);
+            alert(`İş emri oluşturulamadı: ${stock.cinsi || 'Malzeme'} için ${stockUsage.quantity} ${stockUsage.unit} gerekiyor. Stokta ${physical}, ayrılan ${reserved}, boşta ${available} ${stockUsage.unit}.`);
             return null;
         }
     }
@@ -935,7 +935,7 @@ function getQuoteData() {
         const reservedQty = getReservedStockQuantity(stok.id, stockField, excludeOrderId);
         const unitLabel = islemTipi === 'hammadde' ? 'KG' : 'adet/plaka';
         if (requiredQty > availableQty) {
-            alert(`Yetersiz Stok! Fiziki: ${physicalQty}, rezerve: ${reservedQty}, kullanılabilir: ${availableQty} ${unitLabel}. Lütfen miktarı düşürün.`);
+            alert(`Yetersiz Stok! Stokta: ${physicalQty}, ayrılan: ${reservedQty}, boşta: ${availableQty} ${unitLabel}. Lütfen miktarı düşürün.`);
             return null;
         }
     }
@@ -1201,14 +1201,14 @@ function renderQuoteHistory() {
                 <span>${escapeHTML(q.tarih)}</span>
             </div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top:2px;">
-                <span class="badge ${operationMeta.badgeClass}" style="font-size:10px; margin-right:4px;">${tipLabel}</span>
+                <span class="badge ${operationMeta.badgeClass}" style="font-size:12px; margin-right:4px;">${tipLabel}</span>
                 ${escapeHTML(q.description || 'İş Tanımı Yok')}
             </div>
             <div class="flex-between" style="margin-top:4px;">
                 <span class="text-primary" style="font-weight:bold;">${formatCurrency(q.total)}</span>
                 <span>
-                    <span class="badge ${q.durum === 'Onaylandı' ? 'success' : (q.durum === 'Reddedildi' ? 'alert' : 'warning')}" style="font-size:10px;">${escapeHTML(q.durum || 'Beklemede')}</span>
-                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:10px;">%${q.discountPercent} İndirim</span>` : ''}
+                    <span class="badge ${q.durum === 'Onaylandı' ? 'success' : (q.durum === 'Reddedildi' ? 'alert' : 'warning')}" style="font-size:12px;">${escapeHTML(q.durum || 'Beklemede')}</span>
+                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:12px;">%${q.discountPercent} İndirim</span>` : ''}
                 </span>
             </div>
         </div>
@@ -1278,8 +1278,9 @@ window.showQuoteDetail = function(id) {
             <strong>${item.value}</strong>
         </div>
     `).join('');
+    const linkedOrder = q.orderNo && getDBArray('isEmirleri').find(order => String(order.id) === String(q.orderId));
     const orderAction = q.orderNo
-        ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-circle-check"></i><span>İş emri oluşturuldu<small>${escapeHTML(q.orderNo)}</small></span></button>`
+        ? `<button class="btn btn-outline quote-detail-primary-action" type="button" ${linkedOrder ? `onclick="closeModal('modal-quote-detail'); openOrderHistory(${linkedOrder.id})"` : 'disabled'}><i class="fa-solid fa-circle-check"></i><span>${linkedOrder ? 'İş Emrini Aç' : 'İş emri oluşturuldu'}<small>${escapeHTML(q.orderNo)}</small></span></button>`
         : q.durum === 'Reddedildi'
             ? `<button class="btn btn-outline quote-detail-primary-action" type="button" disabled><i class="fa-solid fa-ban"></i><span>Reddedildi<small>Çevirmek için önce Revize edin</small></span></button>`
             : `<button class="btn btn-primary quote-detail-primary-action" type="button" onclick="approveSavedQuoteAsOrder(${q.id})"><i class="fa-solid fa-check"></i><span>İş Emrine Çevir<small>Onayla ve üretime aktar</small></span></button>`;
@@ -1382,7 +1383,7 @@ function renderOrders() {
                 <td style="width:100px;"><button type="button" class="order-code-button" onclick="openOrderHistory(${o.id})" title="İş emri detayını aç">${escapeHTML(o.orderNo || '-')}</button></td>
                 <td><strong>${escapeHTML(o.customerName || '-')}</strong></td>
                 <td style="color:var(--text-muted); font-size:13px;">
-                    <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:10px;">${operationMeta.shortLabel}</span>
+                    <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:12px;">${operationMeta.shortLabel}</span>
                     ${o.islemTipi === 'hammadde' ? `${escapeHTML(o.kgAmount || 0)} KG Satış` : escapeHTML(o.description || '-')}
                 </td>
                 <td>${getOrderDueHTML(o)}</td>
@@ -1392,7 +1393,7 @@ function renderOrders() {
                     <div class="order-action-stack">
                         <button class="btn btn-outline order-row-action-button" aria-label="Bağlı kayıtları aç" title="Bağlı teklif, cari, stok, fatura ve ödemeleri aç" onclick="openOrderHistory(${o.id})"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Bağlantılar</span></button>
                         <button class="btn btn-outline order-row-action-button" aria-label="Kârlılık detayını aç" title="İş emri kârlılık detayını aç" onclick="openOrderProfitability(${o.id})"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Kârlılık</span></button>
-                        ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>` : ''}
+                        ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Sac kesimi ve kalan parça" title="Sac kesimi ve kalan parça" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i><span>Kesim</span></button>` : ''}
                         ${o.durum === 'Hazır' || o.durum === 'Teslim Edildi' ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Teslim fişi hazırla" title="Teslim fişi hazırla ve yazdır" onclick="openDeliverySlip(${o.id})"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i><span>Teslim Fişi</span></button>` : ''}
                         <button class="btn btn-outline order-row-action-button" aria-label="İş takibi: durum, teslim tarihi ve gerçek süre" title="Durum, teslim tarihi ve gerçek süre" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>İş Takibi</span></button>
                     </div>
@@ -1615,7 +1616,7 @@ window.saveOrderProfitability = function() {
         values.costExternal + values.costShipping + values.costOther
     );
     if (values.costScrapRecovery > grossCost) {
-        return alert('Fire geri kazanım değeri toplam maliyetten büyük olamaz.');
+        return alert('Hurdadan gelen para toplam maliyetten büyük olamaz.');
     }
 
     // Minutes corrected here are the real machine time as well, so both windows always show the same number.
@@ -1626,12 +1627,12 @@ window.saveOrderProfitability = function() {
     applyOrderProfitability(order, values, 'Kesin');
     order.costUpdatedAt = formatTRDateTime();
     order.costConfirmedAt = order.costUpdatedAt;
-    addAuditLog('Kesinleştirildi', 'İş Emri Maliyeti', order.id, `${order.orderNo || '-'} / Maliyet: ${formatCurrency(order.costTotal)} / Kâr: ${formatCurrency(order.grossProfit)}`);
+    addAuditLog('Maliyet onaylandı', 'İş Emri Maliyeti', order.id, `${order.orderNo || '-'} / Maliyet: ${formatCurrency(order.costTotal)} / Kâr: ${formatCurrency(order.grossProfit)}`);
     saveDB();
     closeModal('modal-order-profitability');
     renderOrders();
     renderProfitability();
-    alert(`${order.orderNo || 'İş emri'} maliyeti kesinleştirildi.`);
+    alert(`${order.orderNo || 'İş emri'} maliyeti onaylandı.`);
 };
 
 window.openOrderStatusModal = function(id) {
@@ -1847,7 +1848,7 @@ window.updateOrderStatus = function() {
             const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
             const unitLabel = usage.unit;
             if (deductQty > availableQty) {
-                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Fiziki stok ${physicalQty}, diğer işlere rezerve ${reservedForOthers}, kullanılabilir ${availableQty} ${unitLabel}.`);
+                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`);
             }
         }
     }

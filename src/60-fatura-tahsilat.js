@@ -526,7 +526,7 @@ window.showFaturaDetail = function(id) {
                     <tr><td style="color:var(--text-muted);">Firma / Müşteri</td><td><strong>${escapeHTML(f.firma)}</strong></td></tr>
                     <tr><td style="color:var(--text-muted);">Açıklama</td><td>${escapeHTML(f.aciklama || '-')}</td></tr>
                     ${f.ek ? `<tr><td style="color:var(--text-muted);">Belge Eki</td><td><strong>${escapeHTML(f.ek.name || 'Ek belge')}</strong>${f.ek.note ? `<br><span class="dashboard-muted-text">${escapeHTML(f.ek.note)}</span>` : ''}</td></tr>` : ''}
-                    <tr><td style="color:var(--text-muted);">Matrah</td><td>${formatCurrency(getInvoiceDocumentLine(f).subTotal)}</td></tr>
+                    <tr><td style="color:var(--text-muted);">KDV'siz Tutar</td><td>${formatCurrency(getInvoiceDocumentLine(f).subTotal)}</td></tr>
                     <tr><td style="color:var(--text-muted);">KDV (${escapeHTML(getInvoiceDocumentLine(f).taxRate)}%)</td><td>${formatCurrency(getInvoiceDocumentLine(f).tax)}</td></tr>
                     <tr style="border-top:2px solid var(--border);"><td style="font-weight:700; font-size:15px; padding-top:10px;">GENEL TOPLAM</td><td style="font-weight:700; font-size:20px; color:${turColor}; padding-top:10px;">${f.tur === 'kesilen' ? '+' : '-'}${formatCurrency(f.tutar)}</td></tr>
                     <tr><td>${f.tur === 'kesilen' ? 'Tahsil Edilen' : 'Ödenen'}</td><td>${payment.paid === null ? 'Önceki kayıtta tutar belirtilmemiş' : formatCurrency(payment.paid)}</td></tr>
@@ -740,7 +740,7 @@ window.saveFatura = function() {
         if (!validateModalFields('modal-fatura', [
             { id: 'input-fatura-firma', test: value => !!value && value !== 'internal', message: 'Gerçek bir cari seçin.' },
             { id: 'input-fatura-tarih', test: value => !!value, message: 'Fatura tarihini seçin.' },
-            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'Sıfırdan büyük matrah girin.' },
+            { id: 'input-fatura-matrah', test: value => Number(value) > 0, message: 'KDV\'siz tutar sıfırdan büyük olmalı.' },
             { id: 'input-fatura-tutar', test: value => Number(value) > 0, message: 'Sıfırdan büyük genel toplam girin.' }
         ])) return;
         if (!firmaId) return;
@@ -873,7 +873,7 @@ window.deleteFatura = function(id) {
     if (!fatura) return alert('Fatura kaydı bulunamadı.');
     const payment = getInvoicePaymentSummary(fatura);
     if (payment.linkedPaid > 0 || Number(fatura.paymentOpeningAmount) > 0 || payment.legacy) return alert('Ödemesi bulunan fatura silinemez. Önce fatura detayından bağlı ödemeleri geri alın veya hatalı ödeme geçmişini düzeltin.');
-    confirmAction('Bu fatura kaydı silinsin mi? Cari etkisi varsa ters kayıtla geri alınacak.', () => {
+    confirmAction('Bu fatura kaydı silinsin mi? Cari etkisi varsa geri alınacak.', () => {
         if (!getDBArray('faturalar').includes(fatura)) return alert('Bu fatura daha önce kaldırıldı.');
         const currentPayment = getInvoicePaymentSummary(fatura);
         if (currentPayment.linkedPaid > 0 || Number(fatura.paymentOpeningAmount) > 0 || currentPayment.legacy) {
@@ -927,7 +927,7 @@ window.deleteFatura = function(id) {
         renderInvoices();
         closeModal('modal-fatura-detail');
         showImpactSummary('Fatura silindi', [{ label: 'Cari', value: -originalBakiyeDegisimi }], {
-            message: originalBakiyeDegisimi === 0 ? 'Fatura kaldırıldı; cari bakiye teslimatta işlendiği için değişmedi.' : 'Faturanın cari etkisi ters kayıtla düzeltildi.'
+            message: originalBakiyeDegisimi === 0 ? 'Fatura kaldırıldı; cari bakiye teslimatta işlendiği için değişmedi.' : 'Faturanın cari etkisi geri alındı.'
         });
     }, { title: 'Fatura Kaydını Sil', confirmLabel: 'Faturayı Sil' });
 };

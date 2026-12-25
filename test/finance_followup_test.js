@@ -33,7 +33,7 @@ const { JSDOM } = require('jsdom');
  const dirty=JSON.parse(before);dirty.cariler[0].bakiye=650;dirty.kasaHesaplari[0].bakiye=500;dirty.kasaHareketleri[0].tutar=350;dirty.islemler[1].paymentInvoiceId=999;dirty.islemler[0].reversedBy=998;dirty.faturalar[0].matrah=999;
  const issues=w.buildAccountCheckReport(dirty).findings;
  assert(issues.some(f=>f.category==='Cari'&&f.severity==='error'));assert(issues.some(f=>f.category==='Kasa / Banka'&&f.severity==='error'));
- assert(issues.some(f=>f.detail.includes('fatura bağlantısı')));assert(issues.some(f=>f.detail.includes('Matrah')));assert(issues.some(f=>f.detail.includes('ters kayıt')));assert(issues.some(f=>f.detail.includes('kasa/banka kaydı')));
+ assert(issues.some(f=>f.detail.includes('fatura bağlantısı')));assert(issues.some(f=>f.detail.includes("KDV'siz tutar")));assert(issues.some(f=>f.detail.includes('Geri alma kaydı')));assert(issues.some(f=>f.detail.includes('kasa/banka kaydı')));
  delete dirty.cariler[0].ledgerOpeningBalance;
  assert(w.buildAccountCheckReport(dirty).findings.some(f=>f.title==='İŞIK Çelik'&&f.severity==='review'),'Unknown legacy opening is not mislabeled as a definite accounting error');
  // Follow-up actions use the existing safe payment flow and refresh the visible view.

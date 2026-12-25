@@ -43,7 +43,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  reset();db().isEmirleri.push({id:51,stokId:8,stokQty:1,durum:'Beklemede',customerId:'internal',islemTipi:'lazer'});
  db().teklifler.push({id:50,orderId:51,teklifNo:'TEK-50',stokId:8,stokQty:1,customerId:'internal',islemTipi:'lazer',minutes:10,rate:120,kgAmount:0,kgPrice:50,total:1200,taxRate:0,discountPercent:0});
  w.updateQuoteMaterials();assert(![...d.getElementById('quote-material').options].some(o=>o.value==='8'));
- w.loadQuote(50);w.updateQuoteMaterials();assert.equal(d.getElementById('quote-material').value,'8');assert(d.getElementById('quote-material').selectedOptions[0].textContent.includes('Kullanılabilir: 0'));
+ w.loadQuote(50);w.updateQuoteMaterials();assert.equal(d.getElementById('quote-material').value,'8');assert(d.getElementById('quote-material').selectedOptions[0].textContent.includes('Boşta: 0'));
  // Correcting a multi-line purchase preserves codes across removed/reordered/new lines.
  reset();db().stoklar=[];
  const line=(mm)=>({material:'ST37',mm,en:1500,boy:3000,quantity:1,weight:100,price:37.5,tax:0});

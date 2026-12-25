@@ -21,7 +21,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
 
  // Weight cannot go below KG reserved by open orders.
  db().isEmirleri.push({id:77,stokId:stock.id,islemTipi:'hammadde',kgAmount:29,durum:'Beklemede'});
- w.openStokDuzenleModal(stock.id);set('input-duzenle-stok-kg',20);w.updateStok();assert.equal(stock.kg,58);w.renderStoklar();assert(d.getElementById('inventory-tbody').textContent.includes('Rezerve: 29 KG | Kullanılabilir: 29 KG'));db().isEmirleri.pop();
+ w.openStokDuzenleModal(stock.id);set('input-duzenle-stok-kg',20);w.updateStok();assert.equal(stock.kg,58);w.renderStoklar();assert(d.getElementById('inventory-tbody').textContent.includes('Ayrılan: 29 KGBoşta: 29 KG'));db().isEmirleri.pop();
  // Deleting stock closes both the plate and the KG history.
  w.deleteStok(stock.id);assert(!db().stoklar.some(s=>s.id===stock.id));assert(db().stokHareketleri.some(m=>m.tip==='Stok Silindi'&&m.alan==='kg'&&m.miktar===-58));
 

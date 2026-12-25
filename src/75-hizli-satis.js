@@ -18,7 +18,7 @@ function getQuickSaleLinkError(sale, database = db) {
     const receipt = (database.islemler || []).find(m => same(m.id, sale.receiptMovementId));
     const cash = (database.kasaHareketleri || []).find(m => same(m.id, sale.cashMovementId));
     if (!cari || !debit || !receipt || !cash) return 'Satışın bağlı cari veya tahsilat kaydı eksik.';
-    if (!['active','cancelled','corrected'].includes(sale.status) || !(sale.tutar > 0) || roundMoney(sale.matrah + sale.kdvTutari) !== sale.tutar) return 'Satış durumu veya tutar bilgisi tutarsız.';
+    if (!['active','cancelled','corrected'].includes(sale.status) || !(sale.tutar > 0) || roundMoney(sale.matrah + sale.kdvTutari) !== sale.tutar) return 'Satış durumu veya tutar bilgisi uyuşmuyor.';
     if (![debit,receipt].every(m => same(m.cariId, cari.id) && same(m.quickSaleId, sale.id)) || debit.bakiyeDegisimi !== sale.tutar || receipt.bakiyeDegisimi !== -sale.tutar || cash.tutar !== sale.tutar || cash.tip !== 'giris' || !same(cash.kasaId,sale.kasaId) || !same(cash.refId,receipt.id) || !same(receipt.kasaHareketId,cash.id)) return 'Satış, cari ve tahsilat tutarları veya bağlantıları eşleşmiyor.';
     if (!(database.kasaHesaplari || []).some(k => same(k.id,sale.kasaId))) return 'Tahsilat hesabı bulunamadı.';
     const active = sale.status === 'active';
@@ -33,7 +33,7 @@ function getQuickSaleLinkError(sale, database = db) {
     }
     if (sale.sheetCutId) {
         const cut = (database.sacKesimleri || []).find(c => c.id === sale.sheetCutId);
-        if (!cut || cut.quickSaleId !== sale.id || cut.stokId !== sale.stokId || cut.quantity !== sale.stokMiktar || (cut.status === 'active') !== active) return 'Satışın kesim bağlantısı tutarsız.';
+        if (!cut || cut.quickSaleId !== sale.id || cut.stokId !== sale.stokId || cut.quantity !== sale.stokMiktar || (cut.status === 'active') !== active) return 'Satışın kesim bağlantısı uyuşmuyor.';
         return getSheetCutLinkError(cut, database);
     }
     if (sale.stokId) {
@@ -234,7 +234,7 @@ function updateQuickSaleStockHint() {
     const field = document.getElementById('quick-sale-unit').value;
     const previous = getDBArray('hizliSatislar').find(s => String(s.id) === document.getElementById('quick-sale-edit-id').value);
     const returned = previous?.status === 'active' && previous.stokId === stock?.id && previous.stokAlan === field ? previous.stokMiktar : 0;
-    document.getElementById('quick-sale-stock-hint').textContent = stock ? `Kullanılabilir: ${roundMoney(getAvailableStockQuantity(stock,field) + returned).toLocaleString('tr-TR')} ${field === 'kg' ? 'KG' : 'adet'}${returned ? ' (bu satışın iadesi dahil)' : ''}` : 'Malzeme seçmezseniz stok miktarı değişmez.';
+    document.getElementById('quick-sale-stock-hint').textContent = stock ? `Boşta: ${roundMoney(getAvailableStockQuantity(stock,field) + returned).toLocaleString('tr-TR')} ${field === 'kg' ? 'KG' : 'adet'}${returned ? ' (bu satışın iadesi dahil)' : ''}` : 'Malzeme seçmezseniz stok miktarı değişmez.';
     updateQuickSaleWeight();
     updateQuickSaleSummary();
 }
@@ -251,7 +251,7 @@ function updateQuickSaleSummary() {
     const stockLine = !stock ? '<small class="quick-sale-stock-warning" role="note">Malzeme seçilmedi: stok miktarı değişmeyecek.</small>'
         : quantity > 0 ? `<small>Stoktan düşülecek: ${escapeHTML(quantity.toLocaleString('tr-TR'))} ${unit} · ${escapeHTML(getStockDisplayCode(stock))}</small>`
         : '<small class="quick-sale-stock-warning" role="note">Malzeme seçildi ancak miktar girilmedi.</small>';
-    document.getElementById('quick-sale-summary').innerHTML = `<div><span>Tahsil edilecek</span><strong>${formatCurrency(total)}</strong></div><small>Matrah ${formatCurrency(base)} · KDV ${formatCurrency(total-base)}</small>${stockLine}`;
+    document.getElementById('quick-sale-summary').innerHTML = `<div><span>Tahsil edilecek</span><strong>${formatCurrency(total)}</strong></div><small>KDV'siz tutar ${formatCurrency(base)} · KDV ${formatCurrency(total-base)}</small>${stockLine}`;
 }
 
 async function saveQuickSale() {

@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.13.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.13.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.13.0"></script>
-    <script src="app.js?v=1.13.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.14.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.14.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.14.0"></script>
+    <script src="app.js?v=1.14.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -35,39 +35,39 @@
             <nav class="sidebar-nav" aria-label="Ana menü">
                 <ul class="nav-menu">
                     <li class="nav-home-item"><button type="button" class="nav-item nav-item-home active" data-target="dashboard" aria-current="page" onclick="location.hash='dashboard'">
-                        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span>Gösterge Paneli</span>
+                        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span>Ana Sayfa</span>
                     </button></li>
                     <li class="nav-group" data-nav-group="operations">
                         <button type="button" class="nav-section-toggle" aria-expanded="false" aria-controls="nav-group-operations" onclick="toggleNavGroup('operations')">
-                            <span class="nav-section-label"><i class="fa-solid fa-gears" aria-hidden="true"></i>Operasyon</span>
+                            <span class="nav-section-label"><i class="fa-solid fa-gears" aria-hidden="true"></i>Üretim ve Satış</span>
                             <span class="nav-section-meta"><strong id="nav-group-badge-operations" class="nav-count-badge" hidden>0</strong><i class="fa-solid fa-chevron-down nav-section-chevron" aria-hidden="true"></i></span>
                         </button>
                         <ul class="nav-group-items" id="nav-group-operations" hidden>
-                            <li><button type="button" class="nav-item" data-target="quotation" data-page-title="Teklif Motoru" onclick="location.hash='quotation'">
+                            <li><button type="button" class="nav-item" data-target="quotation" onclick="location.hash='quotation'">
                                 <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i><span>Teklifler</span>
                             </button></li>
-                            <li><button type="button" class="nav-item" data-target="infoslips" data-page-title="Bilgi Fişleri" onclick="location.hash='infoslips'">
+                            <li><button type="button" class="nav-item" data-target="infoslips" onclick="location.hash='infoslips'">
                                 <i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Bilgi Fişleri</span>
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="orders" onclick="location.hash='orders'">
                                 <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i><span>İş Emirleri</span><strong id="nav-badge-orders" class="nav-count-badge" hidden>0</strong>
                             </button></li>
-                            <li><button type="button" class="nav-item" data-target="inventory" data-page-title="Stok / Malzeme" onclick="location.hash='inventory'">
+                            <li><button type="button" class="nav-item" data-target="inventory" onclick="location.hash='inventory'">
                                 <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i><span>Stoklar</span><strong id="nav-badge-stock" class="nav-count-badge nav-count-badge-alert" hidden>0</strong>
                             </button></li>
-                            <li><button type="button" class="nav-item" data-target="scraps" data-page-title="Fireler / Parçalar" onclick="location.hash='scraps'">
+                            <li><button type="button" class="nav-item" data-target="scraps" onclick="location.hash='scraps'">
                                 <i class="fa-solid fa-recycle" aria-hidden="true"></i><span>Kalan Parça / Hurda</span>
                             </button></li>
                         </ul>
                     </li>
                     <li class="nav-group" data-nav-group="finance">
                         <button type="button" class="nav-section-toggle" aria-expanded="false" aria-controls="nav-group-finance" onclick="toggleNavGroup('finance')">
-                            <span class="nav-section-label"><i class="fa-solid fa-coins" aria-hidden="true"></i>Finans</span>
+                            <span class="nav-section-label"><i class="fa-solid fa-coins" aria-hidden="true"></i>Para İşleri</span>
                             <i class="fa-solid fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                         </button>
                         <ul class="nav-group-items" id="nav-group-finance" hidden>
                             <li><button type="button" class="nav-item" data-target="quicksales" onclick="location.hash='quicksales'"><i class="fa-solid fa-bolt" aria-hidden="true"></i><span>Hızlı Satış</span></button></li>
-                            <li><button type="button" class="nav-item" data-target="accounts" data-page-title="Cari Hesaplar" onclick="location.hash='accounts'">
+                            <li><button type="button" class="nav-item" data-target="accounts" onclick="location.hash='accounts'">
                                 <i class="fa-solid fa-users" aria-hidden="true"></i><span>Cariler</span>
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="invoices" onclick="location.hash='invoices'">
@@ -96,7 +96,7 @@
                             <li><button type="button" class="nav-item" data-target="accountcheck" onclick="location.hash='accountcheck'">
                                 <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>Hesap Kontrolü</span>
                             </button></li>
-                            <li><button type="button" class="nav-item" data-target="profitability" data-page-title="Kârlılık Raporu" onclick="location.hash='profitability'">
+                            <li><button type="button" class="nav-item" data-target="profitability" onclick="location.hash='profitability'">
                                 <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>İş Kârlılığı</span>
                             </button></li>
                         </ul>
@@ -110,8 +110,8 @@
                             <li><button type="button" class="nav-item" data-target="personnel" onclick="location.hash='personnel'">
                                 <i class="fa-solid fa-user-clock" aria-hidden="true"></i><span>Personel</span>
                             </button></li>
-                            <li><button type="button" class="nav-item" data-target="audit" data-page-title="Denetim Geçmişi" onclick="location.hash='audit'">
-                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Denetim Geçmişi</span>
+                            <li><button type="button" class="nav-item" data-target="audit" onclick="location.hash='audit'">
+                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Yapılan İşlemler</span>
                             </button></li>
                             <li><button type="button" class="nav-item nav-action-item" onclick="openAyarlarModal()">
                                 <i class="fa-solid fa-gear" aria-hidden="true"></i><span>Ayarlar / Yedek</span>
@@ -122,7 +122,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.13.0</strong>
+                <strong id="app-version">v1.14.0</strong>
             </div>
         </aside>
 
@@ -130,14 +130,14 @@
         <main class="main-content" id="main-content" tabindex="-1">
             <!-- Header -->
             <header class="top-header">
-                <div class="header-location"><button type="button" class="btn btn-outline sidebar-mobile-toggle" id="sidebar-mobile-toggle" aria-label="Menüyü aç" aria-expanded="false" aria-controls="workspace-sidebar" onclick="toggleWorkspaceMenu()"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><div class="header-title" id="page-title">Gösterge Paneli</div></div>
+                <div class="header-location"><button type="button" class="btn btn-outline sidebar-mobile-toggle" id="sidebar-mobile-toggle" aria-label="Menüyü aç" aria-expanded="false" aria-controls="workspace-sidebar" onclick="toggleWorkspaceMenu()"><i class="fa-solid fa-bars" aria-hidden="true"></i></button><div class="header-title" id="page-title">Ana Sayfa</div></div>
                 <button type="button" class="workspace-search-trigger" id="workspace-search-trigger" onclick="openWorkspaceSearch()" aria-label="Programda ara (Ctrl veya Command K)"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Cari, iş emri veya menü ara…</span><kbd>⌘ / Ctrl K</kbd></button>
                 <div class="header-actions">
                     <button type="button" class="btn btn-outline workspace-density" id="workspace-density" onclick="toggleWorkspaceDensity()" aria-pressed="false" title="Tablo satır aralığını değiştir"><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i><span>Rahat</span></button>
                     <button type="button" class="btn btn-outline header-icon-button" id="workspace-theme" onclick="toggleWorkspaceTheme()" aria-label="Koyu görünüme geç" title="Koyu görünüme geç"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
                     <div style="position: relative; display: inline-block;">
                         <button class="btn btn-outline header-icon-button" onclick="openNotifications()" aria-label="Bekleyen iş bildirimlerini aç" title="Bekleyen işler"><i class="fa-solid fa-bell" aria-hidden="true"></i></button>
-                        <span id="notification-badge" class="badge" style="position: absolute; top: -5px; right: -5px; background-color: var(--alert); color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; display: none;">0</span>
+                        <span id="notification-badge" class="badge" style="position: absolute; top: -5px; right: -5px; background-color: var(--alert); color: white; border-radius: 50%; padding: 2px 6px; font-size:12px; display: none;">0</span>
                     </div>
                     <button type="button" class="user-profile" id="btn-user-profile" onclick="openAyarlarModal()" aria-label="Firma ayarlarını aç">
                         <img id="header-avatar" src="" alt="User">
@@ -159,9 +159,9 @@
                             </div>
                             <div class="dashboard-command-title-row">
                                 <h2 id="dashboard-overview-title">İşletmenize bir bakış</h2>
-                                <button type="button" class="btn btn-outline dashboard-privacy-button" id="btn-toggle-stats" onclick="toggleStats()" aria-pressed="false" aria-label="Finansal rakamları göster"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Göster</button>
+                                <button type="button" class="btn btn-outline dashboard-privacy-button" id="btn-toggle-stats" onclick="toggleStats()" aria-pressed="false" aria-label="Para tutarlarını göster"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Göster</button>
                             </div>
-                            <p id="dashboard-date-label">Güncel finans ve operasyon görünümü</p>
+                            <p id="dashboard-date-label">Bugünkü para ve iş durumu</p>
                         </div>
                         <div class="dashboard-quick-actions" aria-label="Hızlı işlemler">
                             <button type="button" class="btn btn-primary dashboard-quick-action" onclick="openQuickSale()"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Hızlı Satış</button>
@@ -179,7 +179,7 @@
                             <div class="stat-details">
                                 <h3>Toplam Gelir</h3>
                                 <div class="stat-value" id="dash-stat-income">***</div>
-                                <span class="dashboard-kpi-hint">Finansal hareketler</span>
+                                <span class="dashboard-kpi-hint">Gelen paralar</span>
                             </div>
                             <i class="fa-solid fa-chevron-right dashboard-kpi-chevron" aria-hidden="true"></i>
                         </button>
@@ -237,10 +237,10 @@
                             </div>
                             <div class="chart-shell">
                                 <canvas id="dashboard-chart" height="105" aria-label="Aylara göre gelir ve gider grafiği" aria-describedby="dashboard-chart-a11y"></canvas>
-                                <p id="dashboard-chart-a11y" class="sr-only" aria-live="polite">Finansal rakamlar gizli.</p>
+                                <p id="dashboard-chart-a11y" class="sr-only" aria-live="polite">Para tutarları gizli.</p>
                                 <div id="dashboard-chart-privacy" class="dashboard-chart-empty dashboard-chart-privacy">
                                     <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
-                                    <strong>Finansal rakamlar gizli</strong>
+                                    <strong>Para tutarları gizli</strong>
                                     <span>Grafiği ve tutarları görmek için “Göster” düğmesini kullanın.</span>
                                 </div>
                                 <div id="dashboard-chart-empty" class="dashboard-chart-empty" hidden>
@@ -334,7 +334,7 @@
                                 <h3 id="dashboard-activity-title">Son Hareketler</h3>
                             </div>
                             <div class="dashboard-activity-tabs" role="tablist" aria-label="Gösterge paneli hareket türleri" onkeydown="handleDashboardActivityKey(event)">
-                                <button type="button" id="dashboard-tab-finance" class="dashboard-activity-tab active" role="tab" aria-selected="true" aria-controls="dashboard-panel-finance" onclick="setDashboardActivityTab('finance')"><i class="fa-solid fa-money-bill-transfer" aria-hidden="true"></i> Finans</button>
+                                <button type="button" id="dashboard-tab-finance" class="dashboard-activity-tab active" role="tab" aria-selected="true" aria-controls="dashboard-panel-finance" onclick="setDashboardActivityTab('finance')"><i class="fa-solid fa-money-bill-transfer" aria-hidden="true"></i> Para Hareketleri</button>
                                 <button type="button" id="dashboard-tab-pending" class="dashboard-activity-tab" role="tab" aria-selected="false" aria-controls="dashboard-panel-pending" tabindex="-1" onclick="setDashboardActivityTab('pending')"><i class="fa-solid fa-gears" aria-hidden="true"></i> Bekleyen İşler</button>
                                 <button type="button" id="dashboard-tab-delivered" class="dashboard-activity-tab" role="tab" aria-selected="false" aria-controls="dashboard-panel-delivered" tabindex="-1" onclick="setDashboardActivityTab('delivered')"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Teslim Edilenler</button>
                             </div>
@@ -352,7 +352,7 @@
                                 </thead>
                                 <tbody id="dashboard-tbody"></tbody>
                             </table>
-                            <div class="dashboard-activity-footer"><button type="button" class="btn btn-outline dashboard-link-btn" onclick="openStatModal('gelir')">Tüm finansal işlemleri gör <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>
+                            <div class="dashboard-activity-footer"><button type="button" class="btn btn-outline dashboard-link-btn" onclick="openStatModal('gelir')">Tüm para hareketlerini gör <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>
                         </div>
 
                         <div id="dashboard-panel-pending" class="dashboard-activity-panel" role="tabpanel" aria-labelledby="dashboard-tab-pending" hidden>
@@ -593,7 +593,7 @@
                                 <h3 style="margin-bottom:12px;">Teklif Geçmişi</h3>
                                 <div class="account-statement-panel report-date-panel compact" data-report-date-panel="quotes">
                                     <div class="account-statement-copy">
-                                        <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Teklif Tarih Aralığı</div>
+                                        <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                                         <div class="account-statement-subtitle" id="report-date-quotes-label">Tüm tarihler listelenir.</div>
                                     </div>
                                     <div class="account-date-presets">
@@ -648,7 +648,7 @@
                         <div id="orders-stage-filters" class="order-stage-filters" role="group" aria-label="İş emirlerini aşamaya göre süz"></div>
                         <div class="account-statement-panel report-date-panel" data-report-date-panel="orders">
                             <div class="account-statement-copy">
-                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> İş Emri Tarih Aralığı</div>
+                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                                 <div class="account-statement-subtitle" id="report-date-orders-label">Tüm tarihler listelenir.</div>
                             </div>
                             <div class="account-date-presets">
@@ -732,11 +732,11 @@
                     <div id="account-check-summary" class="finance-summary-grid" aria-label="Hesap kontrolü özeti"></div>
                     <div class="finance-panel">
                         <div class="finance-filters">
-                            <label>Durum<select id="account-check-filter" class="form-control" onchange="renderAccountChecks()"><option value="all">Tüm bulgular</option><option value="error">Tutarsızlıklar</option><option value="review">İncelenecek kayıtlar</option></select></label>
+                            <label>Durum<select id="account-check-filter" class="form-control" onchange="renderAccountChecks()"><option value="all">Tüm bulgular</option><option value="error">Uyuşmayan kayıtlar</option><option value="review">İncelenecek kayıtlar</option></select></label>
                             <button type="button" class="btn btn-outline" onclick="renderAccountChecks()"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Yeniden Kontrol Et</button>
                             <span id="account-check-time" class="finance-note" aria-live="polite"></span>
                         </div>
-                        <p class="finance-note">Cari ve kasa bakiyeleri, fatura bağlantıları ve ters kayıtlar kontrol edilir. Eski devir bilgisi olmayan hesaplarda farkın kaynağı kesinleştirilemez. Bu ekran hiçbir kaydı değiştirmez.</p>
+                        <p class="finance-note">Cari ve kasa bakiyeleri, fatura bağlantıları ve geri alma kayıtları kontrol edilir. Önceki dönemden kalan bakiyesi yazılmamış hesaplarda farkın nereden geldiği tam söylenemez. Bu ekran hiçbir kaydı değiştirmez.</p>
                         <div id="account-check-results" aria-live="polite"></div>
                         <button id="account-check-more" type="button" class="btn btn-outline" onclick="showMoreAccountChecks()" hidden>Daha Fazla Göster</button>
                     </div>
@@ -845,7 +845,7 @@
                 <div id="view-inventory" class="view">
                     <div class="glass-panel">
                         <div class="flex-between mb-4" style="flex-wrap: wrap; gap: 15px;">
-                            <h3 style="flex: 1; min-width: 150px;">Stok / Malzeme Durumu</h3>
+                            <h3 style="flex: 1; min-width: 150px;">Malzeme Listesi</h3>
                             <div style="display:flex; gap:8px; flex: 3; min-width: 300px; flex-wrap:wrap;">
                                 <div class="search-box" style="flex: 1; position: relative;">
                                     <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted);"></i>
@@ -860,7 +860,7 @@
                         </div>
                         <div class="account-statement-panel report-date-panel" data-report-date-panel="inventory">
                             <div class="account-statement-copy">
-                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Stok Giriş Tarih Aralığı</div>
+                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                                 <div class="account-statement-subtitle" id="report-date-inventory-label">Tüm tarihler listelenir.</div>
                             </div>
                             <div class="account-date-presets">
@@ -946,7 +946,7 @@
                     </div>
                     <div class="account-statement-panel report-date-panel" data-report-date-panel="scraps">
                         <div class="account-statement-copy">
-                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Fire Tarih Aralığı</div>
+                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                             <div class="account-statement-subtitle" id="report-date-scraps-label">Tüm tarihler listelenir.</div>
                         </div>
                         <div class="account-date-presets">
@@ -1030,7 +1030,7 @@
                         </div>
                         <div class="account-statement-panel report-date-panel" data-report-date-panel="expenses">
                             <div class="account-statement-copy">
-                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Gider Tarih Aralığı</div>
+                                <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                                 <div class="account-statement-subtitle" id="report-date-expenses-label">Tüm tarihler listelenir.</div>
                             </div>
                             <div class="account-date-presets">
@@ -1081,7 +1081,7 @@
                         <div>
                             <span class="section-kicker">Şirket İçi Rapor</span>
                             <h2>İş Emri Kârlılığı</h2>
-                            <p>KDV hariç net satış ile doğrudan üretim maliyetlerini karşılaştırır.</p>
+                            <p>KDV'siz satış tutarını o işin masraflarıyla karşılaştırır.</p>
                         </div>
                         <div class="profitability-actions">
                             <span id="profitability-selection-count" class="selection-count">Seçim yok</span>
@@ -1093,7 +1093,7 @@
 
                     <div class="account-statement-panel report-date-panel profitability-date-panel" data-report-date-panel="profitability">
                         <div class="account-statement-copy">
-                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Kârlılık Tarih Aralığı</div>
+                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                             <div class="account-statement-subtitle" id="report-date-profitability-label">Tüm tarihler listelenir.</div>
                         </div>
                         <div class="account-date-presets">
@@ -1141,15 +1141,15 @@
                         <div class="profitability-stat">
                             <span>Toplam Maliyet</span>
                             <strong id="profit-stat-cost">₺0,00</strong>
-                            <small>Doğrudan maliyet</small>
+                            <small>İşlerin masrafları</small>
                         </div>
                         <div class="profitability-stat profit-positive" id="profit-stat-profit-card">
-                            <span>Brüt Kâr</span>
+                            <span>Kâr</span>
                             <strong id="profit-stat-profit">₺0,00</strong>
                             <small>Net satış - maliyet</small>
                         </div>
                         <div class="profitability-stat">
-                            <span>Ortalama Marj</span>
+                            <span>Ortalama Kâr Oranı</span>
                             <strong id="profit-stat-margin">%0,00</strong>
                             <small>Ağırlıklı ortalama</small>
                         </div>
@@ -1164,7 +1164,7 @@
                         <div class="profitability-table-title">
                             <div>
                                 <h3>İş Emri Bazında Sonuçlar</h3>
-                                <p>Kesinleşmemiş maliyetler durum sütununda işaretlenir.</p>
+                                <p>Onaylanmamış maliyetler durum sütununda işaretlenir.</p>
                             </div>
                         </div>
                         <table class="data-table profitability-table">
@@ -1177,7 +1177,7 @@
                                     <th>Net Satış</th>
                                     <th>Maliyet</th>
                                     <th>Kâr</th>
-                                    <th>Marj</th>
+                                    <th>Kâr Oranı</th>
                                     <th>Maliyet Durumu</th>
                                     <th>İşlem</th>
                                 </tr>
@@ -1308,7 +1308,7 @@
                         <div class="account-filter-tabs">
                             <button id="personnel-tab-active" class="btn btn-primary account-tab-btn" onclick="setPersonnelTab('active')">Aktif Personel</button>
                             <button id="personnel-tab-all" class="btn btn-outline account-tab-btn" onclick="setPersonnelTab('all')">Tüm Personel</button>
-                            <button id="personnel-tab-payroll" class="btn btn-outline account-tab-btn" onclick="setPersonnelTab('payroll')">Maaş / Puantaj</button>
+                            <button id="personnel-tab-payroll" class="btn btn-outline account-tab-btn" onclick="setPersonnelTab('payroll')">Maaş / Çalışma Günleri</button>
                         </div>
                         <div class="workspace-primary-actions">
                             <button class="btn btn-primary account-action-btn" onclick="openPersonnelModal()"><i class="fa-solid fa-user-plus"></i> Personel Ekle</button>
@@ -1328,7 +1328,7 @@
 
                     <div class="account-statement-panel report-date-panel" data-report-date-panel="personnel">
                         <div class="account-statement-copy">
-                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Personel Tarih Aralığı</div>
+                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                             <div class="account-statement-subtitle" id="report-date-personnel-label">Tüm tarihler listelenir.</div>
                         </div>
                         <div class="account-date-presets">
@@ -1354,9 +1354,9 @@
                         <div class="flex-between mb-4">
                             <div>
                                 <h3 id="personnel-list-title">Personel Listesi</h3>
-                                <p class="muted-copy" id="personnel-list-subtitle">Personel bilgileri ve son maaş/puantaj durumları.</p>
+                                <p class="muted-copy" id="personnel-list-subtitle">Personel bilgileri ve son maaş durumları.</p>
                             </div>
-                            <button class="btn btn-outline" onclick="openPayrollModal()"><i class="fa-solid fa-calendar-plus"></i> Puantaj / Maaş Kaydı</button>
+                            <button class="btn btn-outline" onclick="openPayrollModal()"><i class="fa-solid fa-calendar-plus"></i> Maaş Kaydı Ekle</button>
                         </div>
                         <table class="data-table">
                             <thead id="personnel-table-head"></thead>
@@ -1503,7 +1503,7 @@
 
                     <div class="account-statement-panel report-date-panel" data-report-date-panel="invoices">
                         <div class="account-statement-copy">
-                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Fatura Tarih Aralığı</div>
+                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days"></i> Tarih Aralığı</div>
                             <div class="account-statement-subtitle" id="report-date-invoices-label">Tüm tarihler listelenir.</div>
                         </div>
                         <div class="account-date-presets">
@@ -1571,7 +1571,7 @@
 
                 <!-- Audit Trail View -->
                 <div id="view-audit" class="view">
-                    <div class="stats-grid audit-stats" aria-label="Denetim geçmişi özeti">
+                    <div class="stats-grid audit-stats" aria-label="Yapılan işlemler özeti">
                         <div class="stat-card audit-stat-card">
                             <div class="stat-icon"><i class="fa-solid fa-list-check" aria-hidden="true"></i></div>
                             <div><div class="stat-label">Toplam Kayıt</div><div class="stat-value" id="audit-stat-total">0</div></div>
@@ -1596,22 +1596,22 @@
                                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                                 <input type="search" id="audit-search" class="form-control" placeholder="İşlem, kayıt türü veya açıklama ara..." autocomplete="off" oninput="handleHighVolumeSearch('audit')">
                             </div>
-                            <div class="audit-filter-row" aria-label="Denetim filtreleri">
+                            <div class="audit-filter-row" aria-label="İşlem filtreleri">
                                 <label class="audit-filter-field"><span>Kayıt Türü</span><select id="audit-entity-filter" class="form-control" onchange="handleHighVolumeSearch('audit')"><option value="all">Tümü</option></select></label>
                                 <label class="audit-filter-field"><span>İşlem</span><select id="audit-action-filter" class="form-control" onchange="handleHighVolumeSearch('audit')"><option value="all">Tümü</option></select></label>
                                 <button type="button" class="btn btn-outline audit-clear-button" onclick="clearAuditFilters()"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Temizle</button>
                             </div>
                             <div class="workspace-list-actions">
                                 <span id="audit-selection-count" class="selection-count">Seçim yok</span>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('audit')" aria-label="Seçilen denetim kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('audit')" aria-label="Seçilen denetim kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('audit')" aria-label="Seçilen işlem kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
+                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('audit')" aria-label="Seçilen işlem kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
                             </div>
                         </div>
                     </div>
 
                     <div class="account-statement-panel report-date-panel" data-report-date-panel="audit">
                         <div class="account-statement-copy">
-                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Denetim Tarih Aralığı</div>
+                            <div class="account-statement-title"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Tarih Aralığı</div>
                             <div class="account-statement-subtitle" id="report-date-audit-label">Tüm tarihler listelenir.</div>
                         </div>
                         <div class="account-date-presets">
@@ -1631,7 +1631,7 @@
                         <div class="audit-table-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Kayıtlar değişiklik geçmişini korumak için yalnızca görüntülenir; bu ekrandan silinemez.</span></div>
                         <table class="data-table audit-data-table">
                             <thead><tr>
-                                <th class="selection-cell"><input type="checkbox" data-select-all="audit" aria-label="Görünen denetim kayıtlarının tümünü seç" onchange="toggleVisibleReportSelection('audit', this.checked)"></th>
+                                <th class="selection-cell"><input type="checkbox" data-select-all="audit" aria-label="Görünen işlem kayıtlarının tümünü seç" onchange="toggleVisibleReportSelection('audit', this.checked)"></th>
                                 <th>Tarih</th><th>İşlem</th><th>Kayıt Türü</th><th>Açıklama</th><th>Kullanıcı</th>
                             </tr></thead>
                             <tbody id="audit-tbody"></tbody>
@@ -1699,11 +1699,11 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Keşideci / Düzenleyen</label>
+                    <label>Çeki / Senedi Yazan</label>
                     <input type="text" id="input-ceksenet-kesideci" class="form-control" placeholder="Belgeyi düzenleyen kişi veya firma">
                 </div>
                 <div class="form-group">
-                    <label>Lehtar</label>
+                    <label>Çekin / Senedin Yazıldığı Kişi</label>
                     <input type="text" id="input-ceksenet-lehtar" class="form-control" placeholder="Belgenin ödeneceği kişi veya firma">
                 </div>
             </div>
@@ -1817,7 +1817,7 @@
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Matrah (₺) *</label>
+                    <label>KDV'siz Tutar (₺) *</label>
                     <input type="number" id="input-fatura-matrah" class="form-control" min="0.01" step="0.01" placeholder="KDV hariç tutar" oninput="updateInvoiceTaxPreview('matrah')">
                 </div>
                 <div class="form-group">
@@ -1987,7 +1987,7 @@
                 <input type="search" id="stat-detail-search" class="form-control" placeholder="Firma, cari kodu veya telefon ara..." oninput="filterStatDetails()">
             </label>
 
-            <div class="stat-detail-table-shell" tabindex="0" role="region" aria-label="Finansal detay listesi">
+            <div class="stat-detail-table-shell" tabindex="0" role="region" aria-label="Tutar listesi">
                 <table class="data-table">
                     <thead id="stat-detail-thead"></thead>
                     <tbody id="stat-detail-tbody"></tbody>
@@ -2131,7 +2131,7 @@
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                 <div>
                     <strong>Güvenli düzeltme</strong>
-                    <span>Eski hareket silinmez; etkisi ters kayıtla kapatılır ve düzeltilmiş hareket oluşturulur.</span>
+                    <span>Eski hareket silinmez; etkisi geri alınır ve doğrusu yeni hareket olarak yazılır.</span>
                 </div>
             </div>
             <div class="form-group">
@@ -2269,7 +2269,7 @@
             <div id="detay-cari-bilgileri" class="detail-facts" aria-label="Cari iletişim ve vergi bilgileri"></div>
 
             <div class="tabs" style="display:flex; gap:10px; margin-bottom:15px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:10px;">
-                <button class="btn btn-outline active" onclick="switchDetayTab('ekstre')" id="btn-tab-ekstre">Finansal Geçmiş</button>
+                <button class="btn btn-outline active" onclick="switchDetayTab('ekstre')" id="btn-tab-ekstre">Hesap Hareketleri</button>
                 <button class="btn btn-outline" onclick="switchDetayTab('stok')" id="btn-tab-stok">Bizdeki Malzemeleri</button>
             </div>
 
@@ -2491,7 +2491,7 @@
                 <div>
                     <select id="ekstre-filter" class="form-control" style="width: auto; display: inline-block; padding: 4px 12px;" onchange="filterCariHistory()">
                         <option value="all">Tümü</option>
-                        <option value="finans">Finansal İşlemler</option>
+                        <option value="finans">Para Hareketleri</option>
                         <option value="satis">Satışlar / İş Emirleri</option>
                         <option value="fiyat">Fiyat Geçmişi</option>
                         <option value="malzeme">Malzeme Girişleri</option>
@@ -2646,7 +2646,7 @@
                         <div class="settings-profitability-section">
                             <div class="settings-section-heading compact">
                                 <div class="settings-section-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></div>
-                                <div><h4>Kârlılık Varsayılanları</h4><p>Yeni iş emirlerinin tahmini maliyet başlangıcı. Kesinleşen işleri geriye dönük değiştirmez.</p></div>
+                                <div><h4>Kârlılık Varsayılanları</h4><p>Yeni iş emirlerinin tahmini maliyet başlangıcı. Maliyeti onaylanmış işleri değiştirmez.</p></div>
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
@@ -2794,7 +2794,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.13.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.14.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>
@@ -2870,7 +2870,7 @@
                 </div>
             </div>
             <div class="tax-preview" id="gider-tax-preview" aria-live="polite">
-                <span>Matrah <strong id="gider-preview-matrah">₺0,00</strong></span>
+                <span>KDV'siz tutar <strong id="gider-preview-matrah">₺0,00</strong></span>
                 <span>KDV <strong id="gider-preview-kdv">₺0,00</strong></span>
                 <span>Kasa Çıkışı <strong id="gider-preview-total">₺0,00</strong></span>
             </div>
@@ -2972,7 +2972,7 @@
     <div id="modal-puantaj" class="modal-overlay">
         <div class="modal-content glass-panel" style="max-width: 620px;">
             <div class="flex-between mb-4">
-                <h3 id="modal-puantaj-title">Puantaj / Maaş Kaydı</h3>
+                <h3 id="modal-puantaj-title">Maaş ve Çalışma Günleri</h3>
                 <button class="btn-close" onclick="closeModal('modal-puantaj')"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <input type="hidden" id="input-puantaj-id">
@@ -3121,8 +3121,7 @@
             <section class="order-linked-section" aria-labelledby="order-linked-title">
                 <div class="order-linked-heading">
                     <div>
-                        <span class="section-kicker">Kayıt Zinciri</span>
-                        <h4 id="order-linked-title">Bağlı Kayıtlar</h4>
+                        <h4 id="order-linked-title">Bu İşle İlgili Kayıtlar</h4>
                     </div>
                     <span class="order-linked-help">Bir kayda gitmek için seçin</span>
                 </div>
@@ -3167,7 +3166,7 @@
 
             <div class="profitability-form-section">
                 <div class="profitability-form-heading">
-                    <h4>Doğrudan Maliyetler</h4>
+                    <h4>Bu İşin Masrafları</h4>
                     <p>Satış fiyatları değişmez; yalnızca şirket içi gerçek maliyet hesabı güncellenir.</p>
                 </div>
                 <div class="profitability-form-grid">
@@ -3194,7 +3193,7 @@
                         <input type="number" id="input-profit-labor-rate" class="form-control" min="0" step="0.01" oninput="updateProfitabilityPreview()">
                     </div>
                     <div class="form-group">
-                        <label>Dış İşlem / Fason (₺)</label>
+                        <label>Dışarıda Yaptırılan İş (₺)</label>
                         <input type="number" id="input-profit-external" class="form-control" min="0" step="0.01" value="0" oninput="updateProfitabilityPreview()">
                     </div>
                     <div class="form-group">
@@ -3202,11 +3201,11 @@
                         <input type="number" id="input-profit-shipping" class="form-control" min="0" step="0.01" value="0" oninput="updateProfitabilityPreview()">
                     </div>
                     <div class="form-group">
-                        <label>Diğer Doğrudan Gider (₺)</label>
+                        <label>Diğer Masraf (₺)</label>
                         <input type="number" id="input-profit-other" class="form-control" min="0" step="0.01" value="0" oninput="updateProfitabilityPreview()">
                     </div>
                     <div class="form-group">
-                        <label>Fire Geri Kazanım Değeri (₺)</label>
+                        <label>Hurdadan Gelen Para (₺)</label>
                         <input type="number" id="input-profit-scrap" class="form-control" min="0" step="0.01" value="0" oninput="updateProfitabilityPreview()">
                         <small>Hurda veya kullanılabilir parçanın maliyetten düşülecek değeri.</small>
                     </div>
@@ -3217,12 +3216,12 @@
                 <div><span>Makine</span><strong id="profit-preview-machine">₺0,00</strong></div>
                 <div><span>İşçilik</span><strong id="profit-preview-labor">₺0,00</strong></div>
                 <div><span>Toplam Maliyet</span><strong id="profit-preview-total-cost">₺0,00</strong></div>
-                <div class="profitability-preview-result"><span>Brüt Kâr</span><strong id="profit-preview-gross-profit">₺0,00</strong></div>
-                <div class="profitability-preview-result"><span>Kâr Marjı</span><strong id="profit-preview-margin">%0,00</strong></div>
+                <div class="profitability-preview-result"><span>Kâr</span><strong id="profit-preview-gross-profit">₺0,00</strong></div>
+                <div class="profitability-preview-result"><span>Kâr Oranı</span><strong id="profit-preview-margin">%0,00</strong></div>
             </div>
             <div class="profitability-modal-actions">
                 <button class="btn btn-outline" onclick="closeModal('modal-order-profitability')">Vazgeç</button>
-                <button class="btn btn-primary" onclick="saveOrderProfitability()"><i class="fa-solid fa-check"></i> Maliyeti Kesinleştir</button>
+                <button class="btn btn-primary" onclick="saveOrderProfitability()"><i class="fa-solid fa-check"></i> Maliyeti Onayla</button>
             </div>
         </div>
     </div>

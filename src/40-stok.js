@@ -228,10 +228,10 @@ window.updateStok = function() {
         if (sahibiTipi === 'musteri' && getDBArray('hizliSatislar').some(s => s.stokId === id && s.status === 'active')) return alert('Bu stokta geçerli hızlı satış var. Sahiplik değişmeden önce ilgili satışları kontrol edin.');
         const reservedQuantity = getReservedStockQuantity(stok.id, 'miktar');
         if (miktar < reservedQuantity) {
-            return alert(`Bu malzemeden ${reservedQuantity} adet/plaka aktif iş emirlerine rezerve edildi. Fiziki miktar rezervasyonun altına düşürülemez.`);
+            return alert(`Bu malzemeden ${reservedQuantity} adet/plaka açık iş emirlerine ayrıldı. Stok bu miktarın altına düşürülemez.`);
         }
         const reservedKg = getReservedStockQuantity(stok.id, 'kg');
-        if (kg < reservedKg) return alert(`Bu malzemeden ${reservedKg} KG aktif iş emirlerine rezerve edildi. Ağırlık rezervasyonun altına düşürülemez.`);
+        if (kg < reservedKg) return alert(`Bu malzemeden ${reservedKg} KG açık iş emirlerine ayrıldı. Ağırlık bu miktarın altına düşürülemez.`);
         const reservationError = getStockEditReservationError(stok, { miktar, kg, en, boy, mm });
         if (reservationError) return alert(reservationError);
         const eskiMiktar = Number(stok.miktar) || 0;
@@ -763,10 +763,10 @@ function renderStoklar() {
                 <td style="color:var(--text-muted);">${escapeHTML(stok.ebat || '-')}</td>
                 <td style="text-align:center;">
                     <strong style="color:${kritikMi ? 'var(--alert)' : 'var(--text-main)'};">${stok.miktar || 0}</strong>
-                    ${reservedPlates > 0 ? `<br><span class="dashboard-muted-text">Rezerve: ${reservedPlates} | Kullanılabilir: ${availablePlates}</span>` : ''}
+                    ${reservedPlates > 0 ? `<br><span class="dashboard-muted-text">Ayrılan: ${reservedPlates}<br>Boşta: ${availablePlates}</span>` : ''}
                     ${kritikSeviye > 0 ? `<br><span class="dashboard-muted-text">Kritik: ${kritikSeviye} ${trackedQuantity.unit}</span>` : ''}
                 </td>
-                <td style="text-align:center;"><span style="color:var(--success); font-weight:600;">${stok.kg || 0} KG</span>${stok.weightBasis === 'estimate' ? '<small class="text-muted" style="display:block">Tahmini</small>' : ''}${reservedKg > 0 ? `<br><span class="dashboard-muted-text">Rezerve: ${reservedKg} KG | Kullanılabilir: ${availableKg} KG</span>` : ''}</td>
+                <td style="text-align:center;"><span style="color:var(--success); font-weight:600;">${stok.kg || 0} KG</span>${stok.weightBasis === 'estimate' ? '<small class="text-muted" style="display:block">Tahmini</small>' : ''}${reservedKg > 0 ? `<br><span class="dashboard-muted-text">Ayrılan: ${reservedKg} KG<br>Boşta: ${availableKg} KG</span>` : ''}</td>
                 <td style="text-align:center;"><span class="badge ${stok.sahibiTipi === 'musteri' ? 'info' : 'success'}">${escapeHTML(stok.sahibi || 'Biz')}</span></td>
                 <td style="text-align:right; font-weight:600;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(stok.maliyet)}${stok.costReviewRequired ? '<br><small>KG fiyatını kontrol edin</small>' : ''}</td>
                 <td style="text-align:right;">${stok.sahibiTipi === 'musteri' ? '-' : formatCurrency(getStockTotalCost(stok))}</td>
@@ -880,7 +880,7 @@ function validateSheetCutInput(input) {
     if (weightAlreadyDeducted && weight !== Number(part.stokDusulenKg)) throw new Error('Kesime giren KG, iş emrinde düşülen KG ile aynı olmalıdır.');
     const availableWeight = weightAlreadyDeducted ? 0 : Number(stock.kg) || 0;
     if (availableWeight > 0 && weight <= 0) throw new Error('Bu stokta ağırlık tutuluyor. Kesime giren toplam KG bilgisini girin.');
-    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, kullanılabilir stok ağırlığını aşamaz.');
+    if (!weightAlreadyDeducted && weight > getAvailableStockQuantity(stock,'kg',order?.id ?? null)) throw new Error('Kesime giren KG, boştaki stok ağırlığını aşamaz.');
     if (!Array.isArray(input.pieces) || input.pieces.length > 50) throw new Error('En fazla 50 farklı parça ölçüsü ekleyebilirsiniz.');
     const pieces = input.pieces.map(p => {
         const w = Number(p.en), h = Number(p.boy), count = Number(p.quantity);
@@ -1036,7 +1036,7 @@ function updateSheetCutSource() {
     }
     document.getElementById('sheet-cut-weight').dataset.manual='false';
     document.getElementById('sheet-cut-weight').readOnly=Number(part?.stokDusulenKg)>0;
-    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Kullanılabilir: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${part?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
+    document.getElementById('sheet-cut-source-info').textContent=stock ? `${stock.ebat} mm · ${stock.mm} mm kalınlık · Boşta: ${getAvailableStockQuantity(stock,'miktar',order?.id??null)} adet · Kayıtlı ağırlık: ${stock.kg || 0} KG. ${part?.stokDusuldu ? 'Plaka adedi yeniden düşülmez. Kesime giren KG bilgisini kontrol ederek girin.' : 'Kesilen adet stoktan düşülür. Önerilen KG miktarını kontrol edin.'}` : 'Kesime giren sacı seçin.';
     if(weightField.dataset.estimate==='true')document.getElementById('sheet-cut-source-info').textContent+=' KG ölçülerden tahmini hesaplandı.';
     updateSheetCutSummary();
 }
@@ -1109,7 +1109,7 @@ function getSheetCutLinkError(cut,database=db) {
     if(movements.some(m=>!m||m.stokId!==cut.stokId))return 'Kesimin kaynak stok hareketi eksik veya farklı stoğa bağlı.';
     const total=field=>roundMoney(movements.filter(m=>m.alan===field).reduce((n,m)=>n+m.miktar,0));
     if(total('miktar')!==(cut.alreadyDeducted?0:-cut.quantity)||total('kg')!==(cut.weightAlreadyDeducted?0:-cut.consumedKg))return 'Kesimde düşülen adet veya KG kayıtla eşleşmiyor.';
-    if(cut.orderId){const part=getOrderStockPart((database.isEmirleri || []).find(o=>o.id===cut.orderId),cut.stokId);if(!part||part.sheetCutId!==cut.id||!part.stokDusuldu||Number(part.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü tutarsız.';}
+    if(cut.orderId){const part=getOrderStockPart((database.isEmirleri || []).find(o=>o.id===cut.orderId),cut.stokId);if(!part||part.sheetCutId!==cut.id||!part.stokDusuldu||Number(part.stokDusulenMiktar)!==cut.quantity)return 'Kesimin iş emri bağlantısı veya stok düşümü uyuşmuyor.';}
     for(const p of cut.pieces){
         const remainder=(database.stoklar || []).find(s=>s.id===p.stockId), movement=(database.stokHareketleri || []).find(m=>m.id===p.movementId);
         if(!remainder||remainder.originCutId!==cut.id||!movement||movement.stokId!==p.stockId||movement.alan!=='miktar'||movement.miktar!==p.quantity)return 'Kalan parçanın stok kaydı veya giriş hareketi eksik.';
@@ -1325,7 +1325,7 @@ function sheetPurchaseUndoError(movement) {
         if(!stock || stock.purchaseMovementId!==movement.id || stock.isPasif || Number(stock.miktar)!==line.quantity || roundMoney(stock.kg)!==line.weight)return 'Alınan sacın miktarı değişmiş. Önce bağlı kullanımları geri alın.';
         if(getDBArray('sacKesimleri').some(c=>c.status==='active'&&c.stokId===stock.id)||getDBArray('isEmirleri').some(o=>o.durum!=='İptal'&&recordUsesStock(o,stock.id))||getDBArray('teklifler').some(q=>recordUsesStock(q,stock.id))||getDBArray('hizliSatislar').some(q=>q.status==='active'&&q.stokId===stock.id))return 'Sac kesime, satışa, teklife veya iş emrine bağlı. Önce bağlı işlemleri geri alın.';
     }
-    if(movement.bakiyeDegisimi!==-p.total||roundMoney(movement.tutar)!==p.total)return 'Alımın cari tutarı tutarsız.';
+    if(movement.bakiyeDegisimi!==-p.total||roundMoney(movement.tutar)!==p.total)return 'Alımın cari tutarı uyuşmuyor.';
     if(p.paid>0){const accountBlock=getCashMovementBlockReason(p.cashMovementId);if(accountBlock)return accountBlock;}
     if(p.paid>0){const payment=getDBArray('islemler').find(m=>m.id===p.paymentId),cash=getDBArray('kasaHareketleri').find(m=>m.id===p.cashMovementId);
         if(!payment||payment.reversedBy||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||!cash||cash.reversedBy||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id)return 'Alıma bağlı ödeme kaydı eksik veya değiştirilmiş.';}
@@ -1419,25 +1419,25 @@ function getSheetPurchaseLinkError(movement,database=db) {
     let base=0,tax=0;
     for(const line of lines){
         const stock=(database.stoklar||[]).find(s=>s.id===line.stockId);
-        if(!stock||stock.purchaseMovementId!==movement.id||stock.supplierId!==movement.cariId||stock.sahibiTipi!=='biz')return 'Sac alımının stok veya tedarikçi bağlantısı tutarsız.';
+        if(!stock||stock.purchaseMovementId!==movement.id||stock.supplierId!==movement.cariId||stock.sahibiTipi!=='biz')return 'Sac alımının stok veya tedarikçi bağlantısı uyuşmuyor.';
         let checked;try{checked=validateSheetPurchaseLine(line);}catch(_){return 'Sac alımı kaleminin KG, ölçü veya fiyatı geçersiz.';}
         if(line.base!==checked.base||line.taxAmount!==checked.taxAmount||line.total!==checked.total)return 'KG, KG fiyatı ve KDV tutarı eşleşmiyor.';
         base=roundMoney(base+line.base);tax=roundMoney(tax+line.taxAmount);
         if(!Array.isArray(line.stockMovements)||line.stockMovements.length!==2)return 'Sac alımının stok giriş hareketleri eksik.';
         for(const [index,field] of ['miktar','kg'].entries()){
             const row=(database.stokHareketleri||[]).find(r=>r.id===line.stockMovements[index]),amount=field==='kg'?line.weight:line.quantity;
-            if(!row||row.stokId!==stock.id||row.alan!==field||row.miktar!==amount||row.onceki!==0||row.sonraki!==amount||row.ref!==p.code)return 'Sac alımının stok giriş hareketleri tutarsız.';
+            if(!row||row.stokId!==stock.id||row.alan!==field||row.miktar!==amount||row.onceki!==0||row.sonraki!==amount||row.ref!==p.code)return 'Sac alımının stok giriş hareketleri uyuşmuyor.';
         }
         if(movement.reversedBy&&(!stock.purchaseVoided||!stock.isPasif||stock.miktar!==0||stock.kg!==0))return 'Geri alınan alımın stoku hâlâ aktif.';
         if(!movement.reversedBy&&(stock.purchaseVoided||stock.isPasif))return 'Sac alımının stok kartı pasif.';
     }
     const calculatedTotal=roundMoney(base+tax),mode=p.totalMode||'calculated',adjustment=p.totalAdjustment??0;
     if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Kalem hesabı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
-    if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı tutarsız.';
+    if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı uyuşmuyor.';
     if(p.paid>0){
         const payment=(database.islemler||[]).find(m=>m.id===p.paymentId),cash=(database.kasaHareketleri||[]).find(m=>m.id===p.cashMovementId);
-        if(!payment||payment.cariId!==movement.cariId||payment.tutar!==p.paid||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||payment.kasaHareketId!==p.cashMovementId||!cash||cash.kaynak!=='sac-alimi'||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id||cash.kasaId!==p.cashId||!(database.kasaHesaplari||[]).some(k=>k.id===p.cashId))return 'Sac alımının ödeme ve kasa bağlantısı tutarsız.';
-        if(Boolean(payment.reversedBy)!==Boolean(movement.reversedBy)||Boolean(cash.reversedBy)!==Boolean(movement.reversedBy))return 'Sac alımının geri alınan ödeme bağlantısı tutarsız.';
+        if(!payment||payment.cariId!==movement.cariId||payment.tutar!==p.paid||payment.bakiyeDegisimi!==p.paid||payment.sheetPurchasePaymentFor!==movement.id||payment.kasaHareketId!==p.cashMovementId||!cash||cash.kaynak!=='sac-alimi'||cash.tip!=='cikis'||cash.tutar!==p.paid||cash.refId!==payment.id||cash.kasaId!==p.cashId||!(database.kasaHesaplari||[]).some(k=>k.id===p.cashId))return 'Sac alımının ödeme ve kasa bağlantısı uyuşmuyor.';
+        if(Boolean(payment.reversedBy)!==Boolean(movement.reversedBy)||Boolean(cash.reversedBy)!==Boolean(movement.reversedBy))return 'Sac alımının geri alınan ödeme bağlantısı uyuşmuyor.';
     }else if(p.paymentId||p.cashMovementId)return 'Ödenmeyen sac alımında ödeme bağlantısı var.';
     return '';
 }

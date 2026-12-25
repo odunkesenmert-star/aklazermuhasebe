@@ -1006,7 +1006,7 @@ function saveCorrectedCariMovement(options = {}) {
 
     try {
         const reversal = addCariMovement(cari, {
-            tip: `Düzeltme Ters Kaydı (${original.tip || 'Cari İşlem'})`,
+            tip: `Düzeltme İçin Geri Alma (${original.tip || 'Cari İşlem'})`,
             aciklama: `Hatalı kayıt düzeltme amacıyla ters çevrildi.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
             tutar: original.tutar,
             bakiyeDegisimi: -originalDelta,
@@ -1015,7 +1015,7 @@ function saveCorrectedCariMovement(options = {}) {
             reversalOf: original.id,
             correctionReversal: true
         });
-        if (!reversal) throw new Error('Düzeltme ters kaydı oluşturulamadı.');
+        if (!reversal) throw new Error('Düzeltme için geri alma kaydı oluşturulamadı.');
         original.reversedBy = reversal.id;
 
         if (originalCash) {
@@ -1371,7 +1371,7 @@ window.openDetayModal = function(id) {
         
         tbody.innerHTML += `<tr>
             <td>${escapeHTML(islem.tarih)}</td>
-            <td><strong>${escapeHTML(islem.tip)}</strong>${islem.movementNo ? '<br><span class="dashboard-muted-text">'+escapeHTML(islem.movementNo)+'</span>' : ''}${islem.aciklama ? `<br><span style="font-size:11px; color:var(--text-muted);">${escapeHTML(islem.aciklama)}</span>` : ''}</td>
+            <td><strong>${escapeHTML(islem.tip)}</strong>${islem.movementNo ? '<br><span class="dashboard-muted-text">'+escapeHTML(islem.movementNo)+'</span>' : ''}${islem.aciklama ? `<br><span style="font-size:12px; color:var(--text-muted);">${escapeHTML(islem.aciklama)}</span>` : ''}</td>
             <td class="${colorClass}" style="text-align:right; font-weight:600;">${islemSign}${formatCurrency(islem.tutar)}</td>
         </tr>`;
     });
@@ -1435,7 +1435,7 @@ window.reverseCariMovement = function(id) {
     if (!original) return alert('Cari hareketi bulunamadı.');
     if(original.sheetPurchase)return cancelSheetPurchase(original.id);
     if (original.reversedBy) return alert('Bu cari hareketi daha önce geri alınmış.');
-    if (original.reversalOf) return alert('Ters kayıt yeniden geri alınamaz.');
+    if (original.reversalOf) return alert('Geri alma kaydı yeniden geri alınamaz.');
 
     const owner = getCariMovementOwner(original);
     if (owner) return alert(`Bu hareket ${owner} kaydına bağlı. İptal veya silme işlemini ilgili modülden yapın.`);
@@ -1444,7 +1444,7 @@ window.reverseCariMovement = function(id) {
     if (!cari) return alert('Cari bulunamadığı için hareket geri alınamadı.');
     const cashBlock = original.kasaHareketId ? getCashMovementBlockReason(original.kasaHareketId) : '';
     if (cashBlock) return alert(cashBlock);
-    confirmAction(`${original.tip || 'Cari işlemi'} geri alınsın mı?\n\nCari ve kasa/banka etkisi ters kayıtla düzeltilecek.`, () => {
+    confirmAction(`${original.tip || 'Cari işlemi'} geri alınsın mı?\n\nCari ve kasa/banka etkisi geri alınacak.`, () => {
         if (!getDBArray('islemler').includes(original) || !canReverseCariMovement(original) ||
             findCariByReference(original.cariId, original.firma) !== cari) {
             return alert('Bu işlem değişti veya daha önce geri alındı. Listeyi yenileyin.');
@@ -1458,7 +1458,7 @@ window.reverseCariMovement = function(id) {
         }
         const reversal = addCariMovement(cari, {
             tip: `İşlem Geri Alındı (${original.tip || 'Cari İşlem'})`,
-            aciklama: `Hatalı işlem ters kayıtla geri alındı.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
+            aciklama: `Hatalı işlem geri alındı.${original.aciklama ? ` Önceki açıklama: ${original.aciklama}` : ''}`,
             tutar: original.tutar,
             bakiyeDegisimi: -originalDelta,
             isSuccess: false,
@@ -1486,7 +1486,7 @@ window.reverseCariMovement = function(id) {
         openCariDetay(cari.id);
         const impacts = [{ label: 'Cari', value: -originalDelta }];
         if (originalCash) impacts.push({ label: 'Kasa', value: originalCash.tip === 'giris' ? -originalCash.tutar : originalCash.tutar });
-        showImpactSummary('İşlem geri alındı', impacts, { message: 'Cari ve varsa kasa etkisi ters kayıtla düzeltildi.' });
+        showImpactSummary('İşlem geri alındı', impacts, { message: 'Cari ve varsa kasa etkisi geri alındı.' });
     }, { title: 'İşlemi Geri Al', confirmLabel: 'Geri Al' });
 };
 
@@ -1678,6 +1678,9 @@ window.openCariDetay = function(id) {
     // Aggregate transactions
     let history = [];
 
+    const orderIds = new Map(getDBArray('isEmirleri').flatMap(order => [[String(order.id), order.id], ...(order.orderNo ? [[order.orderNo, order.id]] : [])]));
+    const invoiceIds = new Map(getDBArray('faturalar').map(invoice => [String(invoice.id), invoice.id]));
+
     // 1. Finansal İşlemler (Tahsilat / Ödeme vb.)
     (db.islemler || []).filter(i => i.cariId != null ? i.cariId == id : i.firma === cari.adi).forEach(islem => {
         const bakiyeDegisimi = typeof islem.bakiyeDegisimi === 'number'
@@ -1688,10 +1691,12 @@ window.openCariDetay = function(id) {
             tarih: islem.tarih,
             tarihObj: parseTRDate(islem.tarih),
             tip: islem.tip,
-            aciklama: islem.aciklama || 'Finansal İşlem',
+            aciklama: islem.aciklama || 'Hesap hareketi',
             tutar: bakiyeDegisimi,
             isGelir: islem.isGelir,
             ek: islem.ek || null,
+            orderId: orderIds.get(String(islem.orderId ?? '')) ?? orderIds.get(islem.orderNo) ?? null,
+            invoiceId: invoiceIds.get(String(islem.faturaId ?? '')) ?? null,
             kaynak: islem.orderId ? 'satis' : 'finans',
             canReverse: canReverseCariMovement(islem),
             canEdit: canEditCariMovement(islem),
@@ -1737,6 +1742,7 @@ window.openCariDetay = function(id) {
             // A quote never changes the balance: show its amount for reference, not as a (+) debit.
             tutar: 0,
             bilgiTutar: Number(quote.total) || 0,
+            quoteId: quote.id,
             isGelir: null,
             kaynak: 'fiyat'
         });
@@ -1756,6 +1762,16 @@ window.openCariDetay = function(id) {
 
     renderCariHistory();
     openModal('modal-cari-ekstre');
+}
+
+// The quickest way from a balance back to the job, quote or invoice behind it.
+function getCariHistoryOpenButton(entry) {
+    // Record lookups compare ids strictly, so a numeric id must stay a number.
+    const idArg = id => typeof id === 'number' ? id : escapeJSStringForAttr(id);
+    const [action, label] = entry.quoteId != null ? [`showQuoteDetail(${idArg(entry.quoteId)})`, 'Teklifi aç']
+        : entry.orderId != null ? [`openOrderHistory(${idArg(entry.orderId)})`, 'İşi aç']
+        : entry.invoiceId != null ? [`showFaturaDetail(${idArg(entry.invoiceId)})`, 'Faturayı aç'] : [];
+    return action ? `<button type="button" class="btn btn-outline cari-history-action" onclick="${action}" aria-label="${label}" title="${label}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Aç</button>` : '';
 }
 
 window.renderCariHistory = function() {
@@ -1795,12 +1811,11 @@ window.renderCariHistory = function() {
                 ${h.tutar === 0 ? (h.bilgiTutar ? `${formatCurrency(h.bilgiTutar)} <small>(teklif)</small>` : '-') : formatCurrency(Math.abs(h.tutar))} ${h.tutar > 0 ? '(+)' : (h.tutar < 0 ? '(-)' : '')}
             </td>
             <td style="text-align:right;">
-                ${h.canReverse
-                    ? `<div class="cari-history-actions">
+                <div class="cari-history-actions">${getCariHistoryOpenButton(h)}${h.canReverse
+                    ? `
                         ${h.canEdit ? `<button type="button" class="btn btn-outline cari-history-action cari-history-edit" onclick="openEditCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini düzelt" title="Düzelt"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzelt</button>` : ''}
-                        <button type="button" class="btn btn-outline cari-history-action cari-history-undo" onclick="reverseCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini geri al" title="Geri Al"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Geri Al</button>
-                    </div>`
-                    : (h.corrected ? '<span class="badge info"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzeltildi</span>' : (h.reversed ? '<span class="badge warning">Geri Alındı</span>' : '-'))}
+                        <button type="button" class="btn btn-outline cari-history-action cari-history-undo" onclick="reverseCariMovement(${escapeJSStringForAttr(h.id)})" aria-label="Cari hareketini geri al" title="Geri Al"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Geri Al</button>`
+                    : (h.corrected ? '<span class="badge info"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Düzeltildi</span>' : (h.reversed ? '<span class="badge warning">Geri Alındı</span>' : (getCariHistoryOpenButton(h) ? '' : '-')))}</div>
             </td>
         </tr>
     `).join('') || renderTableEmptyState(5, 'Geçmiş hareket bulunamadı.', 'Cari işlemleri kaydedildikçe ekstre burada oluşacak.', 'fa-clock-rotate-left');

@@ -390,7 +390,7 @@ window.openPayrollModal = function(recordId = '', personelId = '') {
     if (!getDBArray('personeller').length) return alert('Önce personel ekleyin.');
     const record = recordId ? getDBArray('personelPuantajlari').find(r => String(r.id) === String(recordId)) : null;
     populatePayrollPersonelOptions(record?.personelId || personelId);
-    document.getElementById('modal-puantaj-title').textContent = record ? 'Puantaj / Maaş Düzenle' : 'Puantaj / Maaş Kaydı';
+    document.getElementById('modal-puantaj-title').textContent = record ? 'Maaş Kaydını Düzenle' : 'Maaş ve Çalışma Günleri';
     document.getElementById('input-puantaj-id').value = record?.id || '';
     document.getElementById('input-puantaj-ay').value = record?.donem || getCurrentMonthValue();
     document.getElementById('input-puantaj-gun').value = record?.geldiGun ?? 26;
@@ -460,7 +460,7 @@ window.savePuantaj = function() {
         return;
     }
     const editingRecord = id ? getDBArray('personelPuantajlari').find(r => String(r.id) === String(id)) : null;
-    if (id && !editingRecord) return alert('Puantaj kaydı bulunamadı.');
+    if (id && !editingRecord) return alert('Maaş kaydı bulunamadı.');
     const samePeriod = getDBArray('personelPuantajlari').find(r => String(r.personelId) === String(personel.id) && r.donem === data.donem && String(r.id) !== String(id));
     if (samePeriod) {
         setFieldError('input-puantaj-ay', 'Bu personelin seçilen dönemde kaydı var. Mevcut kaydı düzenleyin.');
@@ -535,7 +535,7 @@ window.savePuantaj = function() {
     }
 
     syncPayrollExpense(record, previousRecord);
-    addAuditLog(id ? 'Güncellendi' : 'Oluşturuldu', 'Puantaj / Maaş', record.id, `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}`);
+    addAuditLog(id ? 'Güncellendi' : 'Oluşturuldu', 'Maaş Kaydı', record.id, `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}`);
     saveDB();
     closeModal('modal-puantaj');
     renderPersonnel();
@@ -549,7 +549,7 @@ window.savePuantaj = function() {
             { label: 'Gider', value: paymentDelta }
         ], { message: `${personel.ad} / ${formatMonthLabel(record.donem)} / ${formatCurrency(record.netMaas)}` });
     } else {
-        showToast({ type: 'success', title: 'Puantaj kaydedildi', message: `${personel.ad} için ödeme bekleyen maaş kaydı oluşturuldu.` });
+        showToast({ type: 'success', title: 'Maaş kaydı eklendi', message: `${personel.ad} için ödeme bekleyen maaş kaydı oluşturuldu.` });
     }
     } finally {
         unlock();
@@ -558,21 +558,21 @@ window.savePuantaj = function() {
 
 window.deletePuantaj = function(id) {
     const record = getDBArray('personelPuantajlari').find(r => String(r.id) === String(id));
-    if (!record) return alert('Puantaj / maaş kaydı bulunamadı.');
+    if (!record) return alert('Maaş kaydı bulunamadı.');
     const accountBlock = record.kasaHareketId ? getCashMovementBlockReason(record.kasaHareketId) : '';
     if (accountBlock) return alert(`Maaş ödemesi geri alınamıyor. ${accountBlock}`);
-    confirmAction('Bu puantaj / maaş kaydı silinsin mi? Ödenmişse gider ve kasa etkisi ters kayıtla düzeltilecek.', () => {
+    confirmAction('Bu maaş kaydı silinsin mi? Ödenmişse gider ve kasa etkisi geri alınacak.', () => {
         if (record.giderId) {
             db.giderler = getDBArray('giderler').filter(g => String(g.id) !== String(record.giderId));
         }
         if (record.kasaHareketId) reverseCashMovement(record.kasaHareketId, `${getPersonelDisplayName(record.personelId)} maaş kaydı silindi`);
-        addAuditLog('Silindi', 'Puantaj / Maaş', record.id, `${getPersonelDisplayName(record.personelId)} / ${formatMonthLabel(record.donem)}`);
+        addAuditLog('Silindi', 'Maaş Kaydı', record.id, `${getPersonelDisplayName(record.personelId)} / ${formatMonthLabel(record.donem)}`);
         db.personelPuantajlari = getDBArray('personelPuantajlari').filter(r => String(r.id) !== String(id));
         saveDB();
         renderPersonnel();
         renderExpenses();
         const impacts = record.odendi ? [{ label: 'Kasa', value: record.netMaas }, { label: 'Gider', value: -record.netMaas }] : [];
-        showImpactSummary('Maaş kaydı silindi', impacts, { message: record.odendi ? 'Ödeme ve gider etkileri ters kayıtla düzeltildi.' : 'Bekleyen maaş kaydı kaldırıldı.' });
+        showImpactSummary('Maaş kaydı silindi', impacts, { message: record.odendi ? 'Ödeme ve gider etkileri geri alındı.' : 'Bekleyen maaş kaydı kaldırıldı.' });
     }, { title: 'Maaş Kaydını Sil', confirmLabel: 'Kaydı Sil' });
 };
 
@@ -603,10 +603,10 @@ function renderPersonnel() {
     const isPayroll = personnelTabFilter === 'payroll';
     const title = document.getElementById('personnel-list-title');
     const subtitle = document.getElementById('personnel-list-subtitle');
-    if (title) title.textContent = isPayroll ? 'Maaş / Puantaj Kayıtları' : 'Personel Listesi';
+    if (title) title.textContent = isPayroll ? 'Maaş ve Çalışma Günleri' : 'Personel Listesi';
     if (subtitle) subtitle.textContent = isPayroll
         ? 'Seçilen tarih aralığındaki maaş, izin, eksik gün ve ödeme kayıtları.'
-        : 'Personel bilgileri ve son maaş/puantaj durumları.';
+        : 'Personel bilgileri ve son maaş durumları.';
 
     const rows = applyListSort('personnel', getPersonnelRowsForUI(), {
         period: item => parseTRDate(monthToReportDate(item.donem || getLatestPayrollForPersonel(item.id)?.donem || '')),
@@ -652,11 +652,11 @@ function renderPersonnel() {
                 <td class="text-info" style="font-weight:700;">${formatCurrency(record.netMaas || 0)}</td>
                 <td><span class="status-pill ${record.odendi ? 'completed' : 'pending'}">${record.odendi ? 'Ödendi' : 'Bekliyor'}</span></td>
                 <td style="text-align:right;"><div class="table-actions">
-                    <button class="btn btn-outline table-action-button" aria-label="Puantaj kaydını düzenle" title="Düzenle" onclick="openPayrollModal('${record.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
-                    <button class="btn btn-danger table-action-button" aria-label="Puantaj kaydını sil" title="Sil" onclick="deletePuantaj('${record.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
+                    <button class="btn btn-outline table-action-button" aria-label="Maaş kaydını düzenle" title="Düzenle" onclick="openPayrollModal('${record.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
+                    <button class="btn btn-danger table-action-button" aria-label="Maaş kaydını sil" title="Sil" onclick="deletePuantaj('${record.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                 </div></td>
             </tr>
-        `).join('') || renderTableEmptyState(7, 'Puantaj veya maaş kaydı bulunamadı.', 'Yeni bir puantaj kaydı ekleyin ya da tarih filtresini değiştirin.', 'fa-calendar-check');
+        `).join('') || renderTableEmptyState(7, 'Maaş kaydı bulunamadı.', 'Yeni bir maaş kaydı ekleyin ya da tarih filtresini değiştirin.', 'fa-calendar-check');
     } else {
         thead.innerHTML = `
             <tr>
@@ -665,7 +665,7 @@ function renderPersonnel() {
                 <th>Telefon</th>
                 <th>Görev</th>
                 <th>Maaş</th>
-                <th>Son Puantaj</th>
+                <th>Son Maaş Kaydı</th>
                 <th>İşlem</th>
             </tr>
         `;
@@ -680,7 +680,7 @@ function renderPersonnel() {
                     <td>${escapeHTML(personel.maasTipi === 'gunluk' ? 'Günlük' : (personel.maasTipi === 'saatlik' ? 'Saatlik' : 'Aylık'))}<br><strong>${formatCurrency(personel.maas || 0)}</strong></td>
                     <td>${latest ? `${escapeHTML(formatMonthLabel(latest.donem))}<br><span class="dashboard-muted-text">${formatCurrency(latest.netMaas || 0)} / ${latest.odendi ? 'Ödendi' : 'Bekliyor'}</span>` : '<span class="dashboard-muted-text">Henüz kayıt yok</span>'}</td>
                     <td style="text-align:right;"><div class="table-actions">
-                        <button class="btn btn-outline table-action-button" aria-label="Puantaj kaydı ekle" title="Puantaj ekle" onclick="openPayrollModal('', '${personel.id}')"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Puantaj</button>
+                        <button class="btn btn-outline table-action-button" aria-label="Maaş kaydı ekle" title="Maaş kaydı ekle" onclick="openPayrollModal('', '${personel.id}')"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Maaş Kaydı</button>
                         <button class="btn btn-outline table-action-button" aria-label="Personel kaydını düzenle" title="Düzenle" onclick="openPersonnelModal('${personel.id}')"><i class="fa-solid fa-pen" aria-hidden="true"></i> Düzenle</button>
                         <button class="btn btn-danger table-action-button" aria-label="Personel kaydını sil" title="Sil" onclick="deletePersonel('${personel.id}')"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
                     </div></td>
@@ -744,7 +744,7 @@ function printPayrollStatement(rowId) {
                 <div class="document-card-detail">${savedBasis ? `Baz ücret: ${escapeHTML(formatCurrency(savedBasis.maas || 0))}` : 'Bu dönemin baz ücreti kayıtta yok; tutarlar kayıttan alınmıştır.'}</div>
             </div>
         </div>
-        <div class="section-heading"><h2>Puantaj Bilgileri</h2></div>
+        <div class="section-heading"><h2>Çalışma Günleri</h2></div>
         <table class="payroll-attendance">
             <thead><tr><th>Geldiği Gün</th><th>İzin</th><th>Eksik</th><th>Fazla Mesai</th></tr></thead>
             <tbody><tr><td>${record.geldiGun || 0}</td><td>${record.izinGun || 0}</td><td>${record.eksikGun || 0}</td><td>${record.mesaiSaat || 0} saat</td></tr></tbody>
@@ -1034,10 +1034,10 @@ window.nextExpensesPage = function() {
 window.deleteGider = function(id) {
     const gider = getDBArray('giderler').find(item => item.id === id);
     if (!gider) return alert('Gider kaydı bulunamadı.');
-    if (gider.kaynak === 'personel-maas') return alert('Maaş gideri Personel > Maaş / Puantaj bölümünden düzenlenmeli veya silinmelidir.');
+    if (gider.kaynak === 'personel-maas') return alert('Maaş gideri Personel > Maaş / Çalışma Günleri bölümünden düzenlenmeli veya silinmelidir.');
     const accountBlock = gider.kasaHareketId ? getCashMovementBlockReason(gider.kasaHareketId) : '';
     if (accountBlock) return alert(accountBlock);
-    confirmAction('Bu gider kaydı silinsin mi? Kasa/banka çıkışı ters kayıtla geri alınacak.', () => {
+    confirmAction('Bu gider kaydı silinsin mi? Kasa/banka çıkışı geri alınacak.', () => {
         if (!getDBArray('giderler').includes(gider)) return alert('Bu gider daha önce kaldırıldı.');
         if (gider.kasaHareketId && !reverseCashMovement(gider.kasaHareketId, `Gider silindi: ${gider.aciklama || gider.kategori || ''}`)) {
             return alert('Kasa/banka hareketi geri alınamadığı için gider silinmedi.');

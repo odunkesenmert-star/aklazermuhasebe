@@ -614,8 +614,8 @@ const LIST_SORT_TABLES = Object.freeze({
     inventory: { tbodyId: 'inventory-tbody', columns: { 'Kod': 'code', 'Cinsi / Kalite': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Miktar (Plaka)': 'quantity', 'Ağırlık (KG)': 'weight', 'Sahibi': 'owner', 'KG Birim Fiyatı (₺)': 'cost', 'Toplam Maliyet (₺)': 'totalCost' } },
     scraps: { tbodyId: 'scraps-tbody', columns: { 'Cinsi': 'material', 'Kalınlık (mm)': 'thickness', 'Ebat (EnxBoy)': 'size', 'Sahibi': 'owner', 'Tarih': 'date' } },
     expenses: { tbodyId: 'expenses-tbody', columns: { 'Tarih': 'date', 'Kategori': 'category', 'Açıklama': 'description', 'Tutar': 'amount' } },
-    profitability: { tbodyId: 'profitability-tbody', columns: { 'İş Emri': 'number', 'Tarih': 'date', 'Müşteri / İş': 'customer', 'Net Satış': 'revenue', 'Maliyet': 'cost', 'Kâr': 'profit', 'Marj': 'margin', 'Maliyet Durumu': 'status' } },
-    personnel: { tbodyId: 'personnel-tbody', columns: { 'Dönem': 'period', 'Personel': 'person', 'Gün / İzin / Eksik': 'attendance', 'Net Maaş': 'salary', 'Durum': 'status', 'Telefon': 'phone', 'Görev': 'role', 'Maaş': 'salary', 'Son Puantaj': 'period' } },
+    profitability: { tbodyId: 'profitability-tbody', columns: { 'İş Emri': 'number', 'Tarih': 'date', 'Müşteri / İş': 'customer', 'Net Satış': 'revenue', 'Maliyet': 'cost', 'Kâr': 'profit', 'Kâr Oranı': 'margin', 'Maliyet Durumu': 'status' } },
+    personnel: { tbodyId: 'personnel-tbody', columns: { 'Dönem': 'period', 'Personel': 'person', 'Gün / İzin / Eksik': 'attendance', 'Net Maaş': 'salary', 'Durum': 'status', 'Telefon': 'phone', 'Görev': 'role', 'Maaş': 'salary', 'Son Maaş Kaydı': 'period' } },
     audit: { tbodyId: 'audit-tbody', columns: { 'Tarih': 'date', 'İşlem': 'action', 'Kayıt Türü': 'entity', 'Açıklama': 'detail', 'Kullanıcı': 'actor' } },
     cheques: { tbodyId: 'cheques-tbody', columns: { 'Tip': 'type', 'Firma / Belge No': 'company', 'Vade': 'date', 'Banka': 'bank', 'Tutar': 'amount', 'Durum': 'status' } },
     invoices: { tbodyId: 'invoices-tbody', columns: { 'Fatura No': 'number', 'Tarih': 'date', 'Firma': 'company', 'Açıklama': 'description', 'Tutar': 'amount' } }
@@ -813,7 +813,6 @@ function createHighVolumeSearch(scope, tbodyId, placeholder) {
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             <input type="search" id="${inputId}" class="form-control" placeholder="${placeholder}" autocomplete="off">
         </div>
-        <span class="high-volume-list-hint"><i class="fa-solid fa-database" aria-hidden="true"></i> İsim, kod veya açıklamayla bulun</span>
     `;
     toolbar.querySelector('input')?.addEventListener('input', () => handleHighVolumeSearch(scope));
     shell.insertAdjacentElement('beforebegin', toolbar);
@@ -1151,7 +1150,7 @@ function getListReport(type) {
             type: 'expenses',
             title: 'Gider Kayıtları',
             dateRangeLabel: getReportDateRangeLabel('expenses'),
-            headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', 'Matrah', 'KDV', 'Toplam'],
+            headers: ['Tarih', 'Kategori', 'Belge No', 'Cari', 'Açıklama', "KDV'siz Tutar", 'KDV', 'Toplam'],
             rows: [...getFilteredExpensesForReport()].reverse().map(g => ({
                 id: String(g.id),
                 values: [
@@ -1172,7 +1171,7 @@ function getListReport(type) {
                 type: 'invoices',
                 title: invoiceTabFilter === 'kesilen' ? 'Kesilen Faturalar' : 'Alınan Faturalar',
                 dateRangeLabel: getReportDateRangeLabel('invoices'),
-                headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', 'Matrah', 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
+                headers: ['Fatura No', 'Tarih', 'Vade', 'Firma', "KDV'siz Tutar", 'KDV', 'Genel Toplam', 'Ödeme Durumu', 'Ek'],
                 rows: [...filtered].reverse().map(f => ({
                     id: String(f.id),
                     values: [
@@ -1211,7 +1210,7 @@ function getListReport(type) {
             type: 'profitability',
             title: 'Şirket İçi İş Emri Kârlılık Raporu',
             dateRangeLabel: getReportDateRangeLabel('profitability'),
-            headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Brüt Kâr', 'Kâr Marjı', 'Maliyet Durumu'],
+            headers: ['İş Emri', 'Tarih', 'Müşteri', 'İş Açıklaması', 'Net Satış', 'Toplam Maliyet', 'Kâr', 'Kâr Oranı', 'Maliyet Durumu'],
             rows: [...getFilteredProfitabilityOrders()].reverse().map(order => {
                 const result = getOrderProfitability(order);
                 return {
@@ -1234,7 +1233,7 @@ function getListReport(type) {
             const rows = getPersonnelReportRows();
             return {
                 type: 'personnel',
-                title: personnelTabFilter === 'payroll' ? 'Personel Maaş ve Puantaj' : 'Personel Listesi',
+                title: personnelTabFilter === 'payroll' ? 'Personel Maaş ve Çalışma Günleri' : 'Personel Listesi',
                 dateRangeLabel: getReportDateRangeLabel('personnel'),
                 headers: personnelTabFilter === 'payroll'
                     ? ['Dönem', 'Personel', 'Geldiği Gün', 'İzin', 'Eksik', 'Net Maaş', 'Durum']
@@ -1244,7 +1243,7 @@ function getListReport(type) {
         },
         audit: () => ({
             type: 'audit',
-            title: 'Denetim Geçmişi',
+            title: 'Yapılan İşlemler',
             dateRangeLabel: getReportDateRangeLabel('audit'),
             headers: ['Tarih', 'İşlem', 'Kayıt Türü', 'Açıklama', 'Kullanıcı'],
             rows: getSortedAuditRecords().map(record => ({
@@ -1262,7 +1261,7 @@ function getListReport(type) {
             type: 'cheques',
             title: 'Çek / Senet Takibi',
             dateRangeLabel: getReportDateRangeLabel('cheques'),
-            headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Keşideci', 'Lehtar', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
+            headers: ['Vade', 'Tip', 'Firma', 'Belge No', 'Seri', 'Çeki Yazan', 'Yazıldığı Kişi', 'Banka', 'Tutar', 'Durum', 'Ciro', 'Teslim', 'Ek'],
             rows: [...getFilteredCekSenetlerForReport()].reverse().map(record => ({
                 id: String(record.id),
                 values: [
@@ -1332,7 +1331,7 @@ function exportReportToExcel(type, selectedOnly = false) {
         </html>
     `;
     const suffix = selectedOnly ? 'secilen' : 'tum';
-    const fileName = `${report.title.toLowerCase().replace(/\s+/g, '-')}-${suffix}-${getReportDateSlug()}.xls`;
+    const fileName = `${report.title.toLocaleLowerCase('tr-TR').replace(/\s+/g, '-')}-${suffix}-${getReportDateSlug()}.xls`;
     downloadTextFile(fileName, `\uFEFF${html}`, 'application/vnd.ms-excel;charset=utf-8;');
 }
 
@@ -1370,28 +1369,34 @@ function updateFilterPanelIndicator(panel) {
     if (!panel) return;
     const dateInputs = [...panel.querySelectorAll('input[type="date"]')];
     const hasActiveFilter = dateInputs.some(input => !!input.value);
-    const toggle = panel.querySelector('.filter-panel-toggle');
+    const toggle = getFilterPanelToggle(panel);
     const status = toggle?.querySelector('.filter-panel-toggle-status');
     panel.classList.toggle('has-active-filter', hasActiveFilter);
-    if (status) status.textContent = hasActiveFilter ? 'Etkin' : 'Tümü';
+    toggle?.classList.toggle('has-active-filter', hasActiveFilter);
+    if (status) status.textContent = !hasActiveFilter ? 'Tümü' : (plainText(panel.querySelector('.account-date-preset.active')?.textContent) || 'Seçili');
+}
+
+// The button may sit beside the list search, away from the panel it opens.
+function getFilterPanelToggle(panel) {
+    return document.querySelector(`.filter-panel-toggle[aria-controls="${panel.id}"]`);
 }
 
 function setFilterPanelExpanded(panel, expanded) {
     if (!panel) return;
-    const toggle = panel.querySelector('.filter-panel-toggle');
+    const toggle = getFilterPanelToggle(panel);
     panel.classList.toggle('is-collapsed', !expanded);
     if (toggle) {
         toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        const label = toggle.querySelector('.filter-panel-toggle-label');
-        if (label) label.textContent = expanded ? 'Filtreleri gizle' : 'Filtreler';
     }
 }
 
 window.toggleFilterPanel = function(button) {
-    const panel = button?.closest('.filter-panel');
+    const panel = document.getElementById(button?.getAttribute('aria-controls') || '');
     if (!panel) return;
     setFilterPanelExpanded(panel, panel.classList.contains('is-collapsed'));
 };
+
+const DATE_PANEL_SEARCH = Object.freeze({ orders: 'orders-search', inventory: 'stok-search', scraps: 'scraps-search', expenses: 'expenses-search', invoices: 'invoices-search', quotes: 'quotes-search', profitability: 'profitability-search', personnel: 'personnel-search', cheques: 'ceksenet-search', audit: 'audit-search', accounts: 'cari-search' });
 
 function enhanceFilterPanels() {
     document.querySelectorAll('.report-date-panel, .account-date-panel-main').forEach(panel => {
@@ -1399,6 +1404,8 @@ function enhanceFilterPanels() {
         panel.dataset.filterEnhanced = 'true';
         panel.classList.add('filter-panel');
 
+        const type = panel.dataset.reportDatePanel || 'accounts';
+        panel.id = panel.id || `date-panel-${type}`;
         const copy = panel.querySelector('.account-statement-copy');
         if (copy) {
             const toggle = document.createElement('button');
@@ -1406,8 +1413,15 @@ function enhanceFilterPanels() {
             toggle.className = 'filter-panel-toggle';
             toggle.setAttribute('aria-expanded', 'false');
             toggle.setAttribute('onclick', 'toggleFilterPanel(this)');
-            toggle.innerHTML = '<i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="filter-panel-toggle-label">Filtreler</span><span class="filter-panel-toggle-status">Tümü</span><i class="fa-solid fa-chevron-down filter-panel-chevron" aria-hidden="true"></i>';
-            copy.appendChild(toggle);
+            toggle.innerHTML = `<i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="filter-panel-toggle-label">${type === 'accounts' ? 'Ekstre tarihi' : 'Tarih'}</span><span class="filter-panel-toggle-status">Tümü</span><i class="fa-solid fa-chevron-down filter-panel-chevron" aria-hidden="true"></i>`;
+            toggle.setAttribute('aria-controls', panel.id);
+            const search = document.getElementById(DATE_PANEL_SEARCH[type])?.closest('.search-box');
+            const row = search?.closest('.high-volume-list-toolbar, .workspace-list-row, .cheque-workspace-row, .profitability-filter-bar, .flex-between') || search?.parentElement;
+            if (search) {
+                search.insertAdjacentElement('afterend', toggle);
+                panel.classList.add('is-detached');
+                if (!row.contains(panel)) row.insertAdjacentElement('afterend', panel);
+            } else copy.appendChild(toggle);
         }
 
         panel.addEventListener('change', () => updateFilterPanelIndicator(panel));
@@ -1497,10 +1511,10 @@ window.printList = function(type, selectedOnly = false) {
             <section class="print-summary-grid" aria-label="Kârlılık özeti">
                 <div class="print-summary-card"><span>Net Satış</span><strong>${escapeHTML(formatCurrency(summary.revenue))}</strong></div>
                 <div class="print-summary-card"><span>Toplam Maliyet</span><strong>${escapeHTML(formatCurrency(summary.cost))}</strong></div>
-                <div class="print-summary-card ${summary.profit < 0 ? 'is-negative' : ''}"><span>Brüt Kâr</span><strong>${escapeHTML(formatCurrency(summary.profit))}</strong></div>
-                <div class="print-summary-card ${summary.margin < 0 ? 'is-negative' : ''}"><span>Ortalama Kâr Marjı</span><strong>${escapeHTML(formatProfitPercent(summary.margin))}</strong></div>
+                <div class="print-summary-card ${summary.profit < 0 ? 'is-negative' : ''}"><span>Kâr</span><strong>${escapeHTML(formatCurrency(summary.profit))}</strong></div>
+                <div class="print-summary-card ${summary.margin < 0 ? 'is-negative' : ''}"><span>Ortalama Kâr Oranı</span><strong>${escapeHTML(formatProfitPercent(summary.margin))}</strong></div>
             </section>
-            ${incompleteCount ? `<div class="print-summary-note">Not: ${incompleteCount} iş emrinin maliyet durumu kesinleştirilmemiştir.</div>` : ''}
+            ${incompleteCount ? `<div class="print-summary-note">Not: ${incompleteCount} iş emrinin maliyeti henüz onaylanmadı.</div>` : ''}
         `;
     }
 
