@@ -21,7 +21,7 @@ async function readPdfText(filePath) {
         for (let number = 1; number <= document.numPages; number += 1) {
             const content = await (await document.getPage(number)).getTextContent();
             pages.push(content.items.filter(item => typeof item.str === 'string' && item.str.trim())
-                .map(item => ({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), text: item.str.trim() })));
+                .map(item => ({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), text: item.str.trim(), width: Math.round(item.width * 10) / 10 })));
         }
         return pages;
     } finally {

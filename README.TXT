@@ -382,3 +382,7 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Gerçek makine süresi İş Takibi penceresine yazılır ve teklifteki süreyle karşılaştırılır. Müşterinin fiyatını değiştirmez, işin maliyetini ve kârını düzeltir.
 - Teslim fişi: parça adları ve adetleri CypNest raporundan hazır gelir, değiştirilebilir, fiyat yazmaz, imza yeri vardır. Fatura veya sevk irsaliyesi yerine geçmez. Bu sürümden önce hazırlanan tekliflerde parça listesi bulunmaz, adlar elle yazılır.
 - Önceki sürümler "Hazır" aşamasını tanımaz. Aynı veriyi kullanan bütün bilgisayarlar güncellenmelidir.
+
+1.12.1 — Küçük düzeltmeler
+- CypNest raporunda iki satıra bölünen uzun parça adlarının ortasına boşluk girmez; teslim fişinde ad doğru yazılır. Daha önce kaydedilen tekliflerdeki adlar değişmez.
+- CypNest raporu penceresinde sac stoktan seçilmediyse, kalan parçanın stoka kaydedilmeyeceği yazar.

@@ -61,6 +61,16 @@ function writePDF(file, pages) {
     assert.deepEqual([w.getThicknessFromName('130xadetx8mm'), w.getThicknessFromName('9-2adet-4mm'), w.getThicknessFromName('1,5 mm DKP'), w.getThicknessFromName('300mm levha'), w.getThicknessFromName('KAPAK')], [8, 4, 1.5, null, null]);
     assert.deepEqual(['1.5mmx48x48', '2mm x 100 x 50', '30mmx20x2', '30mmx20mmx2mm', '20mmx30'].map(w.getThicknessFromName), [1.5, 2, null, 2, null], 'A number before the two sides is the thickness only when it is the smallest');
 
+    // --- Long part names are cut into two lines in the report ---
+    const named = (...lines) => { const page = nestPage('AD_Result1', { mm: '4,00', time: '10min0s', plate: '1500,00mm*3000,00mm', used: '1498,00mm*2978,00mm', total: 3 }, [[1, '', '180,00mm*180,00mm', '0,79', '3 / 3']]);
+        return w.parseCypnestReport([[...pageItems(page).filter(item => item.text), ...lines.map(([text, width], index) => ({ x: 98, y: 218 - index * 11, text, width }))]])[0].parts[0]; };
+    const nameOf = (...lines) => { const part = named(...lines); return [part.name, part.namedThickness]; };
+    assert.deepEqual(nameOf(['ORNEKPARCALI4MM', 86.2], ['DAIRE', 23.4]), ['ORNEKPARCALI4MMDAIRE', 4], 'A word cut in the middle gets no space, and its thickness is still seen');
+    assert.deepEqual(nameOf(['motor sehpası 4 mm 1', 86.2], ['adet', 20]), ['motor sehpası 4 mm 1 adet', 4], 'Separate words keep their space');
+    assert.deepEqual(nameOf(['KAPAK', 30], ['UZUNPARCAADI5MM', 80]), ['KAPAK UZUNPARCAADI5MM', 5], 'A short first word was a word of its own');
+    assert.deepEqual(nameOf(['15X15XPARCAADETX1', 86], ['8MM', 20]), ['15X15XPARCAADETX18MM', 18], 'A number cut in two is read as one');
+    assert.deepEqual(nameOf(['ORNEKPARCAADETX1', 86], ['8MMSOL', 30]), ['ORNEKPARCAADETX18MMSOL', null], 'Half of a cut number is never taken as the thickness');
+
     // --- Remnant: the larger straight strip, or nothing when it is scrap ---
     assert.deepEqual(plain(w.getPlannedRemnants([1500, 3000], [1436, 2125.48])), [{ en: 1500, boy: 860 }]);
     assert.deepEqual(plain(w.getPlannedRemnants([1300, 850], [700, 800])), [{ en: 590, boy: 850 }], 'A strip along the width is kept too');
@@ -95,6 +105,7 @@ function writePDF(file, pages) {
     w.renderCariler(); w.startNewQuote(); set('quote-customer', 10);
     w.showCypnestImport([file('a.pdf', first), file('b.pdf', second)]);
     assert.equal(group().source, 'stock:5', 'The matching sheet in stock is chosen');
+    assert.equal(d.querySelector('[data-untracked]').hidden, true, 'A stock sheet records its leftover');
     const usedKg = w.roundMoney(176.6 * (2 - 860 / 3000));
     assert.match(d.querySelector('[data-result]').textContent, new RegExp(`244,4 dk kesim · 130 parça · Kullanılan ${String(usedKg).replace('.', ',')} KG · parçalar 178,1 KG · tam plaka 353,2 KG`));
     w.applyCypnestImport();
@@ -128,6 +139,10 @@ function writePDF(file, pages) {
     w.startNewQuote(); set('quote-customer', 10); w.showCypnestImport([file('d.pdf', wrong)]);
     assert.match(d.querySelector('.cypnest-alert').textContent, /8 mm yazıyor, rapor 5 mm/);
     w.applyCypnestImport(); assert.match(alerts.at(-1), /sac cinsini yazın/);
+    const untracked = () => !d.querySelector('[data-untracked]').hidden;
+    assert.equal(untracked(), true, 'A sheet that is not in stock: the leftover will not be recorded, and the window says so');
+    const planned = plain(group().nests[0].remnants); w.removeCypnestRemnant(0, 0, 0); assert.equal(untracked(), false); w.addCypnestRemnant(0, 0); assert.equal(untracked(), false);
+    w.updateCypnestRemnant(0, 0, 0, 'en', planned[0].en); w.updateCypnestRemnant(0, 0, 0, 'boy', planned[0].boy); assert.equal(untracked(), true);
     w.updateCypnestGroup(0, 'material', 'ST37');
     accept = false; w.applyCypnestImport();
     assert.equal(w.readQuoteItems().length, 0, 'Nothing is added until the thickness is confirmed');

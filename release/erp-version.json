@@ -1,9 +1,9 @@
 {
-  "version": "1.12.0",
-  "releaseDate": "2026-12-22",
-  "notes": "İş emirlerinde teslim tarihi ve gecikme takibi, Hazır aşaması, gerçek makine süresi ve teslim fişi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "version": "1.12.1",
+  "releaseDate": "2026-12-25",
+  "notes": "CypNest raporundaki uzun parça adları doğru birleştirilir; stokta olmayan sacın kalan parçası için uyarı çıkar. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloads": {
-    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.12.0-x64.exe",
+    "windows": "https://aklazer.com.tr/erp/AK-LAZER-ERP-Setup-1.12.1-x64.exe",
     "mac": "https://aklazer.com.tr/erp/AK_LAZER_ERP_Kurulum.dmg"
   },
   "downloadPage": "https://aklazer.com.tr/erp/"

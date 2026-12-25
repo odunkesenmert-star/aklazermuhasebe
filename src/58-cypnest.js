@@ -7,6 +7,9 @@ const REMNANT_CUT_ALLOWANCE_MM = 10;
 // Narrower strips are treated as scrap, so the whole sheet counts as used.
 const REMNANT_MIN_SIDE_MM = 100;
 
+// CypNest wraps a part name at a space when it can. A single word that fills the column (about 88 points) is cut in the middle.
+const CYPNEST_FULL_NAME_LINE = 78;
+
 const CYPNEST_LONG_SHEET_SECONDS = 8 * 3600;
 
 const CYPNEST_BILLING_MODES = Object.freeze({ used: 'Kullanılan sac', parts: 'Parça ağırlığı', full: 'Tam plaka' });
@@ -26,6 +29,22 @@ function parseCypnestDuration(text) {
 function parseCypnestSize(text) {
     const match = String(text || '').replace(/\s+/g, '').match(/([\d.,]+)mm\*([\d.,]+)m/);
     return match ? [parseCypnestNumber(match[1]), parseCypnestNumber(match[2])] : [0, 0];
+}
+
+// Puts a wrapped part name back together: "ORNEK4MM" + "KAPAK" was one word, "yan kapak" + "adet" were two.
+function joinCypnestName(lines) {
+    return lines.reduce((name, line, index) => {
+        const previous = lines[index - 1];
+        const cutWord = previous && !/\s/.test(previous.text) && previous.width >= CYPNEST_FULL_NAME_LINE;
+        return `${name}${!previous || cutWord ? '' : ' '}${line.text}`;
+    }, '');
+}
+
+// The thickness may stand right before the cut ("4MM" + "DAIRE"), where the joined word hides it.
+function getCypnestNamedThickness(lines) {
+    const named = getThicknessFromName(joinCypnestName(lines));
+    const cutInNumber = lines.some((line, index) => index && /\d$/.test(lines[index - 1].text) && /^\d/.test(line.text));
+    return named !== null || cutInNumber ? named : getThicknessFromName(lines.map(line => line.text).join(' '));
 }
 
 // Turns positioned PDF text into nest results. The part table is read by column position and by row, because
@@ -61,15 +80,21 @@ function parseCypnestReport(pages, fileName = '') {
             columns = { id: x, name: at('Part Name'), thumbnail: at('Thumbnail'), size: at('Part Size'), weight: at('Part Weight'), quantity: at('Part Qty'), top: item.position };
         } else if (columns && item.position > columns.top + 3) {
             const near = column => column !== null && Math.abs(x - column) <= 12;
-            if (near(columns.id) && /^\d+$/.test(text)) { row = { name: '', size: '', kg: 0, quantity: 0, ordered: 0 }; nest.parts.push(row); }
+            if (near(columns.id) && /^\d+$/.test(text)) { row = { name: '', lines: [], size: '', kg: 0, quantity: 0, ordered: 0 }; nest.parts.push(row); }
             else if (!row) continue;
             else if (near(columns.quantity) && /^\d+\s*\/\s*\d+$/.test(text)) [row.quantity, row.ordered] = text.split('/').map(Number);
             else if (near(columns.weight) && /kg$/i.test(text)) row.kg = parseCypnestNumber(text);
             else if (near(columns.size)) row.size += text;
-            else if (x >= columns.name - 5 && x < (columns.thumbnail ?? columns.size) - 5) row.name = `${row.name} ${text}`.trim();
+            else if (x >= columns.name - 5 && x < (columns.thumbnail ?? columns.size) - 5) row.lines.push({ text: text.trim(), width: Number(item.width) || 0 });
         }
     }
-    nests.forEach(result => result.parts.forEach(part => { [part.width, part.height] = parseCypnestSize(part.size); delete part.size; }));
+    nests.forEach(result => result.parts.forEach(part => {
+        [part.width, part.height] = parseCypnestSize(part.size);
+        part.name = joinCypnestName(part.lines);
+        part.namedThickness = getCypnestNamedThickness(part.lines);
+        delete part.size;
+        delete part.lines;
+    }));
     return nests.filter(result => result.seconds > 0 && result.thickness > 0);
 }
 
@@ -143,7 +168,7 @@ function buildCypnestImport(files) {
     });
     const list = [...groups.values()].sort((a, b) => a.thickness - b.thickness);
     list.forEach(group => {
-        const named = [...new Set(group.nests.flatMap(nest => nest.parts.map(part => getThicknessFromName(part.name))).filter(value => value !== null))];
+        const named = [...new Set(group.nests.flatMap(nest => nest.parts.map(part => part.namedThickness)).filter(value => value !== null))];
         group.namedThickness = named.length === 1 && Math.abs(named[0] - group.thickness) > 0.01 ? named[0] : null;
     });
     return { groups: list, warnings, margin: null, keepMargin: !getProfitabilitySettings().malzemeKarOrani };
@@ -304,6 +329,7 @@ function renderCypnestImport() {
             </tbody></table>
             <p class="cypnest-result" data-result aria-live="polite"></p>
             <p class="cypnest-price" data-price aria-live="polite" hidden></p>
+            <p class="field-help" data-untracked aria-live="polite" hidden>Bu sac stoktan seçilmediği için kalan parça stoka <strong>kaydedilmez</strong>. Kaydedilmesi için sacı önce Stoklar ekranına girin, sonra raporu yeniden yükleyip Sac listesinden seçin.</p>
             ${!isNotchedSheet(getCypnestGroupStock(group)) && stocks.some(isNotchedSheet) ? '<p class="field-help">Bu ölçüde L şeklinde kalan sac da var. İşi onun üzerine dizdiyseniz Sac listesinden seçin.</p>' : ''}
             ${isNotchedSheet(getCypnestGroupStock(group)) ? '<p class="field-help">Bu sac L şeklinde. Kalan parça kendiliğinden hesaplanmaz; "+ Kalan parça ekle" ile yazın. Yazmazsanız sacın tamamı kullanılmış sayılır.</p>' : ''}
             ${usesStock ? '<p class="field-help">Kalan ölçü, iş emrinde Kesim / Kalan Parça açılınca hazır gelir; kesimden sonra ölçüp düzeltebilirsiniz.</p>' : ''}
@@ -320,6 +346,7 @@ function updateCypnestResults() {
         output.classList.toggle('is-warning', !!result.error);
         output.textContent = result.error || `${formatPrintQuantity(result.minutes)} dk kesim · ${result.pieces} parça${customerMaterial ? '' : ` · Kullanılan ${formatPrintQuantity(result.usedKg)} KG · parçalar ${formatPrintQuantity(result.partsKg)} KG · tam plaka ${formatPrintQuantity(result.fullKg)} KG`}${result.unknownMaterial && !customerMaterial ? ' · Cins yazılmadı, çelik ağırlığıyla hesaplandı' : ''}`;
     });
+    document.querySelectorAll('#cypnest-groups [data-untracked]').forEach((note, index) => { note.hidden = !!results[index].stock || !results[index].remnants.length; });
     updateCypnestPrices(results);
     const minutes = roundMoney(results.reduce((sum, result) => sum + result.minutes, 0));
     const kg = roundMoney(results.reduce((sum, result, index) => sum + (isCypnestCustomerMaterial(cypnestImport.groups[index]) ? 0 : result.billedKg), 0));
