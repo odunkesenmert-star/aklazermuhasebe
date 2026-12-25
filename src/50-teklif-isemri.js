@@ -505,7 +505,7 @@ function getQuoteFingerprint(quoteData) {
         ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
             [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : []),
         ...(getQuoteItems(quoteData).length ? [getQuoteItems(quoteData).map(line =>
-            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : []), ...(line.parts ? [JSON.stringify(line.parts)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
+            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : []), ...(line.parts ? [JSON.stringify(line.parts)] : []), ...(line.reports ? [JSON.stringify(line.reports)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
     ]);
 }
 
@@ -605,6 +605,7 @@ window.saveQuote = function() {
         remember(quote);
         saved = quote;
         updateQuoteFormHeading();
+        storeCypnestReports(quote);
         if (how === 'same') return alert(`Bu teklif zaten kaydedildi: ${getQuoteDisplayNo(quote)}`);
         addQuoteSaveAudit(quote, how);
         saveDB();
@@ -624,6 +625,7 @@ window.approveQuoteAsOrder = function() {
         if (!order) return undo();
         remember(quote);
         updateQuoteFormHeading();
+        storeCypnestReports(quote);
         addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
         addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
         saveDB();
@@ -1300,6 +1302,7 @@ window.showQuoteDetail = function(id) {
             </div>
             ${(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description) ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description)}</p></div>` : ''}
             <div class="quote-detail-facts">${detailCards}</div>
+            ${getCypnestRecordHTML(q)}
             <div class="quote-detail-total">
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
                 <strong>${formatCurrency(q.total)}</strong>
@@ -1724,6 +1727,7 @@ window.openOrderHistory = function(id) {
     document.getElementById('history-order-no').textContent = order.orderNo;
     document.getElementById('history-customer-name').textContent = order.customerName || 'Bilinmeyen Müşteri';
     renderOrderLinkedRecords(order);
+    document.getElementById('history-cypnest').innerHTML = getCypnestRecordHTML(order);
 
     const matInfoContainer = document.getElementById('history-material-info');
     const matDetailsText = document.getElementById('history-material-details');

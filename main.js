@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { randomUUID } = require('crypto');
+const { createHash, randomUUID } = require('crypto');
 const { createBackupMonitor } = require('./backup-status');
 let mainWindow = null;
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -219,6 +219,46 @@ function makeSafeFileName(value) {
         // Leading or trailing dots would let ".." walk out of the archive folder or create hidden files.
         .replace(/^[.\s]+|[.\s]+$/g, '')
         .slice(0, 80) || 'belge';
+}
+
+// The bytes of the reports read in this session wait here until the quote is saved, so the page never handles a path
+// and the copy is the report that was really read, even if the original has been replaced or deleted meanwhile.
+const MAX_PENDING_REPORT_BYTES = 200 * 1024 * 1024;
+const CYPNEST_REPORT_NAME = /^[^\\/:*?"<>|\x00-\x1f]{1,80}-[0-9a-f]{12}\.pdf$/;
+const pendingCypnestReports = new Map();
+
+// The name carries a hash of the content: the same report is kept once, a changed one never replaces it.
+function holdCypnestReport(fileName, data) {
+    const name = `${makeSafeFileName(path.basename(fileName, path.extname(fileName)))}-${createHash('sha256').update(data).digest('hex').slice(0, 12)}.pdf`;
+    pendingCypnestReports.delete(name);
+    pendingCypnestReports.set(name, data);
+    let total = [...pendingCypnestReports.values()].reduce((sum, bytes) => sum + bytes.length, 0);
+    for (const [oldest, bytes] of pendingCypnestReports) {
+        if (total <= MAX_PENDING_REPORT_BYTES) break;
+        pendingCypnestReports.delete(oldest);
+        total -= bytes.length;
+    }
+    return name;
+}
+
+function getCypnestReportPath(name) {
+    if (typeof name !== 'string' || !CYPNEST_REPORT_NAME.test(name)) throw new Error('CypNest raporu adı geçersiz.');
+    return path.join(app.getPath('documents'), 'AkLazerBelgeler', 'CypNest Raporlari', name);
+}
+
+function storeCypnestReport(name) {
+    const target = getCypnestReportPath(name), data = pendingCypnestReports.get(name);
+    if (!data) {
+        if (fs.existsSync(target)) return;
+        throw new Error('PDF artık bellekte değil. Raporu yeniden yükleyin.');
+    }
+    if (!fs.existsSync(target) || fs.statSync(target).size !== data.length) {
+        const temporary = `${target}.tmp`;
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(temporary, data);
+        fs.renameSync(temporary, target);
+    }
+    pendingCypnestReports.delete(name);
 }
 
 // The page only sends names and drawings; where they are written is decided here.
@@ -511,16 +551,47 @@ app.whenReady().then(() => {
             });
             if (canceled || !filePaths?.length) return { success: false, canceled: true };
             if (filePaths.length > 40) return { success: false, error: 'Bir seferde en fazla 40 PDF seçebilirsiniz.' };
-            const { readPdfText } = require('./pdf-metin');
+            const { readPdfFile, readPdfText } = require('./pdf-metin');
             const files = [];
             for (const filePath of filePaths) {
                 const name = path.basename(filePath);
-                try { files.push({ name, pages: await readPdfText(filePath) }); }
+                try {
+                    const data = readPdfFile(filePath);
+                    files.push({ name, pages: await readPdfText(filePath, data), report: holdCypnestReport(name, data) });
+                }
                 catch (error) { files.push({ name, error: error.message || 'PDF okunamadı.' }); }
             }
             return { success: true, files };
         } catch (error) {
             console.error('CypNest raporu okuma hatası:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('cypnest-pdf-sakla', async (event, names) => {
+        try {
+            assertTrustedSender(event);
+            if (!Array.isArray(names) || names.length > 500) throw new Error('CypNest raporu listesi geçersiz.');
+            const failed = [];
+            for (const name of names) {
+                try { storeCypnestReport(name); }
+                catch (error) { failed.push({ name: String(name), error: error.message }); }
+            }
+            return { success: failed.length === 0, failed };
+        } catch (error) {
+            console.error('CypNest raporu saklama hatası:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('cypnest-pdf-ac', async (event, name) => {
+        try {
+            assertTrustedSender(event);
+            const target = getCypnestReportPath(name);
+            if (!fs.existsSync(target)) throw new Error('Bu PDF bu bilgisayarda yok. Belgeler > AkLazerBelgeler > CypNest Raporlari klasörüne bakın.');
+            const error = await shell.openPath(target);
+            return error ? { success: false, error } : { success: true };
+        } catch (error) {
             return { success: false, error: error.message };
         }
     });

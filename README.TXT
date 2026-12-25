@@ -390,3 +390,8 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 1.12.2 — Sürüm kontrolü
 - Program yeni sürümü artık kendi GitHub sayfasından kontrol eder; eski web adresi kullanılmaz. Güncelleme yine kendiliğinden kurulmaz.
 - 1.12.1 ve önceki sürümler yeni sürümü göremez; bu bilgisayarlara bir kez elle kurulmalıdır.
+
+1.13.0 — CypNest PDF'leri saklanır
+- CypNest'ten yüklenen PDF'ler, teklif kaydedilince Belgeler > AkLazerBelgeler > CypNest Raporlari klasörüne kopyalanır. Asıl dosya sonradan silinse de kopyası kalır; aynı PDF bir kez saklanır.
+- Teklif detayında ve iş emrinin Bağlantılar penceresinde PDF'i açan düğme ve parça listesi vardır.
+- Önceki sürümlerde yüklenen PDF'ler kendiliğinden eklenmez. PDF'ler programın veri yedeğine girmez; bilgisayar değiştirirken AkLazerBelgeler klasörünü de kopyalayın.

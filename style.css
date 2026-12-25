@@ -7676,3 +7676,13 @@ body.print-preview-open .persistence-banner { display: none; }
 .delivery-slip-row .btn { min-width: 0; padding: 0; }
 @media (max-width: 560px) { .delivery-slip-row { grid-template-columns: minmax(0, 1fr) 82px 42px; } .delivery-slip-row > [data-field="ad"] { grid-column: 1 / -1; } }
 .badge.primary { background-color: rgba(var(--primary-rgb), 0.12); color: var(--primary); border: 1px solid rgba(var(--primary-rgb), 0.3); }
+.cypnest-record { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+.cypnest-record h4 { margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.cypnest-record-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.cypnest-record-files .btn { max-width: 100%; }
+.cypnest-record-files span { overflow: hidden; text-overflow: ellipsis; }
+.cypnest-record-parts { max-height: 220px; margin-top: 10px; overflow-y: auto; }
+.cypnest-record-parts table { width: 100%; border-collapse: collapse; }
+.cypnest-record-parts caption { padding: 6px 0; color: var(--text-muted); text-align: left; }
+.cypnest-record-parts td { padding: 5px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cypnest-record-parts td:last-child { padding-left: 14px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

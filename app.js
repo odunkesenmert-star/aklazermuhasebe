@@ -7600,7 +7600,7 @@ function getQuoteFingerprint(quoteData) {
         ...(getMachineLines(quoteData).length ? [getMachineLines(quoteData).map(line =>
             [line.name, line.quantity, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent])] : []),
         ...(getQuoteItems(quoteData).length ? [getQuoteItems(quoteData).map(line =>
-            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : []), ...(line.parts ? [JSON.stringify(line.parts)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
+            [line.name, line.note, line.quantity, line.unit, line.mode, line.unitPrice, line.partsCost, line.laborHours, line.laborRate, line.marginPercent, String(line.stokId || ''), line.stockQuantity || 0, ...(line.remnants ? [JSON.stringify(line.remnants)] : []), ...(line.parts ? [JSON.stringify(line.parts)] : []), ...(line.reports ? [JSON.stringify(line.reports)] : [])]), Number(quoteData.agreedTotal || 0)] : [])
     ]);
 }
 
@@ -7700,6 +7700,7 @@ window.saveQuote = function() {
         remember(quote);
         saved = quote;
         updateQuoteFormHeading();
+        storeCypnestReports(quote);
         if (how === 'same') return alert(`Bu teklif zaten kaydedildi: ${getQuoteDisplayNo(quote)}`);
         addQuoteSaveAudit(quote, how);
         saveDB();
@@ -7719,6 +7720,7 @@ window.approveQuoteAsOrder = function() {
         if (!order) return undo();
         remember(quote);
         updateQuoteFormHeading();
+        storeCypnestReports(quote);
         addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
         addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
         saveDB();
@@ -8395,6 +8397,7 @@ window.showQuoteDetail = function(id) {
             </div>
             ${(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description) ? `<div class="quote-detail-description"><span>İş açıklaması</span><p>${escapeHTML(machineLines.length || quoteItems.length ? getRecordSubject(q) : q.description)}</p></div>` : ''}
             <div class="quote-detail-facts">${detailCards}</div>
+            ${getCypnestRecordHTML(q)}
             <div class="quote-detail-total">
                 <span>Genel toplam<small>KDV dahil teklif tutarı</small></span>
                 <strong>${formatCurrency(q.total)}</strong>
@@ -8819,6 +8822,7 @@ window.openOrderHistory = function(id) {
     document.getElementById('history-order-no').textContent = order.orderNo;
     document.getElementById('history-customer-name').textContent = order.customerName || 'Bilinmeyen Müşteri';
     renderOrderLinkedRecords(order);
+    document.getElementById('history-cypnest').innerHTML = getCypnestRecordHTML(order);
 
     const matInfoContainer = document.getElementById('history-material-info');
     const matDetailsText = document.getElementById('history-material-details');
@@ -9657,6 +9661,8 @@ function calculateQuoteItem(line = {}) {
     }
     const parts = normalizeItemParts(line.parts);
     if (parts.length) item.parts = parts;
+    const reports = normalizeItemReports(line.reports);
+    if (reports.length) item.reports = reports;
     if (stokId) {
         Object.assign(item, {
             stokId,
@@ -9927,7 +9933,7 @@ function getQuoteItemRowHTML(line = {}) {
     const text = value => value === undefined || value === null ? '' : escapeHTML(value);
     const unit = QUOTE_ITEM_UNITS.includes(line.unit) ? line.unit : 'adet';
     const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? text(line[field]) : fallback}" oninput="quoteItemChanged(this)"></div>`;
-    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" data-parts="${text(line.parts?.length ? JSON.stringify(line.parts) : '')}" onkeydown="handleQuoteItemRowKey(event)">
+    return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" data-parts="${text(line.parts?.length ? JSON.stringify(line.parts) : '')}" data-reports="${text(line.reports?.length ? JSON.stringify(line.reports) : '')}" onkeydown="handleQuoteItemRowKey(event)">
         <div class="quote-item-main">
             <span class="quote-item-index" aria-hidden="true"></span>
             <div class="quote-item-name">
@@ -9979,6 +9985,7 @@ function readQuoteItemRow(row) {
     if (row.dataset.stokId) Object.assign(line, { stokId: row.dataset.stokId, stockField: row.dataset.stockField, stockQuantity: number('stockQuantity'), materialKey: row.dataset.materialKey || '' });
     if (row.dataset.stokId && row.dataset.remnants) line.remnants = JSON.parse(row.dataset.remnants);
     if (row.dataset.parts) line.parts = JSON.parse(row.dataset.parts);
+    if (row.dataset.reports) line.reports = JSON.parse(row.dataset.reports);
     return line;
 }
 
@@ -10994,7 +11001,7 @@ function buildCypnestImport(files) {
     const warnings = [], nests = [], seen = new Set();
     files.forEach(file => {
         if (file.error) return warnings.push(`${file.name}: ${file.error}`);
-        const results = parseCypnestReport(file.pages, file.name);
+        const results = parseCypnestReport(file.pages, file.name).map(nest => ({ ...nest, report: file.report || '' }));
         if (!results.length) return warnings.push(`${file.name}: CypNest raporu olarak okunamadı.`);
         results.forEach(nest => {
             const key = JSON.stringify([nest.name, nest.seconds, nest.cutLength, nest.plate, nest.parts]);
@@ -11107,24 +11114,26 @@ function buildCypnestQuoteItems(groups, customerId, margin = null) {
         const result = calculateCypnestGroup(group);
         const thickness = `${formatPrintQuantity(group.realThickness)} mm`;
         const customerMaterial = isCypnestCustomerMaterial(group);
+        const reports = normalizeItemReports(group.nests.map(nest => nest.report));
         const key = `${thickness}|${customerMaterial}`;
-        if (!cutting.has(key)) cutting.set(key, { name: `Lazer Kesim ${thickness}`, unit: 'dk', quantity: 0, pieces: 0, customerMaterial, parts: new Map() });
+        if (!cutting.has(key)) cutting.set(key, { name: `Lazer Kesim ${thickness}`, unit: 'dk', quantity: 0, pieces: 0, customerMaterial, parts: new Map(), reports: [] });
         const cut = cutting.get(key);
         cut.quantity = roundMoney(cut.quantity + result.minutes);
         cut.pieces += result.pieces;
+        cut.reports.push(...reports);
         // The part list travels with the line and fills the delivery slip of the order.
         group.nests.forEach(nest => nest.parts.forEach(part => cut.parts.set(part.name, (cut.parts.get(part.name) || 0) + part.quantity * nest.sheets)));
         const billed = !customerMaterial;
         if (!billed && !result.stock) return;
-        const item = { name: `${customerMaterial ? 'Müşteri malzemesi ' : ''}${plainText(result.stock?.cinsi || group.material)} ${thickness}`, unit: billed ? 'KG' : 'plaka', quantity: billed ? result.billedKg : result.sheets };
+        const item = { name: `${customerMaterial ? 'Müşteri malzemesi ' : ''}${plainText(result.stock?.cinsi || group.material)} ${thickness}`, unit: billed ? 'KG' : 'plaka', quantity: billed ? result.billedKg : result.sheets, reports };
         if (result.stock) Object.assign(item, { stokId: result.stock.id, stockField: 'miktar', stockQuantity: result.sheets, materialKey: getMaterialPriceKey(result.stock), remnants: result.remnants });
         item.unitPrice = !billed ? 0 : (item.stokId && getCypnestMaterialPrice(result.stock, customerId, margin)?.price) || suggestQuoteItemPrice(customerId, item, history);
         const same = !item.stokId && materials.find(other => !other.stokId && other.name === item.name);
-        if (same) same.quantity = roundMoney(same.quantity + item.quantity);
+        if (same) Object.assign(same, { quantity: roundMoney(same.quantity + item.quantity), reports: normalizeItemReports([...same.reports, ...reports]) });
         else materials.push(item);
     });
-    const cuts = [...cutting.values()].map(({ pieces, customerMaterial, parts, ...item }) => ({
-        ...item, parts: normalizeItemParts([...parts].map(([name, quantity]) => ({ name, quantity }))), note: `${formatPrintQuantity(pieces)} parça${customerMaterial ? ' · malzeme müşteriden' : ''}`,
+    const cuts = [...cutting.values()].map(({ pieces, customerMaterial, parts, reports, ...item }) => ({
+        ...item, reports: normalizeItemReports(reports), parts: normalizeItemParts([...parts].map(([name, quantity]) => ({ name, quantity }))), note: `${formatPrintQuantity(pieces)} parça${customerMaterial ? ' · malzeme müşteriden' : ''}`,
         // A price given earlier for this thickness wins; otherwise the general cutting price is offered.
         unitPrice: suggestQuoteItemPrice(customerId, item, history) || suggestQuoteItemPrice(customerId, { ...item, name: 'Lazer Kesim' }, history)
     }));
@@ -11319,6 +11328,7 @@ window.applyCypnestImport = function() {
     const existing = readQuoteItems(container);
     if (existing.length + items.length > QUOTE_ITEM_LIMITS.lines) return alert(`Teklif en fazla ${QUOTE_ITEM_LIMITS.lines} satır olabilir.`);
     setQuoteItems(container, [...existing, ...items]);
+    items.forEach(item => item.reports.forEach(name => unsavedCypnestReports.add(name)));
     // Prices that were only suggested may still follow a customer chosen afterwards; a typed margin stays.
     getQuoteItemRows(container).slice(existing.length).forEach(row => { row.dataset.priceManual = marginUsed && row.dataset.stokId ? 'true' : 'false'; });
     const profitability = getProfitabilitySettings();
@@ -11333,6 +11343,48 @@ window.applyCypnestImport = function() {
     showToast({ type: recalculated ? 'warning' : 'success', title: 'CypNest raporu teklife eklendi', duration: recalculated ? 12000 : 6000,
         message: recalculated ? 'Ağırlık yeni kalınlığa göre düzeltildi. Kesim süresi rapordaki hâliyle duruyor; doğru süre için CypNest\'te kalınlığı değiştirip yeniden rapor alın.' : `${items.length} satır eklendi. Fiyatları kontrol edin.` });
 };
+
+// --- Reports kept with the quote ---
+// Lines carry only the file name; the desktop side keeps the PDF under AkLazerBelgeler once the quote is saved.
+const CYPNEST_REPORT_NAME = /^[^\\/:*?"<>|]{1,80}-[0-9a-f]{12}\.pdf$/;
+
+const unsavedCypnestReports = new Set();
+
+function normalizeItemReports(names) {
+    return [...new Set((Array.isArray(names) ? names : []).filter(name => typeof name === 'string' && CYPNEST_REPORT_NAME.test(name)))].slice(0, 100);
+}
+
+function getCypnestReports(record) {
+    return normalizeItemReports(getQuoteItems(record).flatMap(item => item.reports || []));
+}
+
+// Runs after the quote itself is safe. A report that could not be written is tried again at the next save.
+async function storeCypnestReports(record) {
+    const names = getCypnestReports(record).filter(name => unsavedCypnestReports.has(name));
+    if (!names.length || !window.electronAPI?.storeCypnestReports) return;
+    let response;
+    try { response = await window.electronAPI.storeCypnestReports(names); }
+    catch (error) { response = { success: false, error: error?.message }; }
+    const failed = response?.success ? [] : (response?.failed || names.map(name => ({ name, error: response?.error })));
+    names.filter(name => !failed.some(item => item.name === name)).forEach(name => unsavedCypnestReports.delete(name));
+    if (failed.length) showToast({ type: 'warning', title: 'CypNest PDF\'i saklanamadı', duration: 12000,
+        message: `Teklif kaydedildi, ama ${failed.length} PDF kopyalanamadı: ${plainText(failed[0].error) || 'Bilinmeyen hata'}` });
+}
+
+window.openCypnestReport = async function(name) {
+    if (!window.electronAPI?.openCypnestReport) return alert('CypNest PDF\'i yalnızca masaüstü uygulamasında açılır.');
+    const response = await window.electronAPI.openCypnestReport(name);
+    if (!response?.success) alert(`PDF açılamadı: ${response?.error || 'Bilinmeyen hata'}`);
+};
+
+// The reports and cut parts of a quote or order, for looking back at a job.
+function getCypnestRecordHTML(record) {
+    const reports = getCypnestReports(record), cuts = getQuoteItems(record).filter(item => item.parts?.length);
+    if (!reports.length && !cuts.length) return '';
+    const files = reports.map(name => `<button type="button" class="btn btn-outline" title="CypNest PDF'ini aç" onclick="openCypnestReport(${escapeJSStringForAttr(name)})"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>${reports.length === 1 ? 'CypNest PDF\'ini Aç' : escapeHTML(name.replace(/-[0-9a-f]{12}\.pdf$/, ''))}</span></button>`).join('');
+    const lists = cuts.map(item => `<table><caption>${escapeHTML(item.name)} · ${escapeHTML(formatPrintQuantity(item.parts.reduce((sum, part) => sum + part.quantity, 0)))} parça</caption><tbody>${item.parts.map(part => `<tr><td>${escapeHTML(part.name)}</td><td>${escapeHTML(formatPrintQuantity(part.quantity))} adet</td></tr>`).join('')}</tbody></table>`).join('');
+    return `<section class="cypnest-record" aria-label="CypNest kaydı"><h4>${reports.length > 1 ? `CypNest PDF'leri (${reports.length})` : 'CypNest'}</h4>${files ? `<div class="cypnest-record-files">${files}</div>` : ''}${lists ? `<div class="cypnest-record-parts">${lists}</div>` : ''}</section>`;
+}
 
 // --- Sheet and remnant DXF ---
 // Plain R12 text: one closed outline in millimetres, lower left corner at 0,0. An L misses its lower right corner,

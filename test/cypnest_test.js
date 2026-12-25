@@ -244,6 +244,37 @@ function writePDF(file, pages) {
     w.updateCypnestGroup(0, 'source', 'customer'); assert.equal(d.getElementById('cypnest-margin-panel').hidden, true);
     w.closeModal('modal-cypnest');
 
+    // --- The PDFs stay with the quote and its order ---
+    const kept = [], openedReports = [], toasts = []; let reply = { success: true, failed: [] };
+    w.eval('showToast = config => window.__toast(config)'); w.__toast = config => toasts.push(config);
+    w.electronAPI = { storeCypnestReports: async names => { kept.push([...names]); return reply; }, openCypnestReport: async name => { openedReports.push(name); return { success: false, error: 'Bu PDF bu bilgisayarda yok.' }; } };
+    const reportA = `İŞ "A"-${'a'.repeat(12)}.pdf`.replace(/"/g, "'"), reportB = `IS2-${'b'.repeat(12)}.pdf`, settle = () => new Promise(resolve => setTimeout(resolve, 5));
+    const importReports = () => { w.setQuoteItems(d.getElementById('quote-item-lines'), []); set('quote-customer', 10);
+        w.showCypnestImport([{ ...file('a.pdf', nestPage('SAK_Result1', { mm: '5,00', time: '10min0s', plate: '1500,00mm*3000,00mm', used: '1500,00mm*3000,00mm', total: 3 }, [[1, 'ORNEK <PARCA>', '100,00mm*100,00mm', '0,39', '3 / 3']])), report: reportA },
+            { ...file('b.pdf', nestPage('SAK_Result2', { mm: '5,00', time: '20min0s', plate: '1500,00mm*3000,00mm', used: '1500,00mm*3000,00mm', total: 2 }, [[1, 'KAPAK', '100,00mm*100,00mm', '0,39', '2 / 2']])), report: reportB }]);
+        w.updateCypnestGroup(0, 'source', 'typed'); w.updateCypnestGroup(0, 'material', 'ST37'); w.applyCypnestImport();
+        d.querySelectorAll('#quote-item-lines [data-field="unitPrice"]').forEach(input => { input.value = '20'; }); w.calculateQuote(); };
+    importReports(); await settle();
+    assert.deepEqual(kept, [], 'Nothing is copied before the quote is saved');
+    assert.deepEqual(plain(w.readQuoteItems().map(item => item.reports)), [[reportA, reportB], [reportA, reportB]], 'Deleting one of the lines does not lose the PDF');
+    reply = { success: false, failed: [{ name: reportB, error: 'Disk dolu' }] };
+    const keptQuote = w.saveQuote(); await settle();
+    assert.deepEqual(kept, [[reportA, reportB]]); assert.match(toasts.at(-1).message, /1 PDF kopyalanamadı: Disk dolu/);
+    reply = { success: true, failed: [] }; w.saveQuote(); await settle(); assert.deepEqual(kept.at(-1), [reportB], 'Only the missing PDF is tried again');
+    w.saveQuote(); await settle(); assert.equal(kept.length, 2);
+    const look = selector => { const section = d.querySelector(`${selector} .cypnest-record`); return [[...section.querySelectorAll('.cypnest-record-files button')].map(button => button.textContent.trim()), [...section.querySelectorAll('tr')].map(row => row.textContent)]; };
+    const shown = [["İŞ 'A'", 'IS2'], ['ORNEK <PARCA>3 adet', 'KAPAK2 adet']];
+    w.showQuoteDetail(keptQuote.id); assert.deepEqual(look('#modal-quote-detail'), shown);
+    d.querySelector('#modal-quote-detail .cypnest-record-files button').click(); await settle();
+    assert.deepEqual(openedReports, [reportA]); assert.match(alerts.at(-1), /PDF açılamadı: Bu PDF bu bilgisayarda yok/);
+    w.loadQuote(keptQuote.id); assert.deepEqual(plain(w.readQuoteItems()[0].reports), [reportA, reportB], 'Editing a saved quote keeps its PDFs');
+    w.approveSavedQuoteAsOrder(keptQuote.id); const keptOrder = db().isEmirleri.at(-1); assert.equal(keptOrder.quoteId, keptQuote.id);
+    w.openOrderHistory(keptOrder.id); assert.deepEqual(look('#history-cypnest'), shown);
+    db().isEmirleri.push({ id: 987654, orderNo: 'IS-ESKI', durum: 'Beklemede', islemTipi: 'lazer', total: 1 }); w.openOrderHistory(987654); assert.equal(d.getElementById('history-cypnest').innerHTML, '', 'An older order shows no leftovers of the previous one');
+    db().isEmirleri.pop();
+    assert.deepEqual(plain(w.normalizeItemReports(['../x-aaaaaaaaaaaa.pdf', 'x.pdf', 5, reportB, reportB])), [reportB]);
+    delete w.electronAPI;
+
     // --- DXF: one closed outline in millimetres ---
     const dxf = w.buildSheetDXF({ en: 1500, boy: 860 }).split('\r\n');
     const values = code => dxf.flatMap((line, index) => index % 2 === 0 && line === String(code) ? [dxf[index + 1]] : []);
@@ -254,5 +285,5 @@ function writePDF(file, pages) {
     assert.equal(w.getSheetDXFName({ kodu: 'STK-5MM-01', originCutId: 1, partNo: 2, cinsi: 'Çelik / özel', mm: 5, en: 1500, boy: 860 }), 'STK-5MM-01_Parca2_Celik-ozel_5mm_1500x860.dxf');
 
     dom.window.close();
-    console.log('CypNest: PDF text, part table, durations, straight and L-shaped remnants, warnings, stock match, billing, material margin, thickness correction, planned cut, account check and DXF passed.');
+    console.log('CypNest: PDF text, part table, durations, straight and L-shaped remnants, warnings, stock match, billing, material margin, thickness correction, kept PDFs, planned cut, account check and DXF passed.');
 })().catch(error => { console.error(error); process.exit(1); });

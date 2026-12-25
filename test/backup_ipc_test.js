@@ -2,12 +2,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const {pathToFileURL}=require('node:url');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lazer-backup-ipc-'));
 (async()=>{
- const handlers=new Map();const opened=[];let permission;let dialogResult={canceled:true},dialogError=null;
- class Window {constructor(){this.webContents={setWindowOpenHandler(){},on(){},session:{setPermissionRequestHandler(fn){permission=fn;}}};}loadFile(){}on(){}}
- const electron={app:{requestSingleInstanceLock:()=>true,getPath:name=>path.join(root,name),whenReady:()=>({then:fn=>fn()}),on(){},getVersion:()=> 'test'},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showSaveDialog:async()=>{if(dialogError)throw new Error(dialogError);return dialogResult;}},shell:{openPath:async folder=>{opened.push(folder);return '';}},net:{}};
+ const handlers=new Map();const opened=[];let permission;let openResult={canceled:true};let dialogResult={canceled:true},dialogError=null;
+ class Window {static fromWebContents(){return null;}constructor(){this.webContents={setWindowOpenHandler(){},on(){},session:{setPermissionRequestHandler(fn){permission=fn;}}};}loadFile(){}on(){}}
+ const electron={app:{requestSingleInstanceLock:()=>true,getPath:name=>path.join(root,name),whenReady:()=>({then:fn=>fn()}),on(){},getVersion:()=> 'test'},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showOpenDialog:async()=>openResult,showSaveDialog:async()=>{if(dialogError)throw new Error(dialogError);return dialogResult;}},shell:{openPath:async folder=>{opened.push(folder);return '';}},net:{}};
  const project=path.resolve(__dirname,'..');
  class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-09-24T12:00:00.000Z']));} }
- vm.runInNewContext(fs.readFileSync(path.join(project,'main.js'),'utf8'),{require:name=>name==='electron'?electron:name==='./backup-status'?require('../backup-status'):require(name),__dirname:project,process,Buffer,URL,Date:FixedDate,AbortController,setTimeout,clearTimeout,console:{error(){},log(){}}});
+ vm.runInNewContext(fs.readFileSync(path.join(project,'main.js'),'utf8'),{require:name=>name==='electron'?electron:name==='./pdf-metin'?{...require('../pdf-metin'),readPdfText:async(file,bytes)=>[[{x:0,y:0,text:bytes.toString()}]]}:name==='./backup-status'?require('../backup-status'):require(name),__dirname:project,process,Buffer,URL,Date:FixedDate,AbortController,setTimeout,clearTimeout,console:{error(){},log(){}}});
  const trusted={sender:{getURL:()=>pathToFileURL(path.join(project,'index.html')).href}};
  const untrusted={sender:{getURL:()=> 'https://example.invalid/'}};
  assert.equal((await handlers.get('yedek-durumu')(untrusted)).success,false);
@@ -33,5 +33,15 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'lazer-backup-ipc-'));
  const first=await plates([good,{...good,name:'STK-2.dxf'}]),second=await plates([good]),outside=await plates([good],trusted,'..\\..');
  assert(first.success);assert.deepEqual(fs.readdirSync(first.path).sort(),['STK-1_4adet.dxf','STK-2.dxf']);assert.equal(fs.readFileSync(path.join(first.path,good.name),'utf8'),good.content);
  assert.notEqual(first.path,second.path);for(const result of [first,second,outside])assert.equal(path.dirname(result.path),plateRoot);assert.deepEqual(opened,[first.path,second.path,outside.path]);
+ // CypNest reports: read from the dialog, copied only when asked, by content and never by a path from the page.
+ const pdf=path.join(root,'IS 1.pdf'),reportRoot=path.join(root,'documents','AkLazerBelgeler','CypNest Raporlari'),store=(names,event=trusted)=>handlers.get('cypnest-pdf-sakla')(event,names),show=(name,event=trusted)=>handlers.get('cypnest-pdf-ac')(event,name);
+ const pick=async content=>{fs.writeFileSync(pdf,content);openResult={filePaths:[pdf]};const result=await handlers.get('cypnest-pdf-sec')(trusted);assert(result.success);assert.equal(JSON.stringify(result).includes(root),false,'The page never learns the path');return result.files[0].report;};
+ const one=await pick('bir'),two=await pick('iki');assert.match(one,/^IS 1-[0-9a-f]{12}\.pdf$/);assert.notEqual(one,two);fs.rmSync(pdf);assert(!fs.existsSync(reportRoot));
+ assert.equal((await store([one],untrusted)).success,false);assert(!fs.existsSync(reportRoot));assert.match((await show(one)).error,/bu bilgisayarda yok/);
+ const mixed=await store([one,two,'../kacak-aaaaaaaaaaaa.pdf','yok-aaaaaaaaaaaa.pdf',7]);assert.equal(mixed.success,false);assert.equal(mixed.failed.length,3);
+ assert.deepEqual(fs.readdirSync(reportRoot).sort(),[one,two].sort());assert.equal(fs.readFileSync(path.join(reportRoot,one),'utf8'),'bir','A deleted original is still kept');assert.equal(fs.readFileSync(path.join(reportRoot,two),'utf8'),'iki');
+ assert.equal((await store([one])).success,true,'Saving again is harmless');assert.equal(await pick('bir'),one);assert.equal((await store([one])).success,true);assert.equal(fs.readdirSync(reportRoot).length,2,'The same report is kept once');
+ assert.equal((await show(one,untrusted)).success,false);const opens=opened.length;assert.equal((await show(one)).success,true);assert.equal(opened.at(-1),path.join(reportRoot,one));
+ for(const bad of ['../../ak-lazer-db.json','..\\x-aaaaaaaaaaaa.pdf',null,{}])assert.equal((await show(bad)).success,false);assert.equal(opened.length,opens+1);assert.equal((await store('x')).success,false);
  console.log('Backup IPC: same-instant saves, protected safety snapshots, bounded retention, trusted sender, safe file writes, manual recovery and corrupt backup checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>fs.rmSync(root,{recursive:true,force:true}));

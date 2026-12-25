@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openWhatsAppMessage: (payload) => ipcRenderer.invoke('whatsapp-mesaj-ac', payload),
     archiveAttachment: (payload) => ipcRenderer.invoke('belge-arsivle', payload),
     readCypnestReports: () => ipcRenderer.invoke('cypnest-pdf-sec'),
+    storeCypnestReports: (names) => ipcRenderer.invoke('cypnest-pdf-sakla', names),
+    openCypnestReport: (name) => ipcRenderer.invoke('cypnest-pdf-ac', name),
     saveCypnestPlates: (payload) => ipcRenderer.invoke('cypnest-dxf-klasoru', payload),
     openAttachment: (filePath) => ipcRenderer.invoke('belge-ac', filePath),
     getAppVersion: () => ipcRenderer.invoke('app-surumu'),
