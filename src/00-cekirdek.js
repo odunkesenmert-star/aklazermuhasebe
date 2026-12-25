@@ -249,13 +249,19 @@ function prepareMoneyInput(element) {
     element.autocomplete = 'off';
 }
 
+// Quote lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
+function formatMoneyInput(value) {
+    return typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '');
+}
+
 function normalizeMoneyInput(element) {
     if (!isMoneyInput(element)) return;
     const raw = element.value.trim();
     if (!raw) return;
     const parsed = parseTRAmount(raw);
     if (!Number.isFinite(parsed)) return;
-    const normalized = String(roundMoney(parsed));
+    const amount = roundMoney(parsed);
+    const normalized = element.closest('.quote-item') || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
     if (normalized === raw) return;
     element.value = normalized;
     // Live totals listen to "input"; the field's own change handler runs after this capture listener.

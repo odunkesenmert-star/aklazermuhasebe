@@ -73,8 +73,8 @@ function getQuoteItems(record) {
     return record.quoteItems.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map(calculateQuoteItem);
 }
 
-function getQuoteItemsSummary(items) {
-    return joinSummaryParts(items.filter(item => item.name).map(item => item.name), 'kalem');
+function getQuoteItemsSummary(items, noun = 'satır') {
+    return joinSummaryParts(items.filter(item => item.name).map(item => item.name), noun);
 }
 
 // Subject printed on documents: only a description the user typed, not the automatic list of line names.
@@ -82,7 +82,8 @@ function getRecordSubject(record) {
     const items = getQuoteItems(record);
     if (!items.length) return getMachineQuoteSubject(record);
     const description = printableText(record?.description);
-    return description === printableText(getQuoteItemsSummary(items)) ? '' : description;
+    // Records written before 1.15.0 end with "… kalem daha".
+    return ['satır', 'kalem'].some(noun => description === printableText(getQuoteItemsSummary(items, noun))) ? '' : description;
 }
 
 // "Bu iş 18.000 ₺ olsun": the agreed total (KDV included) is kept exactly and the difference becomes the discount.
@@ -262,7 +263,7 @@ function getQuoteItemSuggestions(customerId, allowStock = true) {
     const services = readyItems.map(service => {
         const item = { name: service.name, unit: service.unit, quantity: service.unit === 'sabit' ? 1 : '' };
         const unitPrice = suggestQuoteItemPrice(customerId, item, history);
-        return { group: 'Hazır kalemler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
+        return { group: 'Hazır işler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
     });
     const serviceKeys = new Set([...readyItems.map(getReadyItemKey), ...hidden]);
     const remembered = [...new Map([...history.own, ...[...history.general].filter(([key]) => !history.own.has(key))])]
@@ -308,7 +309,7 @@ function getQuoteItemRowHTML(line = {}) {
     const byCost = line.mode === 'cost';
     const text = value => value === undefined || value === null ? '' : escapeHTML(value);
     const unit = QUOTE_ITEM_UNITS.includes(line.unit) ? line.unit : 'adet';
-    const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? text(line[field]) : fallback}" oninput="quoteItemChanged(this)"></div>`;
+    const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? escapeHTML(formatMoneyInput(line[field])) : fallback}" oninput="quoteItemChanged(this)"></div>`;
     return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" data-parts="${text(line.parts?.length ? JSON.stringify(line.parts) : '')}" data-reports="${text(line.reports?.length ? JSON.stringify(line.reports) : '')}" onkeydown="handleQuoteItemRowKey(event)">
         <div class="quote-item-main">
             <span class="quote-item-index" aria-hidden="true"></span>
@@ -318,7 +319,7 @@ function getQuoteItemRowHTML(line = {}) {
             </div>
             <input type="number" class="form-control quote-item-number" data-field="quantity" min="0" step="any" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : text(line.quantity)}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
             <select class="form-control" data-field="unit" aria-label="Birim" onchange="updateQuoteItemUnit(this)">${QUOTE_ITEM_UNITS.map(option => `<option value="${option}"${option === unit ? ' selected' : ''}>${option}</option>`).join('')}</select>
-            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${text(line.unitPrice)}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
+            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${escapeHTML(formatMoneyInput(line.unitPrice))}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
             <output class="quote-item-amount" data-line-output aria-live="polite">₺0,00</output>
             <div class="quote-item-actions">
                 <button type="button" onclick="duplicateQuoteItem(this)" aria-label="Satırı kopyala" title="Satırı kopyala"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>
@@ -391,7 +392,7 @@ function updateQuoteItemPreview(container) {
         const item = calculateQuoteItem(line);
         row.querySelector('.quote-item-index').textContent = String(index + 1);
         row.querySelector('[data-line-output]').textContent = formatCurrency(item.amount);
-        if (item.mode === 'cost') row.querySelector('[data-field="unitPrice"]').value = item.unitPrice || '';
+        if (item.mode === 'cost') row.querySelector('[data-field="unitPrice"]').value = formatMoneyInput(item.unitPrice || '');
         const hint = row.querySelector('[data-line-hint]');
         let message = item.mode === 'cost' ? `Birim maliyet ${formatCurrency(item.unitCost)} + %${formatPrintQuantity(item.marginPercent)} kâr` : '';
         let warning = false;
@@ -434,7 +435,7 @@ function applySuggestedItemPrice(row, customerId, history) {
     const line = readQuoteItemRow(row);
     if (!line.name) return;
     const price = suggestQuoteItemPrice(customerId, line, history);
-    row.querySelector('[data-field="unitPrice"]').value = price ?? '';
+    row.querySelector('[data-field="unitPrice"]').value = formatMoneyInput(price);
 }
 
 window.updateQuoteItemUnit = function(select) {
@@ -509,7 +510,7 @@ window.addQuoteItem = function(containerId = 'quote-item-lines', line = {}) {
 
 window.addQuoteService = function(name, containerId = 'quote-item-lines', unit = '') {
     const { customerId } = getItemEditorContext(document.getElementById(containerId));
-    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır kalemler' && entry.label === name && (!unit || entry.item.unit === unit));
+    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır işler' && entry.label === name && (!unit || entry.item.unit === unit));
     if (suggestion) addQuoteItem(containerId, suggestion.item);
 };
 
@@ -558,7 +559,7 @@ window.openQuoteItemSuggestions = function(input) {
     list.innerHTML = openItemSuggestions.map((entry, index) => {
         const heading = entry.group !== group ? `<div class="quote-item-group" role="presentation">${escapeHTML(entry.group)}</div>` : '';
         group = entry.group;
-        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} kalemini listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
+        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} satırını listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('.quote-item-suggestions').forEach(other => { if (other !== list) other.hidden = true; });
     list.hidden = false;
@@ -679,14 +680,14 @@ function getItemsQuoteData() {
     if (stockError) { alert(stockError); return null; }
 
     const agreedTotal = getQuoteAgreedTotal();
-    if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan toplam için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
+    if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan tutar için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
     const amounts = calculateItemAmounts(quoteItems, { discountPercent, taxRate, agreedTotal });
     if (amounts.subTotalBeforeDiscount <= 0) { alert('Teklif toplamı sıfırdan büyük olmalıdır. Miktar ve birim fiyatları kontrol edin.'); return null; }
     if (agreedTotal !== null && !amounts.agreed) {
-        alert(`Anlaşılan toplam (${formatCurrency(agreedTotal)}) satırların toplamından yüksek (${formatCurrency(amounts.total)}). Satır fiyatlarını yükseltin veya alanı boşaltın.`);
+        alert(`Anlaşılan tutar (${formatCurrency(agreedTotal)}) satırların toplamından yüksek (${formatCurrency(amounts.total)}). Satır fiyatlarını yükseltin veya alanı boşaltın.`);
         return null;
     }
-    if (amounts.total <= 0) { alert('İskonto sonrası teklif toplamı sıfırdan büyük olmalıdır.'); return null; }
+    if (amounts.total <= 0) { alert('İndirimden sonra teklif toplamı sıfırdan büyük olmalıdır.'); return null; }
     if (amounts.total > 100000000000) { alert('Teklif toplamı 100 milyar ₺ sınırını aşıyor. Miktar ve fiyatları kontrol edin.'); return null; }
 
     const { agreed, ...totals } = amounts;
@@ -720,9 +721,9 @@ function calculateItemsQuotePreview() {
     const hint = document.getElementById('quote-agreed-hint');
     if (hint) {
         const tooHigh = agreedTotal !== null && !amounts.agreed;
-        hint.textContent = agreedTotal === null ? 'Boş bırakırsanız toplam satırlardan hesaplanır.'
+        hint.textContent = agreedTotal === null ? 'Yazarsanız aradaki fark indirim olarak düşülür.'
             : tooHigh ? 'Satırların toplamından yüksek; satır fiyatlarını yükseltin.'
-                : amounts.discountAmount > 0 ? `${formatCurrency(amounts.discountAmount)} iskonto (%${formatPrintQuantity(amounts.discountPercent)}) uygulanır.` : 'Satırların toplamıyla aynı.';
+                : amounts.discountAmount > 0 ? `${formatCurrency(amounts.discountAmount)} indirim (%${formatPrintQuantity(amounts.discountPercent)}) yapılır.` : 'Satırların toplamıyla aynı.';
         hint.classList.toggle('is-warning', tooHigh);
     }
     return amounts;

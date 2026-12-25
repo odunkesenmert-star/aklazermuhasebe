@@ -65,7 +65,7 @@ setTimeout(() => {
         cariSearch.value = 'Müşteri 0200';
         dom.window.handleHighVolumeSearch('accounts');
         assert(dom.window.document.querySelectorAll('#accounts-tbody tr').length === 1, '200+ cari içinde arama tek eşleşmeyi hızlıca daraltıyor.');
-        assert(dom.window.document.getElementById('accounts-page-info').textContent.includes('1–1 / 1 kayıt'), 'Arama sonrası kayıt aralığı güncelleniyor.');
+        assert(dom.window.document.getElementById('accounts-page-info').textContent.trim() === '1 kayıt', 'Arama sonrası kayıt aralığı güncelleniyor.');
 
         db.stoklar = Array.from({ length: 137 }, (_, index) => ({
             id: 1000 + index,

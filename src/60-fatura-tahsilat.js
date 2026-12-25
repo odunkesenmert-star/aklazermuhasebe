@@ -53,7 +53,7 @@ function getSavedInvoiceAmounts(invoice, linkedOrder = null) {
 }
 
 function createInvoiceDocumentSnapshot(invoice, order, cari, issuer, database = db) {
-    const line = { ...getSavedInvoiceAmounts(invoice, order), description: invoice.aciklama || order?.description || 'Fatura kalemi', orderNo: invoice.orderNo || order?.orderNo || '' };
+    const line = { ...getSavedInvoiceAmounts(invoice, order), description: invoice.aciklama || order?.description || 'Fatura tutarı', orderNo: invoice.orderNo || order?.orderNo || '' };
     // Freeze the work breakdown with the invoice; later order edits must not change a printed invoice.
     const workItems = order ? getWorkLineItems(order, line.description, database) : [];
     const itemsMatch = workItems.length > 1 && Math.abs(roundMoney(workItems.reduce((sum, item) => sum + item.amount, 0)) - roundMoney(line.gross)) <= 0.01;
@@ -232,7 +232,7 @@ window.saveInvoicePaymentHistory = function(id) {
 function getInvoiceDocumentLine(fatura) {
     return fatura.documentSnapshot?.line || {
         ...getSavedInvoiceAmounts(fatura, getDBArray('isEmirleri').find(order => String(order.id) === String(fatura.orderId))),
-        description: fatura.aciklama || 'Fatura kalemi', orderNo: fatura.orderNo || ''
+        description: fatura.aciklama || 'Fatura tutarı', orderNo: fatura.orderNo || ''
     };
 }
 
@@ -263,7 +263,7 @@ window.printInvoiceDocument = function(faturaId) {
         ]), fatura.documentSnapshot?.issuer, outgoing ? 'Fatura bilgi dökümü' : 'Alış kaydı')}
         ${getPrintPartyHTML(outgoing ? 'Müşteri' : 'Tedarikçi', fatura.documentSnapshot?.customer?.adi || fatura.firma || cari?.adi,
             fatura.documentSnapshot?.customer || { ...cari, vergiNo: fatura.vergiNo || cari?.vergiNo }, referenceHTML)}
-        <div class="section-heading"><h2>Fatura Kalemleri</h2><span>${lineItems.length} kalem</span></div>
+        <div class="section-heading"><h2>Fatura İçeriği</h2><span>${lineItems.length} satır</span></div>
         ${getPrintLineItemsHTML(lineItems, 'service-lines')}
         <div class="document-footer-grid">
             <div>${outgoing ? getPrintPaymentBoxHTML(fatura.faturaNo ? `Açıklamaya ${fatura.faturaNo} yazınız.` : '') : ''}</div>
@@ -1074,7 +1074,7 @@ function renderCollections() {
             ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openCollectionReminder(${id})" aria-label="${escapeHTML(row.invoice.faturaNo)} için hatırlatma hazırla"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="5" class="finance-empty"><strong>Bu görünümde açık fatura yok.</strong>Farklı bir vade durumu veya arama deneyebilirsiniz.</td></tr>';
-    document.getElementById('collections-page-info').textContent = `${rows.length} fatura · Sayfa ${collectionsPage} / ${pages}`;
+    document.getElementById('collections-page-info').textContent = `${rows.length} fatura${pages > 1 ? ` · Sayfa ${collectionsPage} / ${pages}` : ''}`;
     document.getElementById('collections-prev').disabled = collectionsPage === 1;
     document.getElementById('collections-next').disabled = collectionsPage === pages;
 }

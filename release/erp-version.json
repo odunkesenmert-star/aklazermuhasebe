@@ -1,6 +1,6 @@
 {
-  "version": "1.14.0",
+  "version": "1.15.0",
   "releaseDate": "2026-12-25",
-  "notes": "Ekrandaki zor kelimeler sadeleşti, düzen kolaylaştı; cari sayfasından teklif, iş ve fatura açılır. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Teklif ekranı sadeleşti: toplam yazarken çıkar, indirim ve pazarlık tek satırda, üst menü Türkçe. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

@@ -43,7 +43,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lazer-audit-3-'));const handlers=new Map();let saveOptions=null;
  class FixedDate extends Date{constructor(...args){super(...(args.length?args:[2026,0,1,1,30]));}}
  class Win{constructor(){this.webContents={setWindowOpenHandler(){},on(){},session:{setPermissionRequestHandler(){}}};}loadFile(){}on(){}static fromWebContents(){return null;}}
- const electron={app:{requestSingleInstanceLock:()=>true,getPath:n=>path.join(root,n),whenReady:()=>({then:f=>f()}),on(){},getVersion:()=>'test'},BrowserWindow:Win,ipcMain:{handle:(n,f)=>handlers.set(n,f)},
+ const electron={app:{requestSingleInstanceLock:()=>true,getPath:n=>path.join(root,n),whenReady:()=>({then:f=>f()}),on(){},getVersion:()=>'test'},BrowserWindow:Win,Menu:{buildFromTemplate:t=>t,setApplicationMenu(){}},ipcMain:{handle:(n,f)=>handlers.set(n,f)},
   dialog:{showSaveDialog:async(...args)=>{saveOptions=args.at(-1);return {canceled:true};}},shell:{openExternal:async()=>{},openPath:async()=>'',showItemInFolder(){}},net:{}};
  const context={require:n=>n==='electron'?electron:n==='./backup-status'?require('../backup-status'):require(n),__dirname:path.resolve(__dirname,'..'),process,Buffer,URL,Date:FixedDate,AbortController,setTimeout,clearTimeout,console:{error(){},log(){}}};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','main.js'),'utf8'),context);

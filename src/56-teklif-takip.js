@@ -87,6 +87,7 @@ function updateQuoteFormHeading() {
     const kicker = document.getElementById('quote-form-state');
     if (!kicker) return;
     const active = getDBArray('teklifler').find(quote => quote.id === activeQuoteId);
+    document.getElementById('quote-form-title').textContent = active ? 'Teklifi Düzenle' : 'Yeni Teklif Hazırla';
     kicker.textContent = !active ? 'Yeni kayıt' : `${getQuoteDisplayNo(active)}${active.orderId ? ' · iş emrine dönüştü' : ' açık'}`;
 }
 
@@ -253,7 +254,7 @@ function getReadyItemRowHTML(item = {}) {
         <input type="text" class="form-control" data-field="name" maxlength="120" aria-label="Ürün veya hizmet adı" placeholder="Örn: Kaynaklı ayak" value="${escapeHTML(item.name || '')}">
         <select class="form-control" data-field="unit" aria-label="Birim">${QUOTE_ITEM_UNITS.map(unit => `<option value="${unit}"${unit === (item.unit || 'adet') ? ' selected' : ''}>${unit}</option>`).join('')}</select>
         <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺)" placeholder="Boşsa son fiyat" value="${escapeHTML(item.unitPrice || '')}">
-        <button type="button" class="btn btn-outline" aria-label="Kalemi sil" title="Kalemi sil" onclick="this.closest('[data-ready-item]').remove()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>`;
+        <button type="button" class="btn btn-outline" aria-label="Satırı sil" title="Satırı sil" onclick="this.closest('[data-ready-item]').remove()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>`;
 }
 
 function renderReadyItemSettings() {
@@ -263,7 +264,7 @@ function renderReadyItemSettings() {
 
 window.addReadyItemRow = function() {
     const container = document.getElementById('ready-item-rows');
-    if (container.children.length >= READY_ITEM_LIMIT) return alert(`En fazla ${READY_ITEM_LIMIT} hazır kalem ekleyebilirsiniz.`);
+    if (container.children.length >= READY_ITEM_LIMIT) return alert(`En fazla ${READY_ITEM_LIMIT} hazır iş ekleyebilirsiniz.`);
     container.insertAdjacentHTML('beforeend', getReadyItemRowHTML());
     container.lastElementChild.querySelector('input').focus();
 };
@@ -279,7 +280,7 @@ function readReadyItemSettings() {
         if (!name && !price) continue;
         const unitPrice = price ? parseTRAmount(price) : null;
         const problem = !name ? 'adını yazın' : unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0) ? 'geçerli bir fiyat yazın ya da boş bırakın' : '';
-        if (problem) { setSettingsTab('items'); alert(`Hazır kalemler, ${index + 1}. satır: ${problem}.`); return null; }
+        if (problem) { setSettingsTab('items'); alert(`Hazır İşler, ${index + 1}. satır: ${problem}.`); return null; }
         items.push({ name, unit: value('unit'), unitPrice });
     }
     const cleaned = normalizeReadyItems(items);

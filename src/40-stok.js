@@ -1082,7 +1082,7 @@ function renderSheetCuts() {
     const rows=getDBArray('sacKesimleri').filter(c=>normalizeSearchText([c.kesimNo,c.sourceCode,codeSearchText(getDBArray('stoklar').find(s=>s.id===c.stokId)),c.sourceName,c.orderNo,...c.pieces.map(p=>p.code+' '+codeSearchText(getDBArray('stoklar').find(s=>s.id===p.stockId)))].join(' ')).includes(query)).slice().reverse();
     const pages=Math.max(1,Math.ceil(rows.length/20));sheetCutPage=Math.max(1,Math.min(pages,sheetCutPage));
     body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(formatSheetSize({en:c.sourceEn,boy:c.sourceBoy,kesikEn:c.sourceKesikEn,kesikBoy:c.sourceKesikBoy}))} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(formatSheetSize(p))} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
-    document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt · Sayfa ${sheetCutPage} / ${pages}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
+    document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt${pages > 1 ? ` · Sayfa ${sheetCutPage} / ${pages}` : ''}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
 }
 
 function openOrderSheetCut(id) {
@@ -1303,7 +1303,7 @@ function updateSheetPurchaseSummary(preserveAmountInput=false) {
     const lines=readSheetPurchaseLines(),base=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(line.weight)*roundMoney(line.price)),0)),tax=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(roundMoney(line.weight)*roundMoney(line.price))*Number(line.tax)/100),0)),calculatedTotal=roundMoney(base+tax),manual=get('total-mode')==='document',parsed=manual?parseSheetPurchaseDocumentTotal(get('document-total')):calculatedTotal,total=Number.isFinite(parsed)?parsed:0,mode=get('payment'),paid=mode==='none'?0:mode==='full'?total:roundMoney(get('paid'));
     document.getElementById('sheet-purchase-document-total-label').hidden=true;
     document.getElementById('sheet-purchase-paid-label').hidden=mode!=='partial';document.getElementById('sheet-purchase-cash-label').hidden=mode==='none';
-    document.getElementById('sheet-purchase-summary').textContent=`${lines.length} kalem · ${roundMoney(lines.reduce((sum,line)=>sum+Number(line.weight||0),0))} KG · Kalem hesabı (KDV dahil): ${formatCurrency(calculatedTotal)}${manual?' · Belge toplamı: '+(Number.isFinite(parsed)?formatCurrency(total):'Tutar girin')+' · Tutar farkı: '+(Number.isFinite(parsed)?formatCurrency(roundMoney(total-calculatedTotal)):'—'):''} · Ödenecek kalan: ${manual&&!Number.isFinite(parsed)?'—':formatCurrency(total-paid)}`;
+    document.getElementById('sheet-purchase-summary').textContent=`${lines.length} çeşit sac · ${roundMoney(lines.reduce((sum,line)=>sum+Number(line.weight||0),0))} KG · Sacların toplamı (KDV dahil): ${formatCurrency(calculatedTotal)}${manual?' · Belge toplamı: '+(Number.isFinite(parsed)?formatCurrency(total):'Tutar girin')+' · Tutar farkı: '+(Number.isFinite(parsed)?formatCurrency(roundMoney(total-calculatedTotal)):'—'):''} · Ödenecek kalan: ${manual&&!Number.isFinite(parsed)?'—':formatCurrency(total-paid)}`;
     if(document.getElementById('input-islem-tipi').value==='sac_alimi'&&!preserveAmountInput)document.getElementById('input-islem-tutar').value=manual?(Number.isFinite(parsed)?String(total):get('document-total')):total||'';
 }
 
@@ -1349,7 +1349,7 @@ function prepareSheetPurchaseCandidate(input,editId='',cancel=false) {
         if(!input?.token||db.islemler.some(m=>m.sheetPurchase?.token===input.token))throw Error('Bu alım zaten kaydedildi. Cari geçmişini kontrol edin.');
         const cari=db.cariler.find(c=>String(c.id)===String(input.cariId)&&!c.isPasif&&!c.systemRole);if(!cari)throw Error('Aktif tedarikçi carisi seçin.');
         const rawLines=input.lines===undefined?[input]:input.lines;
-        if(!Array.isArray(rawLines)||rawLines.length<1||rawLines.length>100)throw Error('1 ile 100 arasında sac kalemi girin.');
+        if(!Array.isArray(rawLines)||rawLines.length<1||rawLines.length>100)throw Error('1 ile 100 arasında sac girin.');
         const lines=rawLines.map((line,index)=>validateSheetPurchaseLine(line,index));
         if(plainText(input.description).length>300)throw Error('Açıklamayı kontrol edin.');
         if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date||'')||financeDay(input.date)===null)throw Error('Geçerli alış tarihi girin.');
@@ -1415,7 +1415,7 @@ function cancelSheetPurchase(id) {
 function getSheetPurchaseLinkError(movement,database=db) {
     const p=movement?.sheetPurchase;if(!p)return 'Sac alım bilgisi eksik.';
     if(!(database.cariler||[]).some(c=>c.id===movement.cariId))return 'Sac alımının tedarikçisi bulunamadı.';
-    const lines=sheetPurchaseLines(p);if(!lines.length||lines.length>100||new Set(lines.map(line=>line.stockId)).size!==lines.length)return 'Sac alımı kalemleri eksik veya tekrarlı.';
+    const lines=sheetPurchaseLines(p);if(!lines.length||lines.length>100||new Set(lines.map(line=>line.stockId)).size!==lines.length)return 'Sac alımı satırları eksik veya tekrarlı.';
     let base=0,tax=0;
     for(const line of lines){
         const stock=(database.stoklar||[]).find(s=>s.id===line.stockId);
@@ -1432,7 +1432,7 @@ function getSheetPurchaseLinkError(movement,database=db) {
         if(!movement.reversedBy&&(stock.purchaseVoided||stock.isPasif))return 'Sac alımının stok kartı pasif.';
     }
     const calculatedTotal=roundMoney(base+tax),mode=p.totalMode||'calculated',adjustment=p.totalAdjustment??0;
-    if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Kalem hesabı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
+    if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Sacların toplamı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
     if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı uyuşmuyor.';
     if(p.paid>0){
         const payment=(database.islemler||[]).find(m=>m.id===p.paymentId),cash=(database.kasaHareketleri||[]).find(m=>m.id===p.cashMovementId);
@@ -1447,11 +1447,11 @@ function sheetPurchaseLines(purchase) { return Array.isArray(purchase.lines)?pur
 
 function validateSheetPurchaseLine(line,index=0) {
     const quantity=Number(line.quantity),weight=roundMoney(line.weight),price=roundMoney(line.price),mm=Number(line.mm),en=Number(line.en),boy=Number(line.boy),tax=Number(line.tax),material=plainText(line.material);
-    if(!thicknessCodeKey(line.mm)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||![mm,en,boy,Number(line.weight),Number(line.price)].every(n=>Number.isFinite(n)&&n>0)||weight<=0||price<=0)throw Error(`${index+1}. kalem: Geçerli ölçüler, tam plaka adedi, KG ve KG alış fiyatı girin.`);
-    if(![0,20].includes(tax))throw Error(`${index+1}. kalem: KDV %0 veya %20 olmalıdır.`);
-    if(!material||material.length>120)throw Error(`${index+1}. kalem: Sac cinsini girin.`);
+    if(!thicknessCodeKey(line.mm)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||![mm,en,boy,Number(line.weight),Number(line.price)].every(n=>Number.isFinite(n)&&n>0)||weight<=0||price<=0)throw Error(`${index+1}. sac: Geçerli ölçüler, tam plaka adedi, KG ve KG alış fiyatı girin.`);
+    if(![0,20].includes(tax))throw Error(`${index+1}. sac: KDV %0 veya %20 olmalıdır.`);
+    if(!material||material.length>120)throw Error(`${index+1}. sac: Sac cinsini girin.`);
     const base=roundMoney(weight*price),taxAmount=roundMoney(base*tax/100),total=roundMoney(base+taxAmount);
-    if(!Number.isFinite(total)||total<=0||total>1e12)throw Error(`${index+1}. kalem: Alış tutarı geçersiz.`);
+    if(!Number.isFinite(total)||total<=0||total>1e12)throw Error(`${index+1}. sac: Alış tutarı geçersiz.`);
     return {material,quantity,weight,price,mm,en,boy,tax,base,taxAmount,total,weightBasis:line.weightBasis==='estimate'?'estimate':'manual'};
 }
 
@@ -1463,16 +1463,16 @@ function readSheetPurchaseLines() {
 }
 
 function addSheetPurchaseLine(values={}) {
-    const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac kalemi eklenebilir.');
+    const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac eklenebilir.');
     const row=document.createElement('section');row.className='sheet-purchase-line';row.dataset.stockId=values.stockId || '';
     const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}" oninput="${key==='weight'?"this.dataset.basis='manual';":''}updateSheetPurchaseSummary()"></label>`;
-    row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu kalemin toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
+    row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu sacın toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
     const first=readSheetPurchaseLines()[0];
     for(const key of ['material','mm','en','boy','quantity','weight','price','tax'])row.querySelector(`[data-field="${key}"]`).value=values[key]??(key==='quantity'?1:['material','en','boy','price','tax'].includes(key)?first[key]:'');
     row.querySelector('[data-field="weight"]').dataset.basis=values.weightBasis||'manual';container.append(row);renumberSheetPurchaseLines();updateSheetPurchaseSummary();
 }
 
-function renumberSheetPurchaseLines() {document.querySelectorAll('#sheet-purchase-lines .sheet-purchase-line').forEach((row,index)=>row.querySelector('.sheet-purchase-line-heading strong').textContent=`${index+1}. Sac kalemi`);}
+function renumberSheetPurchaseLines() {document.querySelectorAll('#sheet-purchase-lines .sheet-purchase-line').forEach((row,index)=>row.querySelector('.sheet-purchase-line-heading strong').textContent=`${index+1}. Sac`);}
 
 // Accept Turkish thousands/decimal notation without treating 47.287 as 47 TL.
 function parseSheetPurchaseDocumentTotal(value) {

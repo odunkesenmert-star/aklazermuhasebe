@@ -526,7 +526,7 @@ function printAccountStatement(cariId) {
         const detailParts = [
             line.type,
             line.taxRate === null ? '' : `KDV ${formatPercentLabel(line.taxRate)}`,
-            line.discountAmount ? `İskonto ${formatPercentLabel(line.discountPercent)} (-${formatCurrency(line.discountAmount)})` : ''
+            line.discountAmount ? `İndirim ${formatPercentLabel(line.discountPercent)} (-${formatCurrency(line.discountAmount)})` : ''
         ].filter(Boolean);
         return `
         <tr class="${line.id === 'opening-balance' ? 'statement-opening' : ''}">
@@ -577,7 +577,7 @@ function printAccountStatement(cariId) {
         </table>
         <div class="reconciliation">
             <div class="facts-title">Mutabakat</div>
-            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kalemleri 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
+            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kayıtları 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
         </div>
         ${getPrintApprovalHTML([
             { label: getCompanyName(), text: 'Ekstreyi düzenleyen', left: 'Kaşe / İmza', right: statementDate },
@@ -662,7 +662,7 @@ function printOrderStatement(orderId) {
             ['Teslim süresi', printableText(order.teslimSuresi)],
             ['Planlanan teslim', normalizeOrderDueDate(order.terminTarihi)]
         ]))}
-        <div class="section-heading"><h2>İş Kalemleri</h2><span>${lineItems.length} kalem</span></div>
+        <div class="section-heading"><h2>Yapılan İşler</h2><span>${lineItems.length} satır</span></div>
         ${getPrintLineItemsHTML(lineItems, 'service-lines')}
         <div class="document-footer-grid">
             <div>${getPrintPaymentBoxHTML(order.orderNo ? `Açıklamaya ${order.orderNo} yazınız.` : '')}</div>
@@ -1738,7 +1738,7 @@ window.openCariDetay = function(id) {
             tarih: quote.tarih || 'Tarihsiz',
             tarihObj: parseTRDate(quote.tarih),
             tip: `Teklif - ${quote.durum || 'Beklemede'}`,
-            aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İskonto %${quote.discountPercent || 0}`,
+            aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İndirim %${quote.discountPercent || 0}`,
             // A quote never changes the balance: show its amount for reference, not as a (+) debit.
             tutar: 0,
             bilgiTutar: Number(quote.total) || 0,

@@ -416,7 +416,7 @@ setTimeout(() => {
     assert(!statementText.includes('<div class=\"label\">Durum</div>') && !statementText.includes('<strong>Alacaklı</strong>'), "Statement removes the extra status box.");
     assert(statementText.includes('KDV %20'), "Statement keeps the VAT rate alongside the related description.");
     assert(!statementText.includes('KDV %20:') && !statementText.includes('Ekstre Bilgisi'), "Statement keeps row VAT details rate-only and removes the explanatory note.");
-    assert(statementText.includes('İskonto %7,76') && statementText.includes('1.000,00'), "Statement keeps discount detail alongside the related description.");
+    assert(statementText.includes('İndirim %7,76') && statementText.includes('1.000,00'), "Statement keeps discount detail alongside the related description.");
     assert(statementText.includes('GENEL TOPLAM (DEVİR DAHİL)') && statementText.includes('27.972,00'), "Statement summarizes total debt from the printed ledger.");
     assert(statementText.includes('22.06.2026 10:15') && statementText.includes('Banka havalesi'), "Statement prints dated collection rows in the ledger.");
     assert(statementText.includes('EFT ödemesi') && statementText.includes('7.500,00') && statementText.includes('20.472,00'), "Statement summarizes customer collections and remaining balance from the printed rows.");
@@ -443,7 +443,7 @@ setTimeout(() => {
     const orderText = orderFrame?.srcdoc || '';
     assert(orderText.includes('İş Emri Dökümü'), "Selected work order print opens the detailed work-order document.");
     assert(orderText.includes('İkinci kesim işi'), "Work-order document includes the selected work description.");
-    assert(orderText.includes('İskonto (%7,76)') && orderText.includes('%7,76'), "Work-order document shows the discount rate.");
+    assert(orderText.includes('İndirim (%7,76)') && orderText.includes('%7,76'), "Work-order document shows the discount rate.");
     assert(orderText.includes('KDV (%20)') && orderText.includes('%20'), "Work-order document shows the VAT rate.");
     assert(orderText.includes('Genel Toplam') && orderText.includes('14.272,00'), "Work-order document summarizes the selected order total.");
     assert(!orderText.includes('<th>Durum</th>'), "Work-order document does not fall back to the generic status list.");

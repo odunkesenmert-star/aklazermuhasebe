@@ -1177,8 +1177,8 @@ function applyWorkspacePreferences() {
     const densityButton = document.getElementById('workspace-density');
     if (densityButton) {
         densityButton.setAttribute('aria-pressed', String(compact));
-        densityButton.setAttribute('aria-label', compact ? 'Tablo satırları sık; rahat görünüme geç' : 'Tablo satırları rahat; sık görünüme geç');
-        densityButton.querySelector('span').textContent = compact ? 'Sık' : 'Rahat';
+        densityButton.setAttribute('aria-label', compact ? 'Tablo satırları sık; geniş satıra geç' : 'Tablo satırları geniş; sık satıra geç');
+        densityButton.querySelector('span').textContent = compact ? 'Sık satır' : 'Geniş satır';
     }
 }
 

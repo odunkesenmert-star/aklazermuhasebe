@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const project = path.resolve(__dirname, '..');
 
 function launch(hasLock) {
+    let menu = [];
     const events = new Map(), handlers = new Map(), windows = [];
     let quitCount = 0;
     class Window {
@@ -24,12 +25,17 @@ function launch(hasLock) {
     const electron = {
         app: {requestSingleInstanceLock:()=>hasLock, quit:()=>quitCount++, isReady:()=>true,
             whenReady:()=>({then:fn=>fn()}), on:(name, callback)=>events.set(name, callback)},
-        BrowserWindow:Window, ipcMain:{handle:(name, callback)=>handlers.set(name, callback)}, dialog:{}, shell:{}, net:{}
+        BrowserWindow:Window, Menu:{buildFromTemplate:t=>t,setApplicationMenu:t=>{menu=t;}}, ipcMain:{handle:(name, callback)=>handlers.set(name, callback)}, dialog:{}, shell:{}, net:{}
     };
     vm.runInNewContext(fs.readFileSync(path.join(project,'main.js'),'utf8'), {
         require:name=>name==='electron'?electron:name==='./backup-status'?require('../backup-status'):require(name),
         __dirname:project, process, Buffer, URL, AbortController, setTimeout, clearTimeout, console
     });
+    if (hasLock) {
+        const labels = [...menu].flatMap(top => [top.label, ...top.submenu.map(item => item.label)]);
+        assert(!labels.some(label => /^(File|Edit|View|Window|Reload)/.test(label || '')) && labels.includes('Kopyala'), 'Üst menü Türkçe');
+        assert(![...menu].some(top => [...top.submenu].some(item => /reload/i.test(item.role || ''))), 'Yarım kalan formu silecek yenileme menüde yok');
+    }
     return {events, handlers, windows, quitCount};
 }
 

@@ -251,13 +251,19 @@ function prepareMoneyInput(element) {
     element.autocomplete = 'off';
 }
 
+// Quote lines are read with parseTRAmount, so they can show the comma people write; other money boxes need the plain number.
+function formatMoneyInput(value) {
+    return typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '');
+}
+
 function normalizeMoneyInput(element) {
     if (!isMoneyInput(element)) return;
     const raw = element.value.trim();
     if (!raw) return;
     const parsed = parseTRAmount(raw);
     if (!Number.isFinite(parsed)) return;
-    const normalized = String(roundMoney(parsed));
+    const amount = roundMoney(parsed);
+    const normalized = element.closest('.quote-item') || element.id === 'quote-agreed-total' ? formatMoneyInput(amount) : String(amount);
     if (normalized === raw) return;
     element.value = normalized;
     // Live totals listen to "input"; the field's own change handler runs after this capture listener.
@@ -2272,7 +2278,7 @@ function getPrintTotalsHTML(amounts, label = 'Tutar özeti', options = {}) {
     const discountRate = amounts.discountPercent == null ? '' : ` (${formatPercentLabel(amounts.discountPercent)})`;
     const taxRate = amounts.taxRate == null ? '' : ` (${formatPercentLabel(amounts.taxRate)})`;
     return `<div class="totals-block"><table class="totals-panel" aria-label="${escapeHTML(label)}"><tbody>
-        ${hasDiscount ? `<tr class="discount-row"><td>${escapeHTML(`İskonto${discountRate}`)}</td><td>−${escapeHTML(formatCurrency(amounts.discountAmount))}</td></tr>` : ''}
+        ${hasDiscount ? `<tr class="discount-row"><td>${escapeHTML(`İndirim${discountRate}`)}</td><td>−${escapeHTML(formatCurrency(amounts.discountAmount))}</td></tr>` : ''}
         <tr><td>Ara Toplam</td><td>${escapeHTML(formatCurrency(amounts.subTotal || 0))}</td></tr>
         <tr><td>${escapeHTML(`KDV${taxRate}`)}</td><td>${escapeHTML(formatCurrency(amounts.tax || 0))}</td></tr>
         <tr class="total-row"><td>Genel Toplam</td><td>${escapeHTML(formatCurrency(amounts.total || 0))}</td></tr>
@@ -2286,7 +2292,7 @@ function formatPrintQuantity(value) {
 
 // Line table shared by quotes, work orders, invoices and sales: # | description | quantity | unit price | amount.
 function getPrintLineItemsHTML(items, className = '', { prices = true, amountNote = '(KDV hariç)' } = {}) {
-    return `<table class="doc-lines ${className}" aria-label="Belge kalemleri">
+    return `<table class="doc-lines ${className}" aria-label="Belge satırları">
         <thead><tr><th scope="col">#</th><th scope="col">Açıklama</th><th scope="col" class="text-right">Miktar</th>${prices ? `<th scope="col" class="text-right">Birim Fiyat</th><th scope="col" class="text-right">Tutar${amountNote ? ` <span class="column-unit">${escapeHTML(amountNote)}</span>` : ''}</th>` : ''}</tr></thead>
         <tbody>${items.map((item, index) => `<tr>
             <td class="line-index">${String(index + 1).padStart(2, '0')}</td>
@@ -2876,6 +2882,9 @@ window.handleHighVolumeSearch = function(scope) {
 
 function formatListPagination(page, totalPages, totalRecords, pageSize) {
     const total = Math.max(0, Number(totalRecords) || 0);
+    // An empty list already says so itself, and a list that fits on one page needs no page numbers.
+    if (!total) return '';
+    if (totalPages <= 1) return `${total} kayıt`;
     const current = Math.max(1, Number(page) || 1);
     const start = total ? ((current - 1) * pageSize) + 1 : 0;
     const end = total ? Math.min(current * pageSize, total) : 0;
@@ -2916,7 +2925,7 @@ function createListPaginationBar(scope, tbodyId) {
     const bar = document.createElement('div');
     bar.className = 'flex-between align-center mt-3 pagination-bar';
     bar.innerHTML = `
-        <span id="${scope}-page-info">0–0 / 0 kayıt · Sayfa 1/1</span>
+        <span id="${scope}-page-info"></span>
         <div class="pagination-actions">
             <button type="button" class="btn btn-outline" id="btn-${scope}-prev" aria-label="Önceki sayfa">&laquo; Önceki</button>
             <button type="button" class="btn btn-outline" id="btn-${scope}-next" aria-label="Sonraki sayfa">Sonraki &raquo;</button>
@@ -2985,7 +2994,7 @@ function enhanceHighVolumeListControls() {
         const bar = document.createElement('div');
         bar.className = 'flex-between align-center mt-3 pagination-bar quote-history-pagination';
         bar.innerHTML = `
-            <span id="quotes-page-info">0–0 / 0 kayıt · Sayfa 1/1</span>
+            <span id="quotes-page-info"></span>
             <div class="pagination-actions">
                 <button type="button" class="btn btn-outline" id="btn-quotes-prev">&laquo; Önceki</button>
                 <button type="button" class="btn btn-outline" id="btn-quotes-next">Sonraki &raquo;</button>
@@ -4225,7 +4234,7 @@ function printAccountStatement(cariId) {
         const detailParts = [
             line.type,
             line.taxRate === null ? '' : `KDV ${formatPercentLabel(line.taxRate)}`,
-            line.discountAmount ? `İskonto ${formatPercentLabel(line.discountPercent)} (-${formatCurrency(line.discountAmount)})` : ''
+            line.discountAmount ? `İndirim ${formatPercentLabel(line.discountPercent)} (-${formatCurrency(line.discountAmount)})` : ''
         ].filter(Boolean);
         return `
         <tr class="${line.id === 'opening-balance' ? 'statement-opening' : ''}">
@@ -4276,7 +4285,7 @@ function printAccountStatement(cariId) {
         </table>
         <div class="reconciliation">
             <div class="facts-title">Mutabakat</div>
-            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kalemleri 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
+            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kayıtları 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
         </div>
         ${getPrintApprovalHTML([
             { label: getCompanyName(), text: 'Ekstreyi düzenleyen', left: 'Kaşe / İmza', right: statementDate },
@@ -4361,7 +4370,7 @@ function printOrderStatement(orderId) {
             ['Teslim süresi', printableText(order.teslimSuresi)],
             ['Planlanan teslim', normalizeOrderDueDate(order.terminTarihi)]
         ]))}
-        <div class="section-heading"><h2>İş Kalemleri</h2><span>${lineItems.length} kalem</span></div>
+        <div class="section-heading"><h2>Yapılan İşler</h2><span>${lineItems.length} satır</span></div>
         ${getPrintLineItemsHTML(lineItems, 'service-lines')}
         <div class="document-footer-grid">
             <div>${getPrintPaymentBoxHTML(order.orderNo ? `Açıklamaya ${order.orderNo} yazınız.` : '')}</div>
@@ -5437,7 +5446,7 @@ window.openCariDetay = function(id) {
             tarih: quote.tarih || 'Tarihsiz',
             tarihObj: parseTRDate(quote.tarih),
             tip: `Teklif - ${quote.durum || 'Beklemede'}`,
-            aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İskonto %${quote.discountPercent || 0}`,
+            aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İndirim %${quote.discountPercent || 0}`,
             // A quote never changes the balance: show its amount for reference, not as a (+) debit.
             tutar: 0,
             bilgiTutar: Number(quote.total) || 0,
@@ -6648,7 +6657,7 @@ function renderSheetCuts() {
     const rows=getDBArray('sacKesimleri').filter(c=>normalizeSearchText([c.kesimNo,c.sourceCode,codeSearchText(getDBArray('stoklar').find(s=>s.id===c.stokId)),c.sourceName,c.orderNo,...c.pieces.map(p=>p.code+' '+codeSearchText(getDBArray('stoklar').find(s=>s.id===p.stockId)))].join(' ')).includes(query)).slice().reverse();
     const pages=Math.max(1,Math.ceil(rows.length/20));sheetCutPage=Math.max(1,Math.min(pages,sheetCutPage));
     body.innerHTML=rows.slice((sheetCutPage-1)*20,sheetCutPage*20).map(c=>`<tr><td><strong>${escapeHTML(c.kesimNo)}</strong><br>${escapeHTML(c.tarih)}${c.note?'<br>'+escapeHTML(c.note):''}</td><td>${escapeHTML(getStockDisplayCode(getDBArray('stoklar').find(s=>s.id===c.stokId) || {kodu:c.sourceCode,originCutId:c.sourcePartNo,partNo:c.sourcePartNo}))} · ${escapeHTML(c.sourceName)}<br>${escapeHTML(c.quantity)} adet · ${escapeHTML(formatSheetSize({en:c.sourceEn,boy:c.sourceBoy,kesikEn:c.sourceKesikEn,kesikBoy:c.sourceKesikBoy}))} mm${c.orderNo?'<br>'+escapeHTML(c.orderNo):''}</td><td>${c.pieces.map(p=>{const stock=getDBArray('stoklar').find(s=>s.id===p.stockId);return `${escapeHTML(getStockDisplayCode(stock || {kodu:p.code,originCutId:p.partNo,partNo:p.partNo}))} · ${escapeHTML(formatSheetSize(p))} mm · ${escapeHTML(p.quantity)} adet <small>(şu an ${stock?.cutVoided?0:stock?.miktar??'—'} adet)</small>`;}).join('<br>')||'Kalan parça yok'}${c.scrapKg?'<br>Hurda: '+escapeHTML(c.scrapKg)+' KG':''}</td><td>${c.status==='active'?`<span class="badge success">Kayıtlı</span><br><button type="button" class="btn btn-outline" onclick="undoSheetCut(${c.id})">Geri Al</button>`:'Geri alındı'}</td></tr>`).join('')||'<tr><td colspan="4" class="finance-empty">Henüz kesim kaydı yok. Kesim / Kalan Parça ile başlayın.</td></tr>';
-    document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt · Sayfa ${sheetCutPage} / ${pages}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
+    document.getElementById('sheet-cut-page').textContent=`${rows.length} kayıt${pages > 1 ? ` · Sayfa ${sheetCutPage} / ${pages}` : ''}`;document.getElementById('sheet-cut-prev').disabled=sheetCutPage===1;document.getElementById('sheet-cut-next').disabled=sheetCutPage===pages;
 }
 
 function openOrderSheetCut(id) {
@@ -6869,7 +6878,7 @@ function updateSheetPurchaseSummary(preserveAmountInput=false) {
     const lines=readSheetPurchaseLines(),base=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(line.weight)*roundMoney(line.price)),0)),tax=roundMoney(lines.reduce((sum,line)=>sum+roundMoney(roundMoney(roundMoney(line.weight)*roundMoney(line.price))*Number(line.tax)/100),0)),calculatedTotal=roundMoney(base+tax),manual=get('total-mode')==='document',parsed=manual?parseSheetPurchaseDocumentTotal(get('document-total')):calculatedTotal,total=Number.isFinite(parsed)?parsed:0,mode=get('payment'),paid=mode==='none'?0:mode==='full'?total:roundMoney(get('paid'));
     document.getElementById('sheet-purchase-document-total-label').hidden=true;
     document.getElementById('sheet-purchase-paid-label').hidden=mode!=='partial';document.getElementById('sheet-purchase-cash-label').hidden=mode==='none';
-    document.getElementById('sheet-purchase-summary').textContent=`${lines.length} kalem · ${roundMoney(lines.reduce((sum,line)=>sum+Number(line.weight||0),0))} KG · Kalem hesabı (KDV dahil): ${formatCurrency(calculatedTotal)}${manual?' · Belge toplamı: '+(Number.isFinite(parsed)?formatCurrency(total):'Tutar girin')+' · Tutar farkı: '+(Number.isFinite(parsed)?formatCurrency(roundMoney(total-calculatedTotal)):'—'):''} · Ödenecek kalan: ${manual&&!Number.isFinite(parsed)?'—':formatCurrency(total-paid)}`;
+    document.getElementById('sheet-purchase-summary').textContent=`${lines.length} çeşit sac · ${roundMoney(lines.reduce((sum,line)=>sum+Number(line.weight||0),0))} KG · Sacların toplamı (KDV dahil): ${formatCurrency(calculatedTotal)}${manual?' · Belge toplamı: '+(Number.isFinite(parsed)?formatCurrency(total):'Tutar girin')+' · Tutar farkı: '+(Number.isFinite(parsed)?formatCurrency(roundMoney(total-calculatedTotal)):'—'):''} · Ödenecek kalan: ${manual&&!Number.isFinite(parsed)?'—':formatCurrency(total-paid)}`;
     if(document.getElementById('input-islem-tipi').value==='sac_alimi'&&!preserveAmountInput)document.getElementById('input-islem-tutar').value=manual?(Number.isFinite(parsed)?String(total):get('document-total')):total||'';
 }
 
@@ -6915,7 +6924,7 @@ function prepareSheetPurchaseCandidate(input,editId='',cancel=false) {
         if(!input?.token||db.islemler.some(m=>m.sheetPurchase?.token===input.token))throw Error('Bu alım zaten kaydedildi. Cari geçmişini kontrol edin.');
         const cari=db.cariler.find(c=>String(c.id)===String(input.cariId)&&!c.isPasif&&!c.systemRole);if(!cari)throw Error('Aktif tedarikçi carisi seçin.');
         const rawLines=input.lines===undefined?[input]:input.lines;
-        if(!Array.isArray(rawLines)||rawLines.length<1||rawLines.length>100)throw Error('1 ile 100 arasında sac kalemi girin.');
+        if(!Array.isArray(rawLines)||rawLines.length<1||rawLines.length>100)throw Error('1 ile 100 arasında sac girin.');
         const lines=rawLines.map((line,index)=>validateSheetPurchaseLine(line,index));
         if(plainText(input.description).length>300)throw Error('Açıklamayı kontrol edin.');
         if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date||'')||financeDay(input.date)===null)throw Error('Geçerli alış tarihi girin.');
@@ -6981,7 +6990,7 @@ function cancelSheetPurchase(id) {
 function getSheetPurchaseLinkError(movement,database=db) {
     const p=movement?.sheetPurchase;if(!p)return 'Sac alım bilgisi eksik.';
     if(!(database.cariler||[]).some(c=>c.id===movement.cariId))return 'Sac alımının tedarikçisi bulunamadı.';
-    const lines=sheetPurchaseLines(p);if(!lines.length||lines.length>100||new Set(lines.map(line=>line.stockId)).size!==lines.length)return 'Sac alımı kalemleri eksik veya tekrarlı.';
+    const lines=sheetPurchaseLines(p);if(!lines.length||lines.length>100||new Set(lines.map(line=>line.stockId)).size!==lines.length)return 'Sac alımı satırları eksik veya tekrarlı.';
     let base=0,tax=0;
     for(const line of lines){
         const stock=(database.stoklar||[]).find(s=>s.id===line.stockId);
@@ -6998,7 +7007,7 @@ function getSheetPurchaseLinkError(movement,database=db) {
         if(!movement.reversedBy&&(stock.purchaseVoided||stock.isPasif))return 'Sac alımının stok kartı pasif.';
     }
     const calculatedTotal=roundMoney(base+tax),mode=p.totalMode||'calculated',adjustment=p.totalAdjustment??0;
-    if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Kalem hesabı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
+    if(!['calculated','document'].includes(mode)||!Number.isFinite(adjustment)||!Number.isFinite(p.total)||p.total<=0||p.total>1e12||(p.calculatedTotal!==undefined&&p.calculatedTotal!==calculatedTotal)||(mode==='calculated'&&adjustment!==0)||(mode==='document'&&p.documentTotal!==p.total)||p.base!==base||p.taxAmount!==tax||p.total!==roundMoney(calculatedTotal+adjustment)||movement.tutar!==p.total||movement.bakiyeDegisimi!==-p.total)return 'Sacların toplamı, belge tutarı farkı ve cari toplamı eşleşmiyor.';
     if(!Number.isFinite(p.paid)||p.paid<0||p.paid>p.total||!['none','partial','full'].includes(p.payment)||(p.payment==='none'&&p.paid!==0)||(p.payment==='full'&&p.paid!==p.total)||(p.payment==='partial'&&(p.paid<=0||p.paid>=p.total)))return 'Sac alımının ödeme tutarı uyuşmuyor.';
     if(p.paid>0){
         const payment=(database.islemler||[]).find(m=>m.id===p.paymentId),cash=(database.kasaHareketleri||[]).find(m=>m.id===p.cashMovementId);
@@ -7013,11 +7022,11 @@ function sheetPurchaseLines(purchase) { return Array.isArray(purchase.lines)?pur
 
 function validateSheetPurchaseLine(line,index=0) {
     const quantity=Number(line.quantity),weight=roundMoney(line.weight),price=roundMoney(line.price),mm=Number(line.mm),en=Number(line.en),boy=Number(line.boy),tax=Number(line.tax),material=plainText(line.material);
-    if(!thicknessCodeKey(line.mm)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||![mm,en,boy,Number(line.weight),Number(line.price)].every(n=>Number.isFinite(n)&&n>0)||weight<=0||price<=0)throw Error(`${index+1}. kalem: Geçerli ölçüler, tam plaka adedi, KG ve KG alış fiyatı girin.`);
-    if(![0,20].includes(tax))throw Error(`${index+1}. kalem: KDV %0 veya %20 olmalıdır.`);
-    if(!material||material.length>120)throw Error(`${index+1}. kalem: Sac cinsini girin.`);
+    if(!thicknessCodeKey(line.mm)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||![mm,en,boy,Number(line.weight),Number(line.price)].every(n=>Number.isFinite(n)&&n>0)||weight<=0||price<=0)throw Error(`${index+1}. sac: Geçerli ölçüler, tam plaka adedi, KG ve KG alış fiyatı girin.`);
+    if(![0,20].includes(tax))throw Error(`${index+1}. sac: KDV %0 veya %20 olmalıdır.`);
+    if(!material||material.length>120)throw Error(`${index+1}. sac: Sac cinsini girin.`);
     const base=roundMoney(weight*price),taxAmount=roundMoney(base*tax/100),total=roundMoney(base+taxAmount);
-    if(!Number.isFinite(total)||total<=0||total>1e12)throw Error(`${index+1}. kalem: Alış tutarı geçersiz.`);
+    if(!Number.isFinite(total)||total<=0||total>1e12)throw Error(`${index+1}. sac: Alış tutarı geçersiz.`);
     return {material,quantity,weight,price,mm,en,boy,tax,base,taxAmount,total,weightBasis:line.weightBasis==='estimate'?'estimate':'manual'};
 }
 
@@ -7029,16 +7038,16 @@ function readSheetPurchaseLines() {
 }
 
 function addSheetPurchaseLine(values={}) {
-    const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac kalemi eklenebilir.');
+    const container=document.getElementById('sheet-purchase-lines');if(container.children.length>=100)return alert('En fazla 100 sac eklenebilir.');
     const row=document.createElement('section');row.className='sheet-purchase-line';row.dataset.stockId=values.stockId || '';
     const input=(key,label,placeholder='',wide=false)=>`<label class="${wide?'quick-sale-wide':''}">${label}<input data-field="${key}" class="form-control" ${key==='material'?'maxlength="120"':'type="number" min="0.01" step="'+(key==='quantity'?'1':'any')+'"'} placeholder="${placeholder}" oninput="${key==='weight'?"this.dataset.basis='manual';":''}updateSheetPurchaseSummary()"></label>`;
-    row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu kalemin toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
+    row.innerHTML=`<p class="stock-code-hint" aria-live="polite"></p><div class="sheet-purchase-line-heading"><strong></strong><button type="button" class="btn btn-outline" onclick="this.closest('.sheet-purchase-line').remove();renumberSheetPurchaseLines();updateSheetPurchaseSummary()" aria-label="Bu sac kalemini kaldır">Kalemi kaldır</button></div><div class="quick-sale-fields">${input('material','Sac cinsi / kalite','ST37',true)}${input('mm','Kalınlık (mm)')}${input('quantity','Plaka adedi')}${input('en','En (mm)','1500')}${input('boy','Boy (mm)','3000')}${input('weight','Bu sacın toplam ağırlığı (KG)')}${input('price','KG alış fiyatı (₺, KDV hariç)')}<label>KDV<select data-field="tax" class="form-control" onchange="updateSheetPurchaseSummary()"><option value="0">%0</option><option value="20">%20</option></select></label></div><button type="button" class="btn btn-outline" onclick="calculateSheetPurchaseWeight(this)">Bu kalemin tahmini KG değerini hesapla</button>`;
     const first=readSheetPurchaseLines()[0];
     for(const key of ['material','mm','en','boy','quantity','weight','price','tax'])row.querySelector(`[data-field="${key}"]`).value=values[key]??(key==='quantity'?1:['material','en','boy','price','tax'].includes(key)?first[key]:'');
     row.querySelector('[data-field="weight"]').dataset.basis=values.weightBasis||'manual';container.append(row);renumberSheetPurchaseLines();updateSheetPurchaseSummary();
 }
 
-function renumberSheetPurchaseLines() {document.querySelectorAll('#sheet-purchase-lines .sheet-purchase-line').forEach((row,index)=>row.querySelector('.sheet-purchase-line-heading strong').textContent=`${index+1}. Sac kalemi`);}
+function renumberSheetPurchaseLines() {document.querySelectorAll('#sheet-purchase-lines .sheet-purchase-line').forEach((row,index)=>row.querySelector('.sheet-purchase-line-heading strong').textContent=`${index+1}. Sac`);}
 
 // Accept Turkish thousands/decimal notation without treating 47.287 as 47 TL.
 function parseSheetPurchaseDocumentTotal(value) {
@@ -7166,11 +7175,11 @@ const QUOTE_OPERATION_TYPES = Object.freeze({
         operationSummaryHidden: true
     }),
     kalemli: Object.freeze({
-        label: 'Kalemli Teklif',
-        shortLabel: 'Kalemli',
+        label: 'Satır Satır Teklif',
+        shortLabel: 'Satırlı',
         badgeClass: 'primary',
         pricing: 'items',
-        summaryLabel: 'İşçilik ve Hizmet:',
+        summaryLabel: 'İşler:',
         descriptionPlaceholder: 'Örn: Konveyör şase işleri (boş bırakılabilir)',
         materialHidden: true
     }),
@@ -7933,7 +7942,7 @@ function checkQuoteCommonFields({ customerId, discountPercent, taxRate, gecerlil
     if (!customerId) return reject('Lütfen müşteri seçin!');
     const cari = customerId === 'internal' ? null : db.cariler.find(c => c.id == customerId);
     if (customerId !== 'internal' && !cari) return reject('Seçilen cari bulunamadı. Cari listesini yenileyip tekrar deneyin.');
-    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) return reject('İskonto oranı %0 ile %100 arasında olmalıdır.');
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) return reject('İndirim oranı %0 ile %100 arasında olmalıdır.');
     if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) return reject('KDV oranı %0 ile %100 arasında olmalıdır.');
     if (!Number.isSafeInteger(gecerlilikGun) || gecerlilikGun < 1 || gecerlilikGun > 365) return reject('Teklif geçerlilik süresi 1 ile 365 gün arasında olmalıdır.');
     if (ozelKosullar.length > 8 || ozelKosullar.some(item => item.length > 220)) return reject('Teklife özel en fazla 8 koşul girin; her koşul en fazla 220 karakter olabilir.');
@@ -7986,7 +7995,7 @@ function getQuoteData() {
         return null;
     }
     if (discountPercent < 0 || discountPercent > 100) {
-        alert('İskonto oranı %0 ile %100 arasında olmalıdır.');
+        alert('İndirim oranı %0 ile %100 arasında olmalıdır.');
         return null;
     }
     if (taxRate < 0 || taxRate > 100) {
@@ -8106,7 +8115,7 @@ function getQuoteData() {
         return null;
     }
     if (total <= 0) {
-        alert('İskonto sonrası teklif toplamı sıfırdan büyük olmalıdır.');
+        alert('İndirimden sonra teklif toplamı sıfırdan büyük olmalıdır.');
         return null;
     }
     // Beyond this kuruş precision is no longer reliable; a total this large is a typing slip.
@@ -8190,8 +8199,8 @@ function printQuoteDocument(quoteData) {
             ['Birim fiyatlar', 'KDV hariç, TL']
         ]))}
         <div class="section-heading">
-            <h2>Teklif Kalemleri</h2>
-            <span>${lineItems.length} kalem</span>
+            <h2>Teklif İçeriği</h2>
+            <span>${lineItems.length} satır</span>
         </div>
         ${getPrintLineItemsHTML(lineItems, 'quote-lines')}
         <div class="document-footer-grid quote-footer">
@@ -8332,7 +8341,7 @@ function renderQuoteHistory() {
                 <span class="text-primary" style="font-weight:bold;">${formatCurrency(q.total)}</span>
                 <span>
                     <span class="badge ${q.durum === 'Onaylandı' ? 'success' : (q.durum === 'Reddedildi' ? 'alert' : 'warning')}" style="font-size:12px;">${escapeHTML(q.durum || 'Beklemede')}</span>
-                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:12px;">%${q.discountPercent} İndirim</span>` : ''}
+                    ${q.discountPercent > 0 ? `<span class="badge warning" style="font-size:12px;">${formatPercentLabel(q.discountPercent)} İndirim</span>` : ''}
                 </span>
             </div>
         </div>
@@ -8358,7 +8367,7 @@ window.showQuoteDetail = function(id) {
             label: line.name,
             value: escapeHTML(`${line.unit === 'sabit' ? '' : `${formatPrintQuantity(line.quantity)} ${line.unit} × ${formatCurrency(line.unitPrice)} = `}${formatCurrency(line.amount)}${line.stokId ? ` · stoktan ${formatPrintQuantity(line.stockQuantity)} ${line.stockField === 'kg' ? 'KG' : 'plaka'}` : ''}${line.mode === 'cost' ? ` · maliyet ${formatCurrency(line.unitCost)}` : ''}`)
         })));
-        if (Number(q.agreedTotal) > 0) detailItems.push({ label: 'Anlaşılan toplam', value: formatCurrency(q.agreedTotal) });
+        if (Number(q.agreedTotal) > 0) detailItems.push({ label: 'Anlaşılan tutar', value: formatCurrency(q.agreedTotal) });
     } else if (machineLines.length) {
         // Machine lines replace the material amount; values are escaped because they render as HTML.
         detailItems.splice(1, 1, ...machineLines.map(line => ({
@@ -8366,7 +8375,7 @@ window.showQuoteDetail = function(id) {
             value: escapeHTML(`${formatPrintQuantity(line.quantity)} adet × ${formatCurrency(line.unitPrice)} = ${formatCurrency(line.amount)}${line.mode === 'cost' ? ` · maliyet ${formatCurrency(line.unitCost)}` : ''}`)
         })));
     } else if (getQuoteOperationMeta(q.islemTipi).pricing === 'lines') {
-        detailItems.splice(1, 1, { label: 'Makine kalemleri', value: 'Kayıtlı makine satırı yok' });
+        detailItems.splice(1, 1, { label: 'Makineler', value: 'Kayıtlı makine satırı yok' });
     } else if (q.islemTipi === 'lazer') {
         detailItems.splice(1, 0,
             { label: 'Kesim süresi', value: `${q.minutes || 0} dakika` },
@@ -8390,7 +8399,7 @@ window.showQuoteDetail = function(id) {
     }
 
     if (q.discountPercent > 0) {
-        detailItems.push({ label: 'İndirim', value: `%${q.discountPercent} · ${formatCurrency(q.discountAmount || 0)}` });
+        detailItems.push({ label: 'İndirim', value: `${formatPercentLabel(q.discountPercent)} · ${formatCurrency(q.discountAmount || 0)}` });
     }
     if (plainText(q.ozelKosullar)) {
         detailItems.push({ label: 'Özel koşullar', value: escapeHTML(String(q.ozelKosullar).split('\n').join(' · ')) });
@@ -8436,7 +8445,7 @@ window.showQuoteDetail = function(id) {
             <div class="quote-detail-actions">
                 ${orderAction}
                 <button class="btn btn-outline" type="button" onclick="loadQuote(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-pen"></i> Düzenle</button>
-                ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Kalemli Aç</button>`}
+                ${getQuoteOperationMeta(q.islemTipi).pricing === 'items' ? '' : `<button class="btn btn-outline" type="button" onclick="loadQuoteAsItems(${q.id}); closeModal('modal-quote-detail');"><i class="fa-solid fa-table-list"></i> Satır Satır Aç</button>`}
                 <button class="btn btn-outline" type="button" onclick="printQuoteById(${q.id})"><i class="fa-solid fa-print"></i> Yazdır</button>
             </div>
             ${q.orderId ? '' : `<div class="quote-detail-status-actions" aria-label="Teklif durumu işlemleri">
@@ -8876,7 +8885,7 @@ window.openOrderHistory = function(id) {
         if (stock && usage) infoText += `<span style="color:var(--primary);">${escapeHTML(getStockDisplayCode(stock))} ${escapeHTML(stock.cinsi || '-')} (${escapeHTML(stock.mm || '-')}mm)</span> &nbsp;&mdash;&nbsp; ${part.stokDusuldu ? 'Stoktan düşülen' : 'Düşülecek stok'}: <strong style="color:var(--warning);">${escapeHTML(`${formatPrintQuantity(usage.quantity)} ${usage.unit}`)}</strong><br>`;
     });
     const materialTitle = document.getElementById('history-material-title');
-    if (materialTitle) materialTitle.textContent = orderItems.length ? 'İş Kalemleri ve Malzeme' : (orderMachineLines.length ? 'Makine Kalemleri' : 'Malzeme Bilgisi');
+    if (materialTitle) materialTitle.textContent = orderItems.length ? 'Yapılan İşler ve Malzeme' : (orderMachineLines.length ? 'Makineler' : 'Malzeme Bilgisi');
     
     if (order.stokId && order.stokId !== "0") {
         const stok = db.stoklar.find(s => s.id == order.stokId);
@@ -9218,6 +9227,9 @@ window.updateQuoteTypeUI = function() {
     const usesItems = operationMeta.pricing === 'items';
     lazerFields.style.display = usesKgPricing || usesMachineLines || usesItems ? 'none' : 'flex';
     ['quote-item-fields', 'quote-agreed-group'].forEach(id => { const element = document.getElementById(id); if (element) element.hidden = !usesItems; });
+    // The lines are added up while typing, so only the older forms still need the button.
+    const calculateButton = document.getElementById('btn-calculate');
+    if (calculateButton) calculateButton.hidden = usesItems;
     document.querySelector('.quotation-layout')?.classList.toggle('is-items', usesItems);
     const itemContainer = document.getElementById('quote-item-lines');
     if (usesItems && itemContainer && !itemContainer.children.length) setQuoteItems(itemContainer, []);
@@ -9311,7 +9323,11 @@ window.calculateQuote = function() {
 
     if(document.getElementById('summary-cut')) document.getElementById('summary-cut').textContent = formatCurrency(operationCost);
     if(document.getElementById('summary-mat')) document.getElementById('summary-mat').textContent = formatCurrency(materialCost);
-    if(document.getElementById('summary-discount')) document.getElementById('summary-discount').textContent = formatCurrency(discountAmount);
+    // Lines without a stock link are all counted as work; the material row appears once a stock sheet is used.
+    if (operationMeta.pricing === 'items') document.getElementById('summary-mat-container').style.display = materialCost > 0 ? 'flex' : 'none';
+    if(document.getElementById('summary-discount')) document.getElementById('summary-discount').textContent = `−${formatCurrency(discountAmount)}`;
+    const discountRow = document.getElementById('summary-discount-container');
+    if (discountRow) discountRow.hidden = !(discountAmount > 0);
     if(document.getElementById('summary-sub')) document.getElementById('summary-sub').textContent = formatCurrency(subTotal);
     if(document.getElementById('summary-tax')) document.getElementById('summary-tax').textContent = formatCurrency(tax);
     if(document.getElementById('summary-tax-label')) document.getElementById('summary-tax-label').textContent = `KDV (%${taxRatePercent}):`;
@@ -9635,7 +9651,7 @@ function printDeliverySlip(orderId) {
     openPrintPreview('Teslim Fişi', `
         ${getPrintBrandHTML('Teslim Fişi', getPrintMetaHTML([['İş Emri No', order.orderNo], ['Teslim Tarihi', slip.tarih, true]]), db.ayarlar, 'Mal teslimi')}
         ${getPrintPartyHTML('Müşteri', order.customerName || cari?.adi || '-', cari || {})}
-        <div class="section-heading"><h2>Teslim Edilenler</h2><span>${items.length} kalem</span></div>
+        <div class="section-heading"><h2>Teslim Edilenler</h2><span>${items.length} satır</span></div>
         ${getPrintLineItemsHTML(items, 'delivery-lines', { prices: false })}
         <div class="delivery-total"><span>Toplam</span><strong>${escapeHTML(getDeliverySlipTotalText(slip.satirlar))}</strong></div>
         ${slip.not ? `<div class="terms"><div class="facts-title">Not</div><p>${escapeHTML(slip.not)}</p></div>` : ''}
@@ -9727,8 +9743,8 @@ function getQuoteItems(record) {
     return record.quoteItems.filter(line => line && typeof line === 'object' && !Array.isArray(line)).map(calculateQuoteItem);
 }
 
-function getQuoteItemsSummary(items) {
-    return joinSummaryParts(items.filter(item => item.name).map(item => item.name), 'kalem');
+function getQuoteItemsSummary(items, noun = 'satır') {
+    return joinSummaryParts(items.filter(item => item.name).map(item => item.name), noun);
 }
 
 // Subject printed on documents: only a description the user typed, not the automatic list of line names.
@@ -9736,7 +9752,8 @@ function getRecordSubject(record) {
     const items = getQuoteItems(record);
     if (!items.length) return getMachineQuoteSubject(record);
     const description = printableText(record?.description);
-    return description === printableText(getQuoteItemsSummary(items)) ? '' : description;
+    // Records written before 1.15.0 end with "… kalem daha".
+    return ['satır', 'kalem'].some(noun => description === printableText(getQuoteItemsSummary(items, noun))) ? '' : description;
 }
 
 // "Bu iş 18.000 ₺ olsun": the agreed total (KDV included) is kept exactly and the difference becomes the discount.
@@ -9916,7 +9933,7 @@ function getQuoteItemSuggestions(customerId, allowStock = true) {
     const services = readyItems.map(service => {
         const item = { name: service.name, unit: service.unit, quantity: service.unit === 'sabit' ? 1 : '' };
         const unitPrice = suggestQuoteItemPrice(customerId, item, history);
-        return { group: 'Hazır kalemler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
+        return { group: 'Hazır işler', label: service.name, detail: priceText(unitPrice, service.unit), item: { ...item, unitPrice } };
     });
     const serviceKeys = new Set([...readyItems.map(getReadyItemKey), ...hidden]);
     const remembered = [...new Map([...history.own, ...[...history.general].filter(([key]) => !history.own.has(key))])]
@@ -9962,7 +9979,7 @@ function getQuoteItemRowHTML(line = {}) {
     const byCost = line.mode === 'cost';
     const text = value => value === undefined || value === null ? '' : escapeHTML(value);
     const unit = QUOTE_ITEM_UNITS.includes(line.unit) ? line.unit : 'adet';
-    const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? text(line[field]) : fallback}" oninput="quoteItemChanged(this)"></div>`;
+    const cost = (field, label, fallback = '') => `<div class="form-group"><label for="${id}-${field}">${label}</label><input type="text" inputmode="decimal" id="${id}-${field}" class="form-control" data-field="${field}" data-money="true" value="${byCost ? escapeHTML(formatMoneyInput(line[field])) : fallback}" oninput="quoteItemChanged(this)"></div>`;
     return `<div class="quote-item" data-item-line data-mode="${byCost ? 'cost' : 'fixed'}" data-stok-id="${text(line.stokId)}" data-stock-field="${line.stockField === 'kg' ? 'kg' : 'miktar'}" data-material-key="${text(line.materialKey)}" data-remnants="${text(line.remnants?.length ? JSON.stringify(line.remnants) : '')}" data-parts="${text(line.parts?.length ? JSON.stringify(line.parts) : '')}" data-reports="${text(line.reports?.length ? JSON.stringify(line.reports) : '')}" onkeydown="handleQuoteItemRowKey(event)">
         <div class="quote-item-main">
             <span class="quote-item-index" aria-hidden="true"></span>
@@ -9972,7 +9989,7 @@ function getQuoteItemRowHTML(line = {}) {
             </div>
             <input type="number" class="form-control quote-item-number" data-field="quantity" min="0" step="any" aria-label="Miktar" placeholder="0" value="${unit === 'sabit' ? '1' : text(line.quantity)}"${unit === 'sabit' ? ' readonly' : ''} oninput="markQuoteItemQuantity(this)">
             <select class="form-control" data-field="unit" aria-label="Birim" onchange="updateQuoteItemUnit(this)">${QUOTE_ITEM_UNITS.map(option => `<option value="${option}"${option === unit ? ' selected' : ''}>${option}</option>`).join('')}</select>
-            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${text(line.unitPrice)}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
+            <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺, KDV hariç)" placeholder="0,00" value="${escapeHTML(formatMoneyInput(line.unitPrice))}"${byCost ? ' readonly' : ''} oninput="markQuoteItemPrice(this)">
             <output class="quote-item-amount" data-line-output aria-live="polite">₺0,00</output>
             <div class="quote-item-actions">
                 <button type="button" onclick="duplicateQuoteItem(this)" aria-label="Satırı kopyala" title="Satırı kopyala"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>
@@ -10045,7 +10062,7 @@ function updateQuoteItemPreview(container) {
         const item = calculateQuoteItem(line);
         row.querySelector('.quote-item-index').textContent = String(index + 1);
         row.querySelector('[data-line-output]').textContent = formatCurrency(item.amount);
-        if (item.mode === 'cost') row.querySelector('[data-field="unitPrice"]').value = item.unitPrice || '';
+        if (item.mode === 'cost') row.querySelector('[data-field="unitPrice"]').value = formatMoneyInput(item.unitPrice || '');
         const hint = row.querySelector('[data-line-hint]');
         let message = item.mode === 'cost' ? `Birim maliyet ${formatCurrency(item.unitCost)} + %${formatPrintQuantity(item.marginPercent)} kâr` : '';
         let warning = false;
@@ -10088,7 +10105,7 @@ function applySuggestedItemPrice(row, customerId, history) {
     const line = readQuoteItemRow(row);
     if (!line.name) return;
     const price = suggestQuoteItemPrice(customerId, line, history);
-    row.querySelector('[data-field="unitPrice"]').value = price ?? '';
+    row.querySelector('[data-field="unitPrice"]').value = formatMoneyInput(price);
 }
 
 window.updateQuoteItemUnit = function(select) {
@@ -10163,7 +10180,7 @@ window.addQuoteItem = function(containerId = 'quote-item-lines', line = {}) {
 
 window.addQuoteService = function(name, containerId = 'quote-item-lines', unit = '') {
     const { customerId } = getItemEditorContext(document.getElementById(containerId));
-    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır kalemler' && entry.label === name && (!unit || entry.item.unit === unit));
+    const suggestion = getQuoteItemSuggestions(customerId, false).find(entry => entry.group === 'Hazır işler' && entry.label === name && (!unit || entry.item.unit === unit));
     if (suggestion) addQuoteItem(containerId, suggestion.item);
 };
 
@@ -10212,7 +10229,7 @@ window.openQuoteItemSuggestions = function(input) {
     list.innerHTML = openItemSuggestions.map((entry, index) => {
         const heading = entry.group !== group ? `<div class="quote-item-group" role="presentation">${escapeHTML(entry.group)}</div>` : '';
         group = entry.group;
-        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} kalemini listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
+        return `${heading}<div class="quote-item-option" role="presentation"><button type="button" role="option" tabindex="-1" id="${list.id}-${index}" data-index="${index}" aria-selected="false" onmousedown="event.preventDefault()" onclick="pickQuoteItemSuggestion(this)"><strong>${escapeHTML(entry.label)}</strong><small>${escapeHTML(entry.detail)}</small></button>${entry.removable ? `<button type="button" class="quote-item-forget" tabindex="-1" aria-label="${escapeHTML(entry.label)} satırını listeden kaldır" title="Listeden kaldır" onmousedown="event.preventDefault()" onclick="forgetQuoteItem(event, ${index})"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('.quote-item-suggestions').forEach(other => { if (other !== list) other.hidden = true; });
     list.hidden = false;
@@ -10333,14 +10350,14 @@ function getItemsQuoteData() {
     if (stockError) { alert(stockError); return null; }
 
     const agreedTotal = getQuoteAgreedTotal();
-    if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan toplam için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
+    if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan tutar için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
     const amounts = calculateItemAmounts(quoteItems, { discountPercent, taxRate, agreedTotal });
     if (amounts.subTotalBeforeDiscount <= 0) { alert('Teklif toplamı sıfırdan büyük olmalıdır. Miktar ve birim fiyatları kontrol edin.'); return null; }
     if (agreedTotal !== null && !amounts.agreed) {
-        alert(`Anlaşılan toplam (${formatCurrency(agreedTotal)}) satırların toplamından yüksek (${formatCurrency(amounts.total)}). Satır fiyatlarını yükseltin veya alanı boşaltın.`);
+        alert(`Anlaşılan tutar (${formatCurrency(agreedTotal)}) satırların toplamından yüksek (${formatCurrency(amounts.total)}). Satır fiyatlarını yükseltin veya alanı boşaltın.`);
         return null;
     }
-    if (amounts.total <= 0) { alert('İskonto sonrası teklif toplamı sıfırdan büyük olmalıdır.'); return null; }
+    if (amounts.total <= 0) { alert('İndirimden sonra teklif toplamı sıfırdan büyük olmalıdır.'); return null; }
     if (amounts.total > 100000000000) { alert('Teklif toplamı 100 milyar ₺ sınırını aşıyor. Miktar ve fiyatları kontrol edin.'); return null; }
 
     const { agreed, ...totals } = amounts;
@@ -10374,9 +10391,9 @@ function calculateItemsQuotePreview() {
     const hint = document.getElementById('quote-agreed-hint');
     if (hint) {
         const tooHigh = agreedTotal !== null && !amounts.agreed;
-        hint.textContent = agreedTotal === null ? 'Boş bırakırsanız toplam satırlardan hesaplanır.'
+        hint.textContent = agreedTotal === null ? 'Yazarsanız aradaki fark indirim olarak düşülür.'
             : tooHigh ? 'Satırların toplamından yüksek; satır fiyatlarını yükseltin.'
-                : amounts.discountAmount > 0 ? `${formatCurrency(amounts.discountAmount)} iskonto (%${formatPrintQuantity(amounts.discountPercent)}) uygulanır.` : 'Satırların toplamıyla aynı.';
+                : amounts.discountAmount > 0 ? `${formatCurrency(amounts.discountAmount)} indirim (%${formatPrintQuantity(amounts.discountPercent)}) yapılır.` : 'Satırların toplamıyla aynı.';
         hint.classList.toggle('is-warning', tooHigh);
     }
     return amounts;
@@ -10509,6 +10526,7 @@ function updateQuoteFormHeading() {
     const kicker = document.getElementById('quote-form-state');
     if (!kicker) return;
     const active = getDBArray('teklifler').find(quote => quote.id === activeQuoteId);
+    document.getElementById('quote-form-title').textContent = active ? 'Teklifi Düzenle' : 'Yeni Teklif Hazırla';
     kicker.textContent = !active ? 'Yeni kayıt' : `${getQuoteDisplayNo(active)}${active.orderId ? ' · iş emrine dönüştü' : ' açık'}`;
 }
 
@@ -10675,7 +10693,7 @@ function getReadyItemRowHTML(item = {}) {
         <input type="text" class="form-control" data-field="name" maxlength="120" aria-label="Ürün veya hizmet adı" placeholder="Örn: Kaynaklı ayak" value="${escapeHTML(item.name || '')}">
         <select class="form-control" data-field="unit" aria-label="Birim">${QUOTE_ITEM_UNITS.map(unit => `<option value="${unit}"${unit === (item.unit || 'adet') ? ' selected' : ''}>${unit}</option>`).join('')}</select>
         <input type="text" inputmode="decimal" class="form-control quote-item-number" data-field="unitPrice" data-money="true" aria-label="Birim fiyat (₺)" placeholder="Boşsa son fiyat" value="${escapeHTML(item.unitPrice || '')}">
-        <button type="button" class="btn btn-outline" aria-label="Kalemi sil" title="Kalemi sil" onclick="this.closest('[data-ready-item]').remove()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>`;
+        <button type="button" class="btn btn-outline" aria-label="Satırı sil" title="Satırı sil" onclick="this.closest('[data-ready-item]').remove()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>`;
 }
 
 function renderReadyItemSettings() {
@@ -10685,7 +10703,7 @@ function renderReadyItemSettings() {
 
 window.addReadyItemRow = function() {
     const container = document.getElementById('ready-item-rows');
-    if (container.children.length >= READY_ITEM_LIMIT) return alert(`En fazla ${READY_ITEM_LIMIT} hazır kalem ekleyebilirsiniz.`);
+    if (container.children.length >= READY_ITEM_LIMIT) return alert(`En fazla ${READY_ITEM_LIMIT} hazır iş ekleyebilirsiniz.`);
     container.insertAdjacentHTML('beforeend', getReadyItemRowHTML());
     container.lastElementChild.querySelector('input').focus();
 };
@@ -10701,7 +10719,7 @@ function readReadyItemSettings() {
         if (!name && !price) continue;
         const unitPrice = price ? parseTRAmount(price) : null;
         const problem = !name ? 'adını yazın' : unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0) ? 'geçerli bir fiyat yazın ya da boş bırakın' : '';
-        if (problem) { setSettingsTab('items'); alert(`Hazır kalemler, ${index + 1}. satır: ${problem}.`); return null; }
+        if (problem) { setSettingsTab('items'); alert(`Hazır İşler, ${index + 1}. satır: ${problem}.`); return null; }
         items.push({ name, unit: value('unit'), unitPrice });
     }
     const cleaned = normalizeReadyItems(items);
@@ -10766,7 +10784,7 @@ function renderInfoSlips() {
                 <button type="button" class="btn btn-outline" aria-label="${escapeHTML(slip.fisNo)} fişini sil" title="Sil" onclick="deleteInfoSlip(${id})"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="4" class="finance-empty"><strong>Bilgi fişi yok.</strong>Yeni Bilgi Fişi düğmesiyle ilk fişi hazırlayın.</td></tr>';
-    document.getElementById('info-slip-page-info').textContent = `${rows.length} fiş · Sayfa ${infoSlipPage} / ${pages}`;
+    document.getElementById('info-slip-page-info').textContent = `${rows.length} fiş${pages > 1 ? ` · Sayfa ${infoSlipPage} / ${pages}` : ''}`;
     document.getElementById('info-slip-prev').disabled = infoSlipPage === 1;
     document.getElementById('info-slip-next').disabled = infoSlipPage === pages;
 }
@@ -10880,7 +10898,7 @@ window.printInfoSlip = function(id) {
     openPrintPreview('Bilgi Fişi', `
         ${getPrintBrandHTML('Bilgi Fişi', getPrintMetaHTML([['Fiş No', slip.fisNo], ['Tarih', slip.tarih, true]]), db.ayarlar, 'Bilgilendirme')}
         ${getPrintPartyHTML('Sayın', slip.alici || '—', { tel: slip.telefon })}
-        <div class="section-heading"><h2>Kalemler</h2><span>${items.length} kalem</span></div>
+        <div class="section-heading"><h2>İçerik</h2><span>${items.length} satır</span></div>
         ${getPrintLineItemsHTML(items, 'info-slip-items', { prices: showPrices, amountNote: slip.taxRate ? '(KDV hariç)' : '' })}
         <div class="document-footer-grid">
             <div>${slip.not ? `<div class="terms"><div class="facts-title">Not</div><p>${escapeHTML(slip.not)}</p></div>` : ''}</div>
@@ -11704,7 +11722,7 @@ function getSavedInvoiceAmounts(invoice, linkedOrder = null) {
 }
 
 function createInvoiceDocumentSnapshot(invoice, order, cari, issuer, database = db) {
-    const line = { ...getSavedInvoiceAmounts(invoice, order), description: invoice.aciklama || order?.description || 'Fatura kalemi', orderNo: invoice.orderNo || order?.orderNo || '' };
+    const line = { ...getSavedInvoiceAmounts(invoice, order), description: invoice.aciklama || order?.description || 'Fatura tutarı', orderNo: invoice.orderNo || order?.orderNo || '' };
     // Freeze the work breakdown with the invoice; later order edits must not change a printed invoice.
     const workItems = order ? getWorkLineItems(order, line.description, database) : [];
     const itemsMatch = workItems.length > 1 && Math.abs(roundMoney(workItems.reduce((sum, item) => sum + item.amount, 0)) - roundMoney(line.gross)) <= 0.01;
@@ -11883,7 +11901,7 @@ window.saveInvoicePaymentHistory = function(id) {
 function getInvoiceDocumentLine(fatura) {
     return fatura.documentSnapshot?.line || {
         ...getSavedInvoiceAmounts(fatura, getDBArray('isEmirleri').find(order => String(order.id) === String(fatura.orderId))),
-        description: fatura.aciklama || 'Fatura kalemi', orderNo: fatura.orderNo || ''
+        description: fatura.aciklama || 'Fatura tutarı', orderNo: fatura.orderNo || ''
     };
 }
 
@@ -11914,7 +11932,7 @@ window.printInvoiceDocument = function(faturaId) {
         ]), fatura.documentSnapshot?.issuer, outgoing ? 'Fatura bilgi dökümü' : 'Alış kaydı')}
         ${getPrintPartyHTML(outgoing ? 'Müşteri' : 'Tedarikçi', fatura.documentSnapshot?.customer?.adi || fatura.firma || cari?.adi,
             fatura.documentSnapshot?.customer || { ...cari, vergiNo: fatura.vergiNo || cari?.vergiNo }, referenceHTML)}
-        <div class="section-heading"><h2>Fatura Kalemleri</h2><span>${lineItems.length} kalem</span></div>
+        <div class="section-heading"><h2>Fatura İçeriği</h2><span>${lineItems.length} satır</span></div>
         ${getPrintLineItemsHTML(lineItems, 'service-lines')}
         <div class="document-footer-grid">
             <div>${outgoing ? getPrintPaymentBoxHTML(fatura.faturaNo ? `Açıklamaya ${fatura.faturaNo} yazınız.` : '') : ''}</div>
@@ -12725,7 +12743,7 @@ function renderCollections() {
             ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openCollectionReminder(${id})" aria-label="${escapeHTML(row.invoice.faturaNo)} için hatırlatma hazırla"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="5" class="finance-empty"><strong>Bu görünümde açık fatura yok.</strong>Farklı bir vade durumu veya arama deneyebilirsiniz.</td></tr>';
-    document.getElementById('collections-page-info').textContent = `${rows.length} fatura · Sayfa ${collectionsPage} / ${pages}`;
+    document.getElementById('collections-page-info').textContent = `${rows.length} fatura${pages > 1 ? ` · Sayfa ${collectionsPage} / ${pages}` : ''}`;
     document.getElementById('collections-prev').disabled = collectionsPage === 1;
     document.getElementById('collections-next').disabled = collectionsPage === pages;
 }
@@ -14371,7 +14389,7 @@ function renderQuickSales() {
     document.getElementById('quick-sales-summary').innerHTML = financeSummaryCard('Geçerli satış',sum(active),`${active.length} satış · seçilen filtreler`) + financeSummaryCard('Nakit tahsilat',sum(active.filter(s => s.kasaTip === 'nakit')),'Geçerli satışlar') + financeSummaryCard('Banka tahsilatı',sum(active.filter(s => s.kasaTip !== 'nakit')),'Geçerli satışlar');
     const pages = Math.max(1,Math.ceil(rows.length/25)); quickSalesPage = Math.min(pages,Math.max(1,quickSalesPage));
     body.innerHTML = rows.slice((quickSalesPage-1)*25,quickSalesPage*25).map(s => `<tr><td><strong>${escapeHTML(s.satisNo)}</strong><small>${escapeHTML(s.tarih)}</small></td><td><strong>${escapeHTML(s.aciklama)}</strong><small>${escapeHTML(s.customerName || 'İsimsiz satış')}${s.stokId ? ' · '+escapeHTML(s.stokMiktar+' '+(s.stokAlan==='kg'?'KG':'adet')+' '+s.stokAdi) : ''}</small></td><td>${escapeHTML(s.kasaAdi)}</td><td class="number-cell">${formatCurrency(s.tutar)}</td><td><span class="finance-status ${s.status==='active'?'success':'review'}">${quickSaleStatusLabel(s)}</span>${s.correctionOf ? '<small>Önceki satışın düzeltmesi</small>' : ''}</td><td><div class="finance-row-actions"><button type="button" class="btn btn-outline" onclick="printQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} yazdır">Yazdır</button>${s.status==='active' ? `<button type="button" class="btn btn-outline" onclick="openQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} düzelt">Düzelt</button><button type="button" class="btn btn-outline" onclick="cancelQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} iptal et">İptal</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="6"><div class="finance-empty"><strong>Bu görünümde satış yok.</strong>Yeni Hızlı Satış ile kayıt ekleyebilir veya filtreleri değiştirebilirsiniz.</div></td></tr>';
-    document.getElementById('quick-sales-page-info').textContent = `${rows.length} kayıt · Sayfa ${quickSalesPage} / ${pages}`;
+    document.getElementById('quick-sales-page-info').textContent = `${rows.length} kayıt${pages > 1 ? ` · Sayfa ${quickSalesPage} / ${pages}` : ''}`;
     document.getElementById('quick-sales-prev').disabled = quickSalesPage === 1;
     document.getElementById('quick-sales-next').disabled = quickSalesPage === pages;
 }
@@ -14385,7 +14403,7 @@ function getQuickSalePrintHTML(sale) {
     const account = printableText(sale.kasaAdi);
     return getPrintBrandHTML('Satış Özeti', getPrintMetaHTML([['Satış No', sale.satisNo], ['Tarih', sale.tarih], ['Durum', quickSaleStatusLabel(sale), true]]), sale.issuer, 'Tahsilat makbuzu') +
         (sale.customerName ? getPrintPartyHTML('Müşteri', sale.customerName) : '') +
-        `<div class="section-heading"><h2>Satış Kalemi</h2><span>KDV %${escapeHTML(sale.kdvOrani)}</span></div>` +
+        `<div class="section-heading"><h2>Satılan Ürün</h2><span>KDV %${escapeHTML(sale.kdvOrani)}</span></div>` +
         getPrintLineItemsHTML(items) +
         `<div class="document-footer-grid"><div>${sale.status === 'active'
             ? `<div class="status-note">Tahsil edildi · ${sale.kasaTip === 'nakit' ? 'Nakit' : 'Banka'}${account ? ` · ${escapeHTML(account)}` : ''}</div>`
@@ -16717,8 +16735,8 @@ function applyWorkspacePreferences() {
     const densityButton = document.getElementById('workspace-density');
     if (densityButton) {
         densityButton.setAttribute('aria-pressed', String(compact));
-        densityButton.setAttribute('aria-label', compact ? 'Tablo satırları sık; rahat görünüme geç' : 'Tablo satırları rahat; sık görünüme geç');
-        densityButton.querySelector('span').textContent = compact ? 'Sık' : 'Rahat';
+        densityButton.setAttribute('aria-label', compact ? 'Tablo satırları sık; geniş satıra geç' : 'Tablo satırları geniş; sık satıra geç');
+        densityButton.querySelector('span').textContent = compact ? 'Sık satır' : 'Geniş satır';
     }
 }
 

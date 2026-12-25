@@ -298,7 +298,7 @@ function renderQuickSales() {
     document.getElementById('quick-sales-summary').innerHTML = financeSummaryCard('Geçerli satış',sum(active),`${active.length} satış · seçilen filtreler`) + financeSummaryCard('Nakit tahsilat',sum(active.filter(s => s.kasaTip === 'nakit')),'Geçerli satışlar') + financeSummaryCard('Banka tahsilatı',sum(active.filter(s => s.kasaTip !== 'nakit')),'Geçerli satışlar');
     const pages = Math.max(1,Math.ceil(rows.length/25)); quickSalesPage = Math.min(pages,Math.max(1,quickSalesPage));
     body.innerHTML = rows.slice((quickSalesPage-1)*25,quickSalesPage*25).map(s => `<tr><td><strong>${escapeHTML(s.satisNo)}</strong><small>${escapeHTML(s.tarih)}</small></td><td><strong>${escapeHTML(s.aciklama)}</strong><small>${escapeHTML(s.customerName || 'İsimsiz satış')}${s.stokId ? ' · '+escapeHTML(s.stokMiktar+' '+(s.stokAlan==='kg'?'KG':'adet')+' '+s.stokAdi) : ''}</small></td><td>${escapeHTML(s.kasaAdi)}</td><td class="number-cell">${formatCurrency(s.tutar)}</td><td><span class="finance-status ${s.status==='active'?'success':'review'}">${quickSaleStatusLabel(s)}</span>${s.correctionOf ? '<small>Önceki satışın düzeltmesi</small>' : ''}</td><td><div class="finance-row-actions"><button type="button" class="btn btn-outline" onclick="printQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} yazdır">Yazdır</button>${s.status==='active' ? `<button type="button" class="btn btn-outline" onclick="openQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} düzelt">Düzelt</button><button type="button" class="btn btn-outline" onclick="cancelQuickSale(${s.id})" aria-label="${escapeHTML(s.satisNo)} iptal et">İptal</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="6"><div class="finance-empty"><strong>Bu görünümde satış yok.</strong>Yeni Hızlı Satış ile kayıt ekleyebilir veya filtreleri değiştirebilirsiniz.</div></td></tr>';
-    document.getElementById('quick-sales-page-info').textContent = `${rows.length} kayıt · Sayfa ${quickSalesPage} / ${pages}`;
+    document.getElementById('quick-sales-page-info').textContent = `${rows.length} kayıt${pages > 1 ? ` · Sayfa ${quickSalesPage} / ${pages}` : ''}`;
     document.getElementById('quick-sales-prev').disabled = quickSalesPage === 1;
     document.getElementById('quick-sales-next').disabled = quickSalesPage === pages;
 }
@@ -312,7 +312,7 @@ function getQuickSalePrintHTML(sale) {
     const account = printableText(sale.kasaAdi);
     return getPrintBrandHTML('Satış Özeti', getPrintMetaHTML([['Satış No', sale.satisNo], ['Tarih', sale.tarih], ['Durum', quickSaleStatusLabel(sale), true]]), sale.issuer, 'Tahsilat makbuzu') +
         (sale.customerName ? getPrintPartyHTML('Müşteri', sale.customerName) : '') +
-        `<div class="section-heading"><h2>Satış Kalemi</h2><span>KDV %${escapeHTML(sale.kdvOrani)}</span></div>` +
+        `<div class="section-heading"><h2>Satılan Ürün</h2><span>KDV %${escapeHTML(sale.kdvOrani)}</span></div>` +
         getPrintLineItemsHTML(items) +
         `<div class="document-footer-grid"><div>${sale.status === 'active'
             ? `<div class="status-note">Tahsil edildi · ${sale.kasaTip === 'nakit' ? 'Nakit' : 'Banka'}${account ? ` · ${escapeHTML(account)}` : ''}</div>`

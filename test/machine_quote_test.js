@@ -84,7 +84,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  assert.equal(db().stoklar[0].miktar,10,'Stock is untouched');
  w.printOrderStatement(order.id);pdoc=lastPrint();assert.equal(pdoc.querySelectorAll('.doc-lines tbody tr').length,2);
  assert(factKeys(pdoc).includes('İşlem türü')&&!factKeys(pdoc).includes('Malzeme'),'No customer-material fact on a machine order');
- w.openOrderHistory(order.id);assert.equal(d.getElementById('history-material-title').textContent,'Makine Kalemleri');assert(d.getElementById('history-material-details').textContent.includes('Konveyör Bandı'));
+ w.openOrderHistory(order.id);assert.equal(d.getElementById('history-material-title').textContent,'Makineler');assert(d.getElementById('history-material-details').textContent.includes('Konveyör Bandı'));
 
  // Invoice snapshot keeps the machine lines; the data survives normalisation.
  const snapshot=w.createInvoiceDocumentSnapshot({tutar:order.total,matrah:order.subTotal,kdvTutari:order.tax,kdvOrani:20,aciklama:''},order,null,db().ayarlar);

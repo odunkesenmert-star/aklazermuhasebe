@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createHash, randomUUID } = require('crypto');
@@ -418,6 +418,24 @@ function createWindow() {
     // win.webContents.openDevTools(); // Açık tutulabilir istenirse
 }
 
+// The standard menu is English and its Reload entry would empty a half-filled form.
+function setTurkishMenu() {
+    const separator = { type: 'separator' };
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+        ...(process.platform === 'darwin' ? [{ label: app.name, submenu: [{ role: 'about', label: 'Program Hakkında' }, separator, { role: 'hide', label: 'Gizle' }, separator, { role: 'quit', label: 'Çıkış' }] }]
+            : [{ label: 'Dosya', submenu: [{ role: 'quit', label: 'Çıkış' }] }]),
+        { label: 'Düzen', submenu: [
+            { role: 'undo', label: 'Geri Al' }, { role: 'redo', label: 'Yinele' }, separator,
+            { role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü Seç' }
+        ] },
+        { label: 'Görünüm', submenu: [
+            { role: 'zoomIn', label: 'Büyüt' }, { role: 'zoomOut', label: 'Küçült' }, { role: 'resetZoom', label: 'Normal Boyut' }, separator,
+            { role: 'togglefullscreen', label: 'Tam Ekran' }
+        ] },
+        { label: 'Pencere', submenu: [{ role: 'minimize', label: 'Simge Durumuna Küçült' }, { role: 'close', label: 'Pencereyi Kapat' }] }
+    ]));
+}
+
 function focusMainWindow() {
     if (mainWindow && !mainWindow.isDestroyed()) {
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -430,6 +448,7 @@ if (hasSingleInstanceLock) app.on('second-instance', focusMainWindow);
 
 app.whenReady().then(() => {
     if (!hasSingleInstanceLock) return;
+    setTurkishMenu();
     createWindow();
 
     app.on('activate', focusMainWindow);

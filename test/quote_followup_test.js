@@ -80,7 +80,7 @@ const { JSDOM } = require('jsdom');
     assert.equal(db().ayarlar.hazirKalemler.length, standard); assert.deepEqual(plain(db().ayarlar.hazirKalemler.at(-1)), { name: 'Kaynaklı Ayak', unit: 'adet', unitPrice: 1250.5 });
     assert.equal(w.validateAndNormalizeDB(JSON.stringify(db())).ayarlar.hazirKalemler.length, standard);
     assert.equal(d.querySelectorAll('#quote-quick-items button').length, 6);
-    fresh(501); w.addReadyQuoteItem(standard - 1); assert.equal(rows()[0].querySelector('[data-field="name"]').value, 'Kaynaklı Ayak'); assert.equal(Number(rows()[0].querySelector('[data-field="unitPrice"]').value), 1250.5);
+    fresh(501); w.addReadyQuoteItem(standard - 1); assert.equal(rows()[0].querySelector('[data-field="name"]').value, 'Kaynaklı Ayak'); assert.equal(rows()[0].querySelector('[data-field="unitPrice"]').value, '1250,5');
     w.openAyarlarModal(); w.addReadyItemRow(); put(itemRows().at(-1), 'name', 'kaynaklı ayak'); alerts.length = 0; w.saveAyarlar(); assert.match(alerts.at(-1), /iki kez/);
 
     console.log('A remembered item can be removed from the suggestions');

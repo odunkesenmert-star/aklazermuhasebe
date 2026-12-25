@@ -144,7 +144,7 @@ function getPrintTotalsHTML(amounts, label = 'Tutar özeti', options = {}) {
     const discountRate = amounts.discountPercent == null ? '' : ` (${formatPercentLabel(amounts.discountPercent)})`;
     const taxRate = amounts.taxRate == null ? '' : ` (${formatPercentLabel(amounts.taxRate)})`;
     return `<div class="totals-block"><table class="totals-panel" aria-label="${escapeHTML(label)}"><tbody>
-        ${hasDiscount ? `<tr class="discount-row"><td>${escapeHTML(`İskonto${discountRate}`)}</td><td>−${escapeHTML(formatCurrency(amounts.discountAmount))}</td></tr>` : ''}
+        ${hasDiscount ? `<tr class="discount-row"><td>${escapeHTML(`İndirim${discountRate}`)}</td><td>−${escapeHTML(formatCurrency(amounts.discountAmount))}</td></tr>` : ''}
         <tr><td>Ara Toplam</td><td>${escapeHTML(formatCurrency(amounts.subTotal || 0))}</td></tr>
         <tr><td>${escapeHTML(`KDV${taxRate}`)}</td><td>${escapeHTML(formatCurrency(amounts.tax || 0))}</td></tr>
         <tr class="total-row"><td>Genel Toplam</td><td>${escapeHTML(formatCurrency(amounts.total || 0))}</td></tr>
@@ -158,7 +158,7 @@ function formatPrintQuantity(value) {
 
 // Line table shared by quotes, work orders, invoices and sales: # | description | quantity | unit price | amount.
 function getPrintLineItemsHTML(items, className = '', { prices = true, amountNote = '(KDV hariç)' } = {}) {
-    return `<table class="doc-lines ${className}" aria-label="Belge kalemleri">
+    return `<table class="doc-lines ${className}" aria-label="Belge satırları">
         <thead><tr><th scope="col">#</th><th scope="col">Açıklama</th><th scope="col" class="text-right">Miktar</th>${prices ? `<th scope="col" class="text-right">Birim Fiyat</th><th scope="col" class="text-right">Tutar${amountNote ? ` <span class="column-unit">${escapeHTML(amountNote)}</span>` : ''}</th>` : ''}</tr></thead>
         <tbody>${items.map((item, index) => `<tr>
             <td class="line-index">${String(index + 1).padStart(2, '0')}</td>
@@ -748,6 +748,9 @@ window.handleHighVolumeSearch = function(scope) {
 
 function formatListPagination(page, totalPages, totalRecords, pageSize) {
     const total = Math.max(0, Number(totalRecords) || 0);
+    // An empty list already says so itself, and a list that fits on one page needs no page numbers.
+    if (!total) return '';
+    if (totalPages <= 1) return `${total} kayıt`;
     const current = Math.max(1, Number(page) || 1);
     const start = total ? ((current - 1) * pageSize) + 1 : 0;
     const end = total ? Math.min(current * pageSize, total) : 0;
@@ -788,7 +791,7 @@ function createListPaginationBar(scope, tbodyId) {
     const bar = document.createElement('div');
     bar.className = 'flex-between align-center mt-3 pagination-bar';
     bar.innerHTML = `
-        <span id="${scope}-page-info">0–0 / 0 kayıt · Sayfa 1/1</span>
+        <span id="${scope}-page-info"></span>
         <div class="pagination-actions">
             <button type="button" class="btn btn-outline" id="btn-${scope}-prev" aria-label="Önceki sayfa">&laquo; Önceki</button>
             <button type="button" class="btn btn-outline" id="btn-${scope}-next" aria-label="Sonraki sayfa">Sonraki &raquo;</button>
@@ -857,7 +860,7 @@ function enhanceHighVolumeListControls() {
         const bar = document.createElement('div');
         bar.className = 'flex-between align-center mt-3 pagination-bar quote-history-pagination';
         bar.innerHTML = `
-            <span id="quotes-page-info">0–0 / 0 kayıt · Sayfa 1/1</span>
+            <span id="quotes-page-info"></span>
             <div class="pagination-actions">
                 <button type="button" class="btn btn-outline" id="btn-quotes-prev">&laquo; Önceki</button>
                 <button type="button" class="btn btn-outline" id="btn-quotes-next">Sonraki &raquo;</button>

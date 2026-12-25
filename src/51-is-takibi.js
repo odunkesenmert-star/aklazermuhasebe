@@ -314,7 +314,7 @@ function printDeliverySlip(orderId) {
     openPrintPreview('Teslim Fişi', `
         ${getPrintBrandHTML('Teslim Fişi', getPrintMetaHTML([['İş Emri No', order.orderNo], ['Teslim Tarihi', slip.tarih, true]]), db.ayarlar, 'Mal teslimi')}
         ${getPrintPartyHTML('Müşteri', order.customerName || cari?.adi || '-', cari || {})}
-        <div class="section-heading"><h2>Teslim Edilenler</h2><span>${items.length} kalem</span></div>
+        <div class="section-heading"><h2>Teslim Edilenler</h2><span>${items.length} satır</span></div>
         ${getPrintLineItemsHTML(items, 'delivery-lines', { prices: false })}
         <div class="delivery-total"><span>Toplam</span><strong>${escapeHTML(getDeliverySlipTotalText(slip.satirlar))}</strong></div>
         ${slip.not ? `<div class="terms"><div class="facts-title">Not</div><p>${escapeHTML(slip.not)}</p></div>` : ''}

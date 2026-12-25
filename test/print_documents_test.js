@@ -38,7 +38,7 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     assert.equal((doc.body.textContent.match(/EMR-000001/g) || []).length, 1, 'Linked reference appears once');
     assert.equal((doc.body.textContent.match(/5.040,00/g) || []).length, 1, 'Grand total appears once');
     assert(doc.body.textContent.includes('Resmî fatura yerine geçmez'));
-    assert(!doc.body.textContent.includes('Belge Niteliği') && !doc.body.textContent.includes('İskonto'));
+    assert(!doc.body.textContent.includes('Belge Niteliği') && !doc.body.textContent.includes('İndirim'));
     w.printOrderStatement(2); capture('order');
     w.printAccountStatement(1);
     doc = capture('account');
@@ -66,7 +66,7 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     w.printInvoiceDocument(3);
     doc = capture('invoice-discount');
     assert.equal(doc.querySelectorAll('.totals-panel tr').length, 4);
-    assert(doc.body.textContent.includes('İskonto (%10)'));
+    assert(doc.body.textContent.includes('İndirim (%10)'));
     assert(doc.body.textContent.includes('4.536,00'));
     w.eval(`db.isEmirleri[0].description = '<img src=x onerror=alert(1)> ' + 'Uzun açıklama ve özel üretim parçası. '.repeat(30);
         db.faturalar[0].firma = 'Çok Uzun Müşteri Unvanı Sanayi ve Ticaret Limited Şirketi';`);

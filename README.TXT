@@ -402,3 +402,12 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Tarih süzgeci arama kutusunun yanında bir düğmedir. İş emri satırındaki düğmelerin adı yazar, stok listesi ekrana sığar.
 - Cari sayfasındaki teklif, iş ve fatura satırlarında Aç düğmesi vardır. Teklif detayından iş emri de açılır.
 - Kayıtlar ve hesaplamalar değişmedi.
+
+1.15.0 — Sade teklif ekranı
+- Teklifte önce müşteri seçilir. Satırlar yazılırken toplam kendiliğinden çıkar; Teklifi Hesapla düğmesi yalnızca eski tek işlik formlarda kaldı.
+- İskonto yerine İndirim, kalem yerine satır veya iş yazar; belgelerde de böyledir. Ayarlar'daki Hazır Kalemler bölümünün adı Hazır İşler oldu.
+- Pazarlıkla Anlaşılan Tutar (eski adı Anlaşılan Toplam) indirim ve KDV ile aynı satırdadır. İndirim satırı özette yalnızca indirim varken görünür.
+- Teklif satırlarında fiyatlar virgülle görünür (42,5).
+- Tek sayfaya sığan listelerde sayfa düğmeleri çıkmaz.
+- Pencerenin üstündeki menü Türkçedir. Yarım kalan formu silebilen Yenile (Ctrl+R) komutu kaldırıldı.
+- Kayıtlar ve hesaplamalar değişmedi.

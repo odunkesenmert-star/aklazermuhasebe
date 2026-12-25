@@ -8,7 +8,7 @@ const html=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
 
  // Visible text uses the plain words agreed with the shop.
  s.remove();const text=d.body.textContent;
- ['Gösterge Paneli','Operasyon','Denetim','Puantaj','Matrah','Brüt Kâr','Marj','Doğrudan Maliyet','Fason','Geri Kazanım','Kesinleştir','Keşideci','Lehtar','Kayıt Zinciri','Tutarsız'].forEach(word=>assert(!text.includes(word),`Eski kelime ekranda kalmış: ${word}`));
+ ['Gösterge Paneli','Operasyon','Denetim','Puantaj','Matrah','Brüt Kâr','Marj','Doğrudan Maliyet','Fason','Geri Kazanım','Kesinleştir','Keşideci','Lehtar','Kayıt Zinciri','Tutarsız','İskonto','Kalemler','Kalemli','kalem '].forEach(word=>assert(!text.includes(word),`Eski kelime ekranda kalmış: ${word}`));
  // Each page carries the name of its menu entry.
  const pages=w.eval('INNER_PAGE_LAYOUTS');
  for(const [page,meta] of Object.entries(pages)){const label=d.querySelector(`.nav-item[data-target="${page}"] span`)?.textContent.trim();if(label)assert.equal(meta.title,label,`Sayfa adı menüden farklı: ${page}`);}
@@ -42,5 +42,26 @@ const html=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
  }
  assert.equal(d.querySelectorAll('.cari-history-actions button[title$="aç"]').length,3,'Bağlı kaydı olmayan satırda Aç düğmesi olmamalı');
  assert.equal(JSON.stringify(w.eval('db')),before,'Kayıt açmak veriyi değiştirmemeli');
+ // The quote page adds the lines up while typing: no calculate button, a discount row only when there is one.
+ const set=(id,value)=>{const el=d.getElementById(id);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));el.dispatchEvent(new w.Event('change',{bubbles:true}));};
+ w.navigateTo('quotation');w.startNewQuote();
+ const field=name=>d.querySelector(`#quote-item-lines [data-item-line] [data-field="${name}"]`),total=()=>d.getElementById('summary-total').textContent,discount=d.getElementById('summary-discount-container');
+ const type=(name,value)=>{const el=field(name);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));};
+ assert(d.getElementById('btn-calculate').hidden&&discount.hidden);
+ type('name','Kesim');type('quantity','10');type('unitPrice','100');assert(total().includes('1.200,00'),total());
+ // Prices keep the comma people write and are read back unchanged.
+ type('unitPrice','42,5');field('unitPrice').dispatchEvent(new w.Event('focusout',{bubbles:true}));w.normalizeMoneyInput(field('unitPrice'));assert.equal(field('unitPrice').value,'42,5');
+ for(const price of [42.5,1234.56,1500,0.05]){w.setQuoteItems(d.getElementById('quote-item-lines'),[{name:'Kesim',quantity:10,unit:'dk',unitPrice:price}]);assert(!field('unitPrice').value.includes('.'));assert.equal(w.readQuoteItems()[0].unitPrice,price);}
+ type('unitPrice','100');
+ set('quote-discount','10');assert(!discount.hidden&&total().includes('1.080,00')&&d.getElementById('summary-discount').textContent.includes('100,00'));
+ set('quote-discount','0');set('quote-agreed-total','900');assert(!discount.hidden&&total().includes('900,00'),total());
+ set('quote-agreed-total','');assert(discount.hidden&&total().includes('1.200,00'));
+ // The older one-job forms add up by themselves too and keep their button.
+ set('quote-type','lazer');assert(!d.getElementById('btn-calculate').hidden);set('quote-minutes','10');set('quote-rate','50');assert(total().includes('600,00'),total());
+ // Automatic descriptions saved with the earlier wording are still recognised as automatic.
+ const many=Array.from({length:30},(_,i)=>({name:`Uzun parça adı ${i}`,quantity:1,unit:'adet',unitPrice:1}));
+ for(const noun of ['satır','kalem']){const description=w.getQuoteItemsSummary(many,noun);assert(description.endsWith(`${noun} daha`));assert.equal(w.getRecordSubject({islemTipi:'kalemli',quoteItems:many,description}),'');}
+ // An empty list shows no page text, a short one only its size.
+ assert.equal(w.formatListPagination(1,1,0,25),'');assert.equal(w.formatListPagination(1,1,7,25),'7 kayıt');assert.equal(w.formatListPagination(2,3,60,25),'26–50 / 60 kayıt · Sayfa 2/3');
  console.log('Simple UI words, date buttons and open links passed.');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

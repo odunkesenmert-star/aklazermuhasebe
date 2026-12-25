@@ -67,7 +67,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
  try {
   const handlers=new Map();const now=new Date('2026-10-17T12:00:00.000Z');
   class Window {constructor(){this.webContents={setWindowOpenHandler(){},on(){},session:{setPermissionRequestHandler(){}}};}loadFile(){}on(){}}
-  const electron={app:{requestSingleInstanceLock:()=>true,getPath:name=>path.join(root,name),whenReady:()=>({then:fn=>fn()}),on(){},getVersion:()=>'test'},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{},shell:{},net:{}};
+  const electron={app:{requestSingleInstanceLock:()=>true,getPath:name=>path.join(root,name),whenReady:()=>({then:fn=>fn()}),on(){},getVersion:()=>'test'},BrowserWindow:Window,Menu:{buildFromTemplate:t=>t,setApplicationMenu(){}},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{},shell:{},net:{}};
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:[now.getTime()]));} static now(){return now.getTime();} }
   const project=path.resolve(__dirname,'..');
   vm.runInNewContext(fs.readFileSync(path.join(project,'main.js'),'utf8'),{require:name=>name==='electron'?electron:name==='./backup-status'?require('../backup-status'):require(name),__dirname:project,process,Buffer,URL,Date:FixedDate,AbortController,setTimeout,clearTimeout,console:{error(){},log(){}}});

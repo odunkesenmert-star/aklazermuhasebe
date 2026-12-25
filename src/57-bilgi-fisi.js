@@ -52,7 +52,7 @@ function renderInfoSlips() {
                 <button type="button" class="btn btn-outline" aria-label="${escapeHTML(slip.fisNo)} fişini sil" title="Sil" onclick="deleteInfoSlip(${id})"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="4" class="finance-empty"><strong>Bilgi fişi yok.</strong>Yeni Bilgi Fişi düğmesiyle ilk fişi hazırlayın.</td></tr>';
-    document.getElementById('info-slip-page-info').textContent = `${rows.length} fiş · Sayfa ${infoSlipPage} / ${pages}`;
+    document.getElementById('info-slip-page-info').textContent = `${rows.length} fiş${pages > 1 ? ` · Sayfa ${infoSlipPage} / ${pages}` : ''}`;
     document.getElementById('info-slip-prev').disabled = infoSlipPage === 1;
     document.getElementById('info-slip-next').disabled = infoSlipPage === pages;
 }
@@ -166,7 +166,7 @@ window.printInfoSlip = function(id) {
     openPrintPreview('Bilgi Fişi', `
         ${getPrintBrandHTML('Bilgi Fişi', getPrintMetaHTML([['Fiş No', slip.fisNo], ['Tarih', slip.tarih, true]]), db.ayarlar, 'Bilgilendirme')}
         ${getPrintPartyHTML('Sayın', slip.alici || '—', { tel: slip.telefon })}
-        <div class="section-heading"><h2>Kalemler</h2><span>${items.length} kalem</span></div>
+        <div class="section-heading"><h2>İçerik</h2><span>${items.length} satır</span></div>
         ${getPrintLineItemsHTML(items, 'info-slip-items', { prices: showPrices, amountNote: slip.taxRate ? '(KDV hariç)' : '' })}
         <div class="document-footer-grid">
             <div>${slip.not ? `<div class="terms"><div class="facts-title">Not</div><p>${escapeHTML(slip.not)}</p></div>` : ''}</div>
