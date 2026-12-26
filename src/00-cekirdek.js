@@ -584,6 +584,10 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         category: 'Raporlar', title: 'Hesap Kontrolü', description: 'Cari, fatura ve kasa kayıtlarının tutar ve bağlantılarını birlikte kontrol edin.',
         context: 'Cari · Fatura · Kasa', icon: 'fa-scale-balanced', accent: '76, 201, 240'
     },
+    worktime: {
+        category: 'Raporlar', title: 'Aylık Çalışma', description: 'Hangi ay kaç dakika kesim yaptığınızı ve en çok kime çalıştığınızı görün.',
+        context: 'Süre · Müşteri · Ay', icon: 'fa-stopwatch', accent: '76, 201, 240'
+    },
     profitability: {
         category: 'Raporlar',
         title: 'İş Kârlılığı',

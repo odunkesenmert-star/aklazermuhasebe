@@ -7432,6 +7432,14 @@ input[type="checkbox"] { accent-color: #255dc1; width: 16px; height: 16px; curso
 .backup-status-strip small { display: block; color: var(--text-muted); margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
 .backup-status-strip .btn { font-size: 12px; min-height: 40px; }
 #collection-reminder-text { margin-top: 8px; line-height: 1.6; }
+.worktime-months { margin-top: 16px; }
+.worktime-months h3 { margin: 0 0 12px; font-size: 16px; }
+.worktime-months tr.is-selected td { background: var(--surface-soft); }
+.worktime-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; text-align: left; }
+.worktime-link:hover { text-decoration: underline; }
+.worktime-share { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.worktime-bar { flex: 0 1 160px; height: 8px; border-radius: 4px; background: var(--surface-soft); overflow: hidden; }
+.worktime-bar i { display: block; height: 100%; background: var(--primary); }
 @media (max-width: 1000px) { .finance-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 560px) {
     .finance-panel { padding: 12px; }

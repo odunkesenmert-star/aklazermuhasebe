@@ -906,6 +906,7 @@ window.switchView = function(target) {
                     case 'quicksales': renderQuickSales(); break;
                     case 'collections': renderCollections(); break;
                     case 'accountcheck': renderAccountChecks(); break;
+                    case 'worktime': renderWorkTime(); break;
                 }
                 enhanceTableHeaderScopes(document.getElementById(`view-${target}`) || document);
                 enhanceSortableTableHeaders();

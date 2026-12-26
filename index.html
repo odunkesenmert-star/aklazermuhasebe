@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.15.1">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.15.1">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.15.1"></script>
-    <script src="app.js?v=1.15.1" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.16.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.16.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.16.0"></script>
+    <script src="app.js?v=1.16.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -96,6 +96,9 @@
                             <li><button type="button" class="nav-item" data-target="accountcheck" onclick="location.hash='accountcheck'">
                                 <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>Hesap Kontrolü</span>
                             </button></li>
+                            <li><button type="button" class="nav-item" data-target="worktime" onclick="location.hash='worktime'">
+                                <i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span>Aylık Çalışma</span>
+                            </button></li>
                             <li><button type="button" class="nav-item" data-target="profitability" onclick="location.hash='profitability'">
                                 <i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>İş Kârlılığı</span>
                             </button></li>
@@ -122,7 +125,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.15.1</strong>
+                <strong id="app-version">v1.16.0</strong>
             </div>
         </aside>
 
@@ -724,6 +727,27 @@
                         <div class="finance-pagination"><span id="collections-page-info" aria-live="polite"></span><div><button id="collections-prev" class="btn btn-outline" type="button" onclick="changeCollectionsPage(-1)">Önceki</button><button id="collections-next" class="btn btn-outline" type="button" onclick="changeCollectionsPage(1)">Sonraki</button></div></div>
                     </div>
                 </div>
+                <div id="view-worktime" class="view">
+                    <div id="worktime-summary" class="finance-summary-grid" aria-label="Aylık çalışma özeti" aria-live="polite"></div>
+                    <div class="finance-panel">
+                        <div class="finance-filters">
+                            <label>Ay<select id="worktime-month" class="form-control" onchange="renderWorkTime()"></select></label>
+                            <label>Sıralama<select id="worktime-sort" class="form-control" onchange="renderWorkTime()"><option value="minutes">En çok süre</option><option value="sales">En çok satış</option></select></label>
+                        </div>
+                        <p id="worktime-note" class="finance-note"></p>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Müşterilere göre çalışma süresi">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Müşteri</th><th scope="col" class="numeric-column">Biten iş</th><th scope="col" class="numeric-column">Süre</th><th scope="col">Süredeki payı</th><th scope="col" class="numeric-column">KDV'siz satış</th></tr></thead><tbody id="worktime-tbody"></tbody></table>
+                        </div>
+                        <div class="finance-pagination"><span id="worktime-total"></span></div>
+                    </div>
+                    <div class="finance-panel worktime-months">
+                        <h3>Ay ay</h3>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Aylara göre çalışma süresi">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Ay</th><th scope="col" class="numeric-column">Biten iş</th><th scope="col" class="numeric-column">Süre</th><th scope="col">En çok çalıştığımız</th><th scope="col" class="numeric-column">KDV'siz satış</th></tr></thead><tbody id="worktime-months-tbody"></tbody></table>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="view-accountcheck" class="view">
                     <div id="account-check-summary" class="finance-summary-grid" aria-label="Hesap kontrolü özeti"></div>
                     <div class="finance-panel">
@@ -2790,7 +2814,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.15.1</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.16.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

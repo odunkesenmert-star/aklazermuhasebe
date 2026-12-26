@@ -422,3 +422,8 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Bekleyen Ödeme kartı ödenmemiş bütün maaşları gösterir. Excel ve yazdırma, listedeki sırayı izler.
 - Yedek olmayan dosya geri yüklenmez. Eski yedek temizliği yalnızca programın kendi yedeklerini siler.
 - Bildirimler listedeki düğmelerin üstünü kapatmaz.
+
+1.16.0 — Aylık Çalışma
+- Raporlar > Aylık Çalışma: seçilen ayda kaç dakika kesim yapıldığı, müşterilere göre süre ve satış, ortalama dakika fiyatı.
+- Hazır ve teslim edilmiş işler sayılır. Gerçek süre yazıldıysa o, yazılmadıysa teklifteki süre kullanılır.
+- İş emri olmadan kesilen faturaların kesim dakikaları da eklenir; faturası kesilmiş iş iki kez sayılmaz.
