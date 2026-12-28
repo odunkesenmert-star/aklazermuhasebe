@@ -3,6 +3,12 @@
 
 const OPEN_ORDER_STATUSES = Object.freeze(['Beklemede', 'Üretimde', 'Hazır']);
 
+// A job goes through four steps: priced (the quote), approved, cut, delivered. The records keep their older names,
+// so existing data and backups stay valid; "Üretimde" only exists in older records and counts as approved.
+const ORDER_STATUS_LABELS = Object.freeze({ 'Beklemede': 'Onaylandı', 'Üretimde': 'Onaylandı', 'Hazır': 'Kesildi' });
+
+const ORDER_STEPS = Object.freeze(['Fiyat verildi', 'Onaylandı', 'Kesildi', 'Teslim edildi']);
+
 const ORDER_STATUS_BADGES = Object.freeze({ 'Beklemede': 'warning', 'Üretimde': 'primary', 'Hazır': 'info', 'Teslim Edildi': 'success', 'İptal': 'error' });
 
 const DELIVERY_SLIP_NOTICE = 'Bu belge malın teslim alındığını gösterir; fatura veya sevk irsaliyesi yerine geçmez.';
@@ -17,9 +23,35 @@ function isOpenOrder(order) {
     return OPEN_ORDER_STATUSES.includes(order?.durum || 'Beklemede');
 }
 
+function getOrderStatusLabel(status) {
+    return ORDER_STATUS_LABELS[status || 'Beklemede'] || status;
+}
+
+function getQuoteStatusLabel(status) {
+    return !status || status === 'Beklemede' ? 'Fiyat Verildi' : status;
+}
+
 function getOrderStatusBadge(status, suffix = '') {
-    const text = status || 'Beklemede';
-    return `<span class="badge ${ORDER_STATUS_BADGES[text] || 'warning'}">${escapeHTML(text)}${escapeHTML(suffix)}</span>`;
+    return `<span class="badge ${ORDER_STATUS_BADGES[status || 'Beklemede'] || 'warning'}">${escapeHTML(getOrderStatusLabel(status))}${escapeHTML(suffix)}</span>`;
+}
+
+function getOrderStepsHTML(order) {
+    const status = order?.durum || 'Beklemede';
+    if (status === 'İptal') return '';
+    const done = status === 'Teslim Edildi' ? 4 : status === 'Hazır' ? 3 : 2;
+    return `<span class="order-steps" role="img" aria-label="4 adımın ${done} tanesi tamam" title="${ORDER_STEPS.map((step, index) => `${index < done ? '✓' : '○'} ${step}`).join('  ')}">${ORDER_STEPS.map((step, index) => `<i${index < done ? ' class="is-done"' : ''}></i>`).join('')}</span>`;
+}
+
+function getOrderNextStepButton(order) {
+    const next = getOrderNextStep(order);
+    return next ? `<button type="button" class="btn btn-primary order-row-action-button order-next-step" title="${next.title}" onclick="openOrderStatusModal(${order.id}, '${next.status}')"><i class="fa-solid ${next.icon}" aria-hidden="true"></i><span>${next.label}</span></button>` : '';
+}
+
+// The one thing that comes next for a job, offered as a button in its row.
+function getOrderNextStep(order) {
+    const status = order?.durum || 'Beklemede';
+    if (status === 'Hazır') return { status: 'Teslim Edildi', label: 'Teslim Et', icon: 'fa-truck-ramp-box', title: 'Müşteri teslim aldı' };
+    return ['Beklemede', 'Üretimde'].includes(status) ? { status: 'Hazır', label: 'Kesildi', icon: 'fa-check', title: 'Kesim bitti, teslim bekliyor' } : null;
 }
 
 // --- Due date ---
@@ -63,7 +95,7 @@ function getOrderDue(order, now = new Date()) {
     if (status === 'Hazır') {
         const readyText = plainText(order.hazirTarihi).split(' ')[0];
         const waiting = normalizeOrderDueDate(readyText) ? today - getCalendarDay(parseTRDate(readyText)) : 0;
-        return { state: 'ready', date: dueText, label: waiting > 0 ? `${waiting} gündür hazır` : 'Teslimi bekliyor' };
+        return { state: 'ready', date: dueText, label: waiting > 0 ? `${waiting} gündür bekliyor` : 'Teslimi bekliyor' };
     }
     if (due === null) return { state: 'none', date: '', label: 'Tarih yok' };
     const days = due - today;
@@ -86,11 +118,21 @@ function compareOrdersByDue(a, b) {
 
 const ORDER_LIST_FILTERS = Object.freeze({
     all: { label: 'Tümü', test: () => true },
-    open: { label: 'Açık işler', test: isOpenOrder },
-    late: { label: 'Geciken', test: order => getOrderDue(order).state === 'late' },
-    today: { label: 'Bugün yetişecek', test: order => getOrderDue(order).state === 'today' },
-    ready: { label: 'Hazır, teslim bekliyor', test: order => order.durum === 'Hazır' }
+    approved: { label: 'Onaylandı, kesilecek', test: order => ['Beklemede', 'Üretimde'].includes(order.durum || 'Beklemede') },
+    ready: { label: 'Kesildi, teslim bekliyor', test: order => order.durum === 'Hazır' },
+    delivered: { label: 'Teslim edildi', test: order => order.durum === 'Teslim Edildi' },
+    late: { label: 'Geciken', onlyWhenUsed: true, test: order => getOrderDue(order).state === 'late' },
+    today: { label: 'Bugün yetişecek', onlyWhenUsed: true, test: order => getOrderDue(order).state === 'today' }
 });
+
+function getPendingQuotes() {
+    return getDBArray('teklifler').filter(quote => (quote.durum || 'Beklemede') === 'Beklemede' && !quote.orderId);
+}
+
+window.openPendingQuotes = function() {
+    navigateTo('quotation');
+    setTimeout(() => document.getElementById('quote-history-list')?.scrollIntoView({ block: 'start' }), 80);
+};
 
 function filterOrdersByStage(rows) {
     return orderListFilter === 'all' ? rows : rows.filter(ORDER_LIST_FILTERS[orderListFilter].test);
@@ -100,10 +142,14 @@ function renderOrderListFilters() {
     const container = document.getElementById('orders-stage-filters');
     if (!container) return;
     const orders = getDBArray('isEmirleri');
-    container.innerHTML = Object.entries(ORDER_LIST_FILTERS).map(([key, { label, test }]) => {
-        const count = key === 'all' ? orders.length : orders.filter(test).length;
-        return `<button type="button" class="order-stage-filter${key === orderListFilter ? ' active' : ''}${key === 'late' && count ? ' has-late' : ''}" aria-pressed="${key === orderListFilter}" onclick="setOrderListFilter('${key}')">${label} <span>${count}</span></button>`;
-    }).join('');
+    const chips = Object.entries(ORDER_LIST_FILTERS).map(([key, { label, test, onlyWhenUsed }]) => {
+        const count = key === 'all' ? orders.length : orders.filter(test).length, active = key === orderListFilter;
+        if (onlyWhenUsed && !count && !active) return '';
+        return `<button type="button" class="order-stage-filter${active ? ' active' : ''}${key === 'late' && count ? ' has-late' : ''}" aria-pressed="${active}" onclick="setOrderListFilter('${key}')">${label} <span>${count}</span></button>`;
+    });
+    // The first step lives among the quotes; its button leads there.
+    chips.splice(1, 0, `<button type="button" class="order-stage-filter" title="Cevap bekleyen teklifleri aç" onclick="openPendingQuotes()">Fiyat verildi <span>${getPendingQuotes().length}</span></button>`);
+    container.innerHTML = chips.join('');
 }
 
 window.setOrderListFilter = function(key) {

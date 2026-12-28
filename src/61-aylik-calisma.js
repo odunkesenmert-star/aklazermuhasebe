@@ -98,14 +98,14 @@ function renderWorkTime() {
         + financeSummaryCard('Ortalama dakika fiyatı', pricedMinutes > 0 ? formatCurrency(total('pricedAmount') / pricedMinutes) : '-', 'KDV hariç, indirimden önce');
 
     const estimated = rows.filter(row => row.estimated).length;
-    document.getElementById('worktime-note').textContent = `Hazır veya teslim edilmiş işler sayılır. İşi olmadan kesilen faturalar da eklenir.${estimated ? ` ${estimated} işin gerçek süresi yazılmadığı için teklifteki süresi sayıldı.` : ''}`;
+    document.getElementById('worktime-note').textContent = `Kesilmiş veya teslim edilmiş işler sayılır. İşi olmadan kesilen faturalar da eklenir.${estimated ? ` ${estimated} işin gerçek süresi yazılmadığı için teklifteki süresi sayıldı.` : ''}`;
     document.getElementById('worktime-tbody').innerHTML = customers.map(group => `<tr>
         <td>${group.cariId != null ? `<button type="button" class="worktime-link" onclick="openCariDetay(${Number(group.cariId)})">${escapeHTML(group.customer)}</button>` : `<strong>${escapeHTML(group.customer)}</strong>`}</td>
         <td class="numeric-column">${group.jobs}</td>
         <td class="numeric-column"><strong>${group.minutes > 0 ? `${formatPrintQuantity(group.minutes)} dk` : '-'}</strong>${group.minutes >= 60 ? `<small>${formatWorkTime(group.minutes)}</small>` : ''}</td>
         <td><div class="worktime-share"><span class="worktime-bar" aria-hidden="true"><i style="width:${share(group.minutes)}%"></i></span><span>%${share(group.minutes)}</span></div></td>
         <td class="numeric-column">${formatCurrency(group.sales)}</td>
-    </tr>`).join('') || '<tr><td colspan="5"><div class="finance-empty"><strong>Bu dönemde biten iş yok.</strong>İş emri Hazır veya Teslim Edildi olunca burada görünür.</div></td></tr>';
+    </tr>`).join('') || '<tr><td colspan="5"><div class="finance-empty"><strong>Bu dönemde biten iş yok.</strong>İş emri Kesildi veya Teslim Edildi olunca burada görünür.</div></td></tr>';
     document.getElementById('worktime-total').textContent = rows.length ? `Toplam: ${rows.length} iş · ${formatPrintQuantity(minutes)} dk · ${formatCurrency(sales)} (KDV hariç)` : '';
 
     document.getElementById('worktime-months-tbody').innerHTML = groupWorkRows(allRows.filter(row => row.month), row => row.month)

@@ -427,3 +427,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Raporlar > Aylık Çalışma: seçilen ayda kaç dakika kesim yapıldığı, müşterilere göre süre ve satış, ortalama dakika fiyatı.
 - Hazır ve teslim edilmiş işler sayılır. Gerçek süre yazıldıysa o, yazılmadıysa teklifteki süre kullanılır.
 - İş emri olmadan kesilen faturaların kesim dakikaları da eklenir; faturası kesilmiş iş iki kez sayılmaz.
+
+1.17.0 — Dört adımlı iş akışı
+- Her iş dört adımdan geçer: Fiyat verildi, Onaylandı, Kesildi, Teslim edildi. Beklemede, Üretimde ve Hazır adları kaldırıldı.
+- İş emri satırındaki Kesildi veya Teslim Et düğmesi sıradaki adımı açar. Kesildi derken lazerin gerçek dakikası da yazılabilir.
+- Listenin üstündeki düğmeler her adımda kaç iş olduğunu gösterir. Fiyat verildi düğmesi cevap bekleyen teklifleri açar.
+- Satırdaki Bağlantılar düğmesi kaldırıldı; aynı pencere iş emri numarasına basınca açılır.
+- Yanlış basılan Kesildi adımı Onaylandı'ya geri alınabilir. Eski kayıtlar aynen çalışır.

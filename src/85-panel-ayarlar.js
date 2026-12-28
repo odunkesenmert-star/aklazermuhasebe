@@ -1227,7 +1227,7 @@ function getWorkspaceSearchItems(query) {
     if (terms.join('').length >= 2) {
         const sources = [
             ['cariler', 'Cari', 'fa-building', c => ({ title: c.adi || 'İsimsiz cari', detail: `${codeSearchText(c)} · ${c.tel || c.telefon || 'Cari hesap'}`, run: () => navigateToLinkedModule('accounts', () => openCariDetay(c.id)) })],
-            ['isEmirleri', 'İş emri', 'fa-clipboard-list', o => ({ title: o.orderNo || 'İş emri', detail: `${o.customerName || ''} · ${o.description || ''} · ${o.durum || ''}`, run: () => navigateToLinkedModule('orders', () => openOrderHistory(o.id)) })],
+            ['isEmirleri', 'İş emri', 'fa-clipboard-list', o => ({ title: o.orderNo || 'İş emri', detail: `${o.customerName || ''} · ${o.description || ''} · ${getOrderStatusLabel(o.durum)}`, run: () => navigateToLinkedModule('orders', () => openOrderHistory(o.id)) })],
             ['faturalar', 'Fatura', 'fa-file-invoice', f => ({ title: f.faturaNo || 'Fatura', detail: `${f.firma || ''} · ${f.aciklama || ''}`, run: () => navigateToLinkedModule('invoices', () => showFaturaDetail(f.id)) })],
             ['stoklar', 'Stok', 'fa-boxes-stacked', s => ({ title: s.cinsi || s.kodu || 'Stok', detail: `${getStockDisplayCode(s)} · ${getCodeAliases(s).join(' / ')} · ${s.mm || 0} mm`, run: () => navigateToLinkedModule('inventory', () => openStokDuzenleModal(s.id)) })]
         ];

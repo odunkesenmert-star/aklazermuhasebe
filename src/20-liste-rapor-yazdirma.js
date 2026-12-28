@@ -1213,7 +1213,7 @@ function getListReport(type) {
                     o.islemTipi === 'hammadde' ? `${o.kgAmount || 0} KG Satış` : (o.description || '-'),
                     [getOrderDue(o).date, getOrderDue(o).label].filter(Boolean).join(' · ') || '-',
                     formatCurrency(o.total || 0),
-                    o.durum || 'Beklemede'
+                    getOrderStatusLabel(o.durum)
                 ]
             }))
         }),

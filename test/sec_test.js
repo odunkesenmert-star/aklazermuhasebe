@@ -878,9 +878,9 @@ setTimeout(() => {
         dom.window.document.getElementById('input-order-status').value = status;
         dom.window.updateOrderStatus();
     };
-    changeOrderStatus('Üretimde');
-    assert(db.cariler[0].bakiye === 0 && db.islemler.length === 0, "Moving an order into production does not create customer debt.");
-    assert(dom.window.eval("getReservedStockQuantity(window.__reservedStock.id, 'miktar')") === 4, "Production order keeps its stock reservation.");
+    changeOrderStatus('Hazır');
+    assert(db.cariler[0].bakiye === 0 && db.islemler.length === 0, "Marking an order as cut does not create customer debt.");
+    assert(dom.window.eval("getReservedStockQuantity(window.__reservedStock.id, 'miktar')") === 4, "A cut order keeps its stock reservation.");
 
     changeOrderStatus('Teslim Edildi');
     assert(db.cariler[0].bakiye === reservedOrderTotal, "Customer debt is created when the order is delivered.");
@@ -892,8 +892,8 @@ setTimeout(() => {
     db.faturalar = [];
     changeOrderStatus('İptal');
     assert(reservedOrder.durum === 'İptal' && db.stoklar[0].miktar === 5 && db.cariler[0].bakiye === 0, "Cancelling an uninvoiced delivered order restores stock and reverses customer debt.");
-    changeOrderStatus('Üretimde');
-    assert(reservedOrder.durum === 'İptal', "Cancelled work order cannot be moved back into production.");
+    changeOrderStatus('Hazır');
+    assert(reservedOrder.durum === 'İptal', "Cancelled work order cannot be moved back to an earlier step.");
     
     console.log("--- TESTS COMPLETE ---");
     if (failures > 0) {

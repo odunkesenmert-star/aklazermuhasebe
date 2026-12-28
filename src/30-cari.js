@@ -1743,7 +1743,7 @@ window.openCariDetay = function(id) {
         history.push({
             tarih: quote.tarih || 'Tarihsiz',
             tarihObj: parseTRDate(quote.tarih),
-            tip: `Teklif - ${quote.durum || 'Beklemede'}`,
+            tip: `Teklif - ${getQuoteStatusLabel(quote.durum)}`,
             aciklama: `${quote.teklifNo || 'Teklif'} / ${quote.description || quote.islemTipi || '-'} / KDV %${quote.taxRate ?? 20} / İndirim %${quote.discountPercent || 0}`,
             // A quote never changes the balance: show its amount for reference, not as a (+) debit.
             tutar: 0,

@@ -114,8 +114,8 @@ setTimeout(() => {
         assert(quote?.orderId === order?.id && order?.total === 8640, 'Onay işlemi teklifi kaydedip tek iş emri oluşturuyor.');
         assert(dom.window.eval(`getReservedStockQuantity(${stock.id}, 'miktar')`) === 2, 'İş emri iki plakayı rezerve ediyor.');
 
-        changeOrderStatus(order, 'Üretimde');
-        assert(balance(customer) === 0 && stock.miktar === 20, 'Üretim aşaması stok ve cari bakiyeyi erken değiştirmiyor.');
+        changeOrderStatus(order, 'Hazır');
+        assert(balance(customer) === 0 && stock.miktar === 20, 'Kesildi adımı stok ve cari bakiyeyi erken değiştirmiyor.');
         changeOrderStatus(order, 'Teslim Edildi');
         assert(balance(customer) === 8640 && stock.miktar === 18, 'Teslimatta satış cariye ve stok çıkışına bir kez yansıyor.');
 
