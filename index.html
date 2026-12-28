@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.18.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.18.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.18.0"></script>
-    <script src="app.js?v=1.18.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.19.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.19.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.19.0"></script>
+    <script src="app.js?v=1.19.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -125,7 +125,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.18.0</strong>
+                <strong id="app-version">v1.19.0</strong>
             </div>
         </aside>
 
@@ -641,7 +641,7 @@
                                 <span style="color:var(--text-muted);font-size:13px;">Teklifler onaylandıkça buraya düşer</span>
                                 <span id="orders-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('orders')" aria-label="Seçilen iş emirlerini Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('orders')" aria-label="Seçilen iş emirlerini yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="orders-print-button" class="btn btn-outline list-print-action" onclick="printList('orders')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
                         <div id="orders-stage-filters" class="order-stage-filters" role="group" aria-label="İş emirlerini aşamaya göre süz"></div>
@@ -782,7 +782,7 @@
                             <div class="workspace-list-actions">
                                 <span id="accounts-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('accounts')" aria-label="Seçilen carileri Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('accounts')" aria-label="Seçilen carileri yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="accounts-print-button" class="btn btn-outline account-action-btn list-print-action" onclick="printList('accounts')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
                         <div class="account-statement-panel account-date-panel-main account-toolbar-filter">
@@ -873,7 +873,7 @@
                                 </div>
                                 <span id="inventory-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('inventory')" aria-label="Seçilen stokları Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('inventory')" aria-label="Seçilen stokları yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="inventory-print-button" class="btn btn-outline list-print-action" onclick="printList('inventory')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                                 <button type="button" class="btn btn-outline" onclick="openCypnestSheetExport()" style="white-space: nowrap;"><i class="fa-solid fa-file-export" aria-hidden="true"></i> CypNest'e aktar</button>
                                 <button class="btn btn-primary" onclick="openModal('modal-stok')" style="white-space: nowrap;">+ Yeni Malzeme Girişi</button>
                             </div>
@@ -954,7 +954,7 @@
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             <span id="scraps-selection-count" class="selection-count">Seçim yok</span>
                             <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('scraps')" aria-label="Seçilen fire kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('scraps')" aria-label="Seçilen fire kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                            <button type="button" id="scraps-print-button" class="btn btn-outline list-print-action" onclick="printList('scraps')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             <button class="btn btn-outline" onclick="openFireModal()">Bağımsız Fire / Hurda</button><button type="button" class="btn btn-primary" onclick="openSheetCut()"><i class="fa-solid fa-scissors" aria-hidden="true"></i> Kesim / Kalan Parça</button>
                         </div>
                     </div>
@@ -1044,7 +1044,7 @@
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <span id="expenses-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('expenses')" aria-label="Seçilen giderleri Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('expenses')" aria-label="Seçilen giderleri yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="expenses-print-button" class="btn btn-outline list-print-action" onclick="printList('expenses')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                                 <button class="btn btn-primary" id="btn-add-expense" onclick="openGiderModal()"><i class="fa-solid fa-plus"></i> Gider Ekle</button>
                             </div>
                         </div>
@@ -1106,7 +1106,7 @@
                         <div class="profitability-actions">
                             <span id="profitability-selection-count" class="selection-count">Seçim yok</span>
                             <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('profitability')" aria-label="Seçilen kârlılık kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('profitability')" aria-label="Seçilen kârlılık kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                            <button type="button" id="profitability-print-button" class="btn btn-outline list-print-action" onclick="printList('profitability')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             <button class="btn btn-outline" onclick="openAyarlarModal()"><i class="fa-solid fa-gear"></i> Maliyet Ayarları</button>
                         </div>
                     </div>
@@ -1341,7 +1341,7 @@
                             <div class="workspace-list-actions">
                                 <span id="personnel-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('personnel')" aria-label="Seçilen personel kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('personnel')" aria-label="Seçilen personel kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="personnel-print-button" class="btn btn-outline account-action-btn list-print-action" onclick="printList('personnel')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
                     </div>
@@ -1447,7 +1447,7 @@
                             <div class="workspace-list-actions">
                                 <span id="cheques-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('cheques')" aria-label="Seçilen çek ve senetleri Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-print" onclick="printList('cheques')" aria-label="Seçilen çek ve senetleri yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="cheques-print-button" class="btn btn-outline list-print-action" onclick="printList('cheques')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
 
@@ -1516,7 +1516,7 @@
                             <div class="workspace-list-actions">
                                 <span id="invoices-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('invoices')" aria-label="Seçilen faturaları Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('invoices')" aria-label="Seçilen faturaları yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="invoices-print-button" class="btn btn-outline account-action-btn list-print-action" onclick="printList('invoices')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
                     </div>
@@ -1624,7 +1624,7 @@
                             <div class="workspace-list-actions">
                                 <span id="audit-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('audit')" aria-label="Seçilen işlem kayıtlarını Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
-                                <button type="button" class="btn btn-outline account-action-btn bulk-icon-action bulk-icon-action-print" onclick="printList('audit')" aria-label="Seçilen işlem kayıtlarını yazdır" title="Seçilenleri yazdır"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                                <button type="button" id="audit-print-button" class="btn btn-outline account-action-btn list-print-action" onclick="printList('audit')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
                             </div>
                         </div>
                     </div>
@@ -2814,7 +2814,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.18.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.19.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

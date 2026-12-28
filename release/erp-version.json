@@ -1,6 +1,6 @@
 {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "releaseDate": "2026-12-28",
-  "notes": "Müşteriye giden cari hesap ekstresi yenilendi: büyük yazı, öne çıkan kalan borç ve banka bilgisi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Listelerdeki yazdır düğmesi büyüdü ve ne yazdıracağını üstünde söylüyor. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

@@ -5620,8 +5620,25 @@ body.modal-open .toast-region {
     color: var(--success);
 }
 
-.btn.bulk-icon-action-print i {
-    color: var(--text-main);
+/* The print button names what it will print and turns blue once rows are ticked. */
+.btn.list-print-action {
+    display: inline-flex;
+    height: 48px;
+    min-height: 48px;
+    padding: 0 20px !important;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.btn.list-print-action i {
+    margin: 0;
+    font-size: 18px;
 }
 
 .btn.bulk-icon-action:hover,

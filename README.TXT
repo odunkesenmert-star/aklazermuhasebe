@@ -441,3 +441,7 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Banka hesabı yalnızca müşterinin borcu varsa yazılır.
 - Ayarlar'da boş bırakılan e-posta ve web sitesi hiçbir belgede görünmez. Vergi dairesi, vergi numarası da yazılıysa çıkar.
 - Ekstre WhatsApp'tan gönderilirken hazır mesajda kalan borç da yazar.
+
+1.19.0 — Yazdır düğmesi
+- Listelerdeki yazdır düğmesi büyüdü ve ne yapacağını üstünde yazıyor: seçim yoksa Listeyi Yazdır, birkaç kayıt seçiliyse Seçilenleri Yazdır.
+- Cariler'de tek müşteri seçilince düğme Ekstre Gönder / Yazdır olur ve maviye döner. İş emri ve faturada da seçilen belgenin adı yazar.

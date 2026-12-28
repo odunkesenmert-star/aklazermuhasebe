@@ -87,6 +87,15 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     assert.equal(doc.querySelectorAll('.statement-table > tbody:first-of-type tr').length, 91);
     assert.equal(doc.querySelectorAll('.statement-totals').length, 1);
     w.eval(`db.giderler=[{id:1,tarih:'14.09.2026',kategori:'Elektrik',aciklama:'Üretim tesisi elektrik gideri',tutar:12500}];`);
+    // The print button names what it is about to print.
+    const label = type => w.document.getElementById(`${type}-print-button`).textContent.trim();
+    const accountIds = w.eval('db.cariler.map(c=>String(c.id))');
+    w.clearReportSelection('accounts'); assert.equal(label('accounts'), 'Listeyi Yazdır');
+    w.toggleReportSelection('accounts', accountIds[0], true); assert.equal(label('accounts'), 'Ekstre Gönder / Yazdır');
+    assert(w.document.getElementById('accounts-print-button').classList.contains('btn-primary'));
+    w.toggleReportSelection('accounts', 'silinmis', true); assert.equal(label('accounts'), 'Ekstre Gönder / Yazdır', 'A deleted row does not count');
+    w.toggleReportSelection('accounts', accountIds[0], false); assert.equal(label('accounts'), 'Listeyi Yazdır');
+    w.clearReportSelection('accounts');
     w.printList('expenses'); doc=capture('report');
     assert(doc.querySelector('.report-list-table td.number-cell'));
     dom.window.close();

@@ -8,7 +8,10 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
 const bulkIconActions = [...html.matchAll(/<button[^>]*class="[^"]*\bbulk-icon-action\b[^"]*"[^>]*>([\s\S]*?)<\/button>/g)];
-assert.strictEqual(bulkIconActions.length, 20, 'Tüm on listede Excel ve yazdır ikon düğmeleri bulunmalı');
+assert.strictEqual(bulkIconActions.length, 10, 'Tüm on listede Excel ikon düğmesi bulunmalı');
+const printButtons = [...html.matchAll(/<button[^>]*id="\w+-print-button"[^>]*>([\s\S]*?)<\/button>/g)];
+assert.strictEqual(printButtons.length, 10, 'Tüm on listede yazdır düğmesi bulunmalı');
+printButtons.forEach(([, content]) => assert(content.includes('<span>Listeyi Yazdır</span>'), 'Yazdır düğmesi ne yaptığını yazmalı'));
 bulkIconActions.forEach(([button, content]) => {
     assert(button.includes('aria-label=') && button.includes('title='), 'İkon düğmelerinde erişilebilir açıklama eksik');
     assert(/^<i\b[^>]*><\/i>$/.test(content.trim()), 'Toplu liste düğmesinde görünür metin kalmamalı');

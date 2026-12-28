@@ -1040,6 +1040,19 @@ function renderSelectionCell(type, id) {
     return `<td class="selection-cell" onclick="event.stopPropagation();"><input type="checkbox" class="report-row-check" data-select-row="${type}" value="${id}" onchange="toggleReportSelection('${type}', '${id}', this.checked)" ${checked}></td>`;
 }
 
+// One ticked row opens its own document; the button says which one before it is pressed.
+const SINGLE_PRINT_LABELS = Object.freeze({ accounts: 'Ekstre Gönder / Yazdır', orders: 'İş Emrini Yazdır', invoices: 'Faturayı Yazdır' });
+
+function updateListPrintButton(type) {
+    const button = document.getElementById(`${type}-print-button`);
+    if (!button) return;
+    // Ticked rows that are filtered out do not count, exactly as in printList.
+    const count = getReportSelection(type).size ? getReportRows(getListReport(type), true).length : 0;
+    button.querySelector('span').textContent = count === 0 ? 'Listeyi Yazdır' : count === 1 ? SINGLE_PRINT_LABELS[type] || 'Seçileni Yazdır' : 'Seçilenleri Yazdır';
+    button.classList.toggle('btn-primary', count > 0);
+    button.classList.toggle('btn-outline', count === 0);
+}
+
 function updateReportSelectionUI(type) {
     const selected = getReportSelection(type);
     const visibleChecks = [...document.querySelectorAll(`input[data-select-row="${type}"]`)];
@@ -1056,6 +1069,7 @@ function updateReportSelectionUI(type) {
         countEl.textContent = selected.size ? `${selected.size} seçili` : 'Seçim yok';
         countEl.classList.toggle('is-empty', selected.size === 0);
     }
+    updateListPrintButton(type);
 }
 
 window.toggleReportSelection = function(type, id, checked) {
