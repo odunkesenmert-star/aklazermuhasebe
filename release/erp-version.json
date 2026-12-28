@@ -1,6 +1,6 @@
 {
-  "version": "1.17.0",
+  "version": "1.18.0",
   "releaseDate": "2026-12-28",
-  "notes": "İş emirleri dört adımda ilerler: fiyat verildi, onaylandı, kesildi, teslim edildi. Satırdaki düğme sıradaki adımı açar. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Müşteriye giden cari hesap ekstresi yenilendi: büyük yazı, öne çıkan kalan borç ve banka bilgisi. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

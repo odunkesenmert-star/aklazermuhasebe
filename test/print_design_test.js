@@ -51,7 +51,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  assert.equal([...doc.querySelectorAll('.doc-lines .line-amount')].map(c=>c.textContent).join('|'),`${w.formatCurrency(quote.operationCost)}|${w.formatCurrency(quote.materialCost)}`);
  assert(text.includes('Birinci koşul')&&text.includes('İkinci koşul'));assert(doc.querySelector('.pay-box').textContent.includes('TR04 0001 0090 1065 8664 4050 01'));
  assert(doc.querySelector('.amount-words').textContent.includes(w.formatAmountInWords(quote.total)));assert(text.includes('Müşteri Onayı'));
- assert(!doc.querySelector('.print-payment-footer'),'Quotes carry payment details inline');
  // Draft quote without a number, customer without phone: no placeholders or duplicated titles.
  quoteForm({customer:10,material:'0',description:''});w.printCurrentQuote();doc=printed();text=doc.body.textContent;
  assert(!text.includes('Teklif No'));assert(!/·\s*-/.test(text),'Placeholder phone "-" is not printed');assert.equal(doc.querySelectorAll('.doc-lines .line-desc').length,0,'No repeated title as description');
@@ -79,6 +78,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
  w.printPayrollStatement('payroll-'+db().personelPuantajlari[0].id);text=printed().body.textContent;
  assert(text.includes('T.C. Kimlik No 12345678901')&&text.includes('SGK Sicil No 4612345678'));assert(text.includes('Fazla Mesai (12 saat × ₺250,00)')&&text.includes('Prim'));assert(text.includes('Ödeme bekliyor'));assert(text.includes('Maaş Bordrosu'));
 
+ // Blank mail and web are left off; a phone is spaced for reading; a tax office without a number says nothing.
+ w.eval("db.ayarlar.eposta='';db.ayarlar.web='';db.ayarlar.telefon='05321234567';db.ayarlar.vergiDairesi='Aslanbey';db.ayarlar.vergiNo='';db.cariler[0].tel='';");
+ w.printAccountStatement(10);let head=printed().querySelector('.brand-header').textContent;assert(head.includes('0532 123 45 67'),head);assert(!/E-posta|Web|Vergi Dairesi/.test(head),head);assert(!printed().querySelector('.pay-box'),'No bank details when nothing is owed');
+ assert.equal(w.getWhatsAppShareMessage('x',{customerName:'Örnek',text:'Hesap ekstrenizi iletiyorum.'}),'Merhaba Örnek,\n\nHesap ekstrenizi iletiyorum.\n\nAK LAZER');
  console.log('Print design: settings, quote terms, identity, itemized lines, words, payment box, acceptance, frozen invoices, reconciliation and payroll details passed.');
  dom.window.close();
 })().catch(e=>{console.error(e);process.exit(1)});

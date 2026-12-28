@@ -45,9 +45,8 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     assert(!doc.querySelector('.metric-strip'));
     assert(doc.querySelector('.statement-table thead').textContent.includes('TAHSİLAT'));
     assert(!doc.body.textContent.includes('Eksi bakiye'));
-    assert(doc.querySelector('.print-payment-footer').textContent.includes('TR04 0001 0090 1065 8664 4050 01'));
-    assert(doc.querySelector('.print-payment-footer').textContent.includes('MERT ODUNKESEN'));
-    assert(doc.querySelector('style').textContent.includes('@bottom-center'));
+    assert.match(doc.querySelector('.pay-box').textContent, /MERT ODUNKESEN\s+TR04 0001 0090 1065 8664 4050 01/, 'The bank account stands under the table');
+    assert.match(doc.querySelector('.document-reference').textContent, /Kalan Borcunuz\s+₺5\.040,00/);
     assert.equal(doc.querySelectorAll('.statement-totals').length, 1);
     assert(doc.querySelector('.statement-totals').textContent.includes('5.040,00'));
     w.printQuoteDocument(w.eval('({...db.isEmirleri[0],islemTipi:"lazer",operationCost:4200,minutes:60,rate:70})'));
@@ -59,7 +58,7 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     doc = capture('payroll');
     assert(!doc.querySelector('.metric-strip'));
     assert(!doc.body.textContent.includes('Eksik Gün Kesintisi'));
-    assert(!doc.querySelector('.print-payment-footer'), 'Payroll must not request customer payment');
+    assert(!doc.querySelector('.pay-box'), 'Payroll must not request customer payment');
     assert.equal(w.eval('JSON.stringify(db)'), before, 'Printing must never mutate financial records');
     w.eval(`Object.assign(db.isEmirleri[0],{discountPercent:10,discountAmount:420,subTotal:3780,tax:756,total:4536});`);
     w.eval(`Object.assign(db.faturalar[0],{tutar:4536,matrah:3780,kdvTutari:756,kdvOrani:20,discountAmount:420,discountPercent:10}); delete db.faturalar[0].documentSnapshot; db=validateAndNormalizeDB(db);`);
@@ -80,7 +79,7 @@ const html = fs.readFileSync('index.html', 'utf8').replace(/<script\b[^>]*>[\s\S
     doc = capture('purchase');
     assert(!doc.body.textContent.includes('bulunmuyor'));
     assert(!doc.querySelector('.document-reference'));
-    assert(!doc.querySelector('.print-payment-footer'), 'Supplier records must not show our collection account');
+    assert(!doc.querySelector('.pay-box'), 'Supplier records must not show our collection account');
     assert(doc.body.textContent.includes('KDV (%0)'));
     assert(doc.body.textContent.includes('alış faturasının bilgi dökümü'));
     w.eval(`db.isEmirleri=[]; db.islemler=Array.from({length:90},(_,i)=>({id:100+i,cariId:1,firma:'Atlas Makine Sanayi',tarih:'14.09.2026 10:00',tutar:100,isGelir:true,tip:'Tahsilat (Gelen)',aciklama:'Banka havalesi '+(i+1)}));`);

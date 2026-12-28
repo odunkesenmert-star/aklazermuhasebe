@@ -51,15 +51,22 @@ function printableText(value) {
     return /^[-–—.]*$/.test(text) ? '' : text;
 }
 
+// 05321234567 → 0532 123 45 67; anything written another way is printed as it is.
+function formatPrintPhone(value) {
+    const text = printableText(value), match = text.match(/^0?([2-5]\d{2})(\d{3})(\d{2})(\d{2})$/);
+    return match ? `0${match.slice(1).join(' ')}` : text;
+}
+
 function getPrintBrandHTML(title, metaHTML = '', issuer = db.ayarlar, kicker = '') {
     const firmaAdi = issuer?.firmaAdi || getCompanyName();
     const contact = [
-        printableText(issuer?.telefon) ? `<b>Tel</b> ${escapeHTML(printableText(issuer.telefon))}` : '',
+        printableText(issuer?.telefon) ? `<b>Tel</b> ${escapeHTML(formatPrintPhone(issuer.telefon))}` : '',
         printableText(issuer?.eposta) ? `<b>E-posta</b> ${escapeHTML(printableText(issuer.eposta))}` : '',
         printableText(issuer?.web) ? `<b>Web</b> ${escapeHTML(printableText(issuer.web))}` : ''
     ].filter(Boolean);
     const tax = [
-        printableText(issuer?.vergiDairesi) ? `<b>Vergi Dairesi</b> ${escapeHTML(printableText(issuer.vergiDairesi))}` : '',
+        // The tax office says nothing without the number.
+        printableText(issuer?.vergiDairesi) && printableText(issuer?.vergiNo) ? `<b>Vergi Dairesi</b> ${escapeHTML(printableText(issuer.vergiDairesi))}` : '',
         printableText(issuer?.vergiNo) ? `<b>Vergi No</b> ${escapeHTML(printableText(issuer.vergiNo))}` : ''
     ].filter(Boolean);
     const lines = [printableText(issuer?.adres) ? escapeHTML(printableText(issuer.adres)) : '', contact.join(' · '), tax.join(' · ')].filter(Boolean);
@@ -83,7 +90,7 @@ function getPrintBrandHTML(title, metaHTML = '', issuer = db.ayarlar, kicker = '
 function getPrintPartyHTML(label, name, cari = {}, extraHTML = '') {
     const address = printableText(cari?.adres);
     const contact = [
-        printableText(cari?.tel || cari?.telefon) ? `Tel ${printableText(cari.tel || cari.telefon)}` : '',
+        printableText(cari?.tel || cari?.telefon) ? `Tel ${formatPrintPhone(cari.tel || cari.telefon)}` : '',
         printableText(cari?.kodu) ? `Cari Kodu ${printableText(cari.kodu)}` : ''
     ].filter(Boolean);
     const taxDetails = [printableText(cari?.vergiDairesi) ? `${printableText(cari.vergiDairesi)} V.D.` : '', printableText(cari?.vergiNo)].filter(Boolean);
@@ -207,24 +214,12 @@ function getPrintApprovalHTML(boxes = []) {
     </div>`).join('')}</div>`;
 }
 
-function getPrintPaymentFooterHTML() {
-    const payment = getPrintPaymentDetails();
-    if (!payment.iban) return '';
-    return `<footer class="print-payment-footer" aria-label="Ödeme için banka bilgileri">
-        <div>${escapeHTML([payment.bank, payment.holder].filter(Boolean).join(' · '))}</div>
-        <strong>IBAN: ${escapeHTML(payment.iban)}</strong>
-    </footer>`;
-}
-
 function getPrintBaseStyles(options = {}) {
     const isLandscape = options.orientation === 'landscape';
     const pageSize = isLandscape ? 'A4 landscape' : 'A4 portrait';
-    const payment = getPrintPaymentDetails();
-    const hasPaymentFooter = options.paymentFooter === true && !!payment.iban;
-    const pageMargin = isLandscape ? (hasPaymentFooter ? '12mm 14mm 28mm' : '12mm 14mm 16mm') : (hasPaymentFooter ? '12mm 14mm 28mm' : '12mm 14mm 16mm');
+    const pageMargin = '12mm 14mm 16mm';
     const screenMinHeight = isLandscape ? '210mm' : '297mm';
     const screenPadding = pageMargin;
-    const paymentFooterText = JSON.stringify(`${[payment.bank, payment.holder].filter(Boolean).join(' · ')}\nIBAN: ${payment.iban}`).replace(/\\n/g, '\\A ');
     const footerIssuer = options.issuer || db.ayarlar;
     const footerLeft = JSON.stringify([footerIssuer?.firmaAdi || getCompanyName(), printableText(footerIssuer?.web)].filter(Boolean).join(' · '));
     return `
@@ -232,19 +227,10 @@ function getPrintBaseStyles(options = {}) {
             size: ${pageSize};
             margin: ${pageMargin};
             @bottom-left {
-                content: ${hasPaymentFooter ? '""' : footerLeft};
+                content: ${footerLeft};
                 color: #7a8699;
                 font: 8px Arial, sans-serif;
             }
-            ${hasPaymentFooter ? `@bottom-center {
-                content: ${paymentFooterText};
-                white-space: pre;
-                color: #173b67;
-                font: 10px/1.8 Arial, sans-serif;
-                text-align: center;
-                vertical-align: bottom;
-                padding-bottom: 7mm;
-            }` : ''}
             @bottom-right {
                 content: "Sayfa " counter(page) " / " counter(pages);
                 color: #7a8699;
@@ -270,12 +256,9 @@ function getPrintBaseStyles(options = {}) {
         body { font-family: "Helvetica Neue", Arial, Helvetica, sans-serif; color: var(--ink); margin: 0; font-size: 10px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         @media screen {
             body { position: relative; min-height: ${screenMinHeight}; padding: ${screenPadding}; }
-            .print-payment-footer { position: absolute; bottom: 7mm; left: 14mm; right: 14mm; color: var(--primary); font-size: 10px; line-height: 1.8; text-align: center; }
-            .print-payment-footer strong { font-weight: 600; }
         }
         @media print {
             body { padding: 0; }
-            .print-payment-footer { display: none; }
         }
         .doc-top-rule { height: 5px; margin-bottom: 16px; border-radius: 3px; background: linear-gradient(90deg, var(--primary) 0 72%, var(--accent) 72% 100%); }
         .brand-header { display: grid; grid-template-columns: minmax(0, 1fr) 255px; gap: 24px; align-items: start; margin-bottom: 18px; break-inside: avoid; page-break-inside: avoid; }
@@ -442,7 +425,8 @@ function getWhatsAppShareMessage(title, shareContext = {}) {
     const documentNo = plainText(shareContext.documentNo || '');
     const greeting = customerName ? `Merhaba ${customerName},` : 'Merhaba,';
     const reference = documentNo ? ` (${documentNo})` : '';
-    return `${greeting}\n\n${plainText(title)}${reference} belgesini iletiyorum.\n\nAK LAZER`;
+    const body = plainText(shareContext.text || '') || `${plainText(title)}${reference} belgesini iletiyorum.`;
+    return `${greeting}\n\n${body}\n\nAK LAZER`;
 }
 
 async function sharePrintPreviewOnWhatsApp(title, html, shareContext = {}) {
@@ -507,7 +491,6 @@ function openPrintPreview(title, contentHTML, extraStyles = '', options = {}) {
         </head>
         <body>
             ${contentHTML}
-            ${options.paymentFooter ? getPrintPaymentFooterHTML() : ''}
         </body>
         </html>
     `;

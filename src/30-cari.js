@@ -517,24 +517,28 @@ function printAccountStatement(cariId) {
     const creditHeader = isSupplier ? 'ALACAK (TL)' : 'TAHSİLAT (TL)';
     // Positive balances are the customer's debt to us; negative ones are our debt to them.
     const balanceSide = periodClosingBalance > 0 ? 'borç' : periodClosingBalance < 0 ? 'alacak' : '';
+    const balanceTitle = periodClosingBalance > 0 ? 'Kalan Borcunuz' : periodClosingBalance < 0 ? 'Alacağınız' : 'Bakiye';
+    const balanceText = formatCurrency(Math.abs(periodClosingBalance));
+    const hasOpening = ledgerLines.some(line => line.id === 'opening-balance');
     const emptyRow = `
         <tr>
-            <td colspan="6" class="statement-empty">Bu cari için yazdırılacak hareket bulunamadı.</td>
+            <td colspan="5" class="statement-empty">Bu cari için yazdırılacak hareket bulunamadı.</td>
         </tr>
     `;
     const ledgerRows = ledgerLines.map(line => {
+        // The customer sees what the line is for; our own movement numbers and account terms stay inside the program.
         const detailParts = [
-            line.type,
-            line.taxRate === null ? '' : `KDV ${formatPercentLabel(line.taxRate)}`,
+            ['Cari Borç', 'Cari Alacak', 'Devir'].includes(line.type) ? '' : line.type,
+            /^(HRK-|SAT-|DEVİR$)/.test(line.code || '') ? '' : line.code,
+            Number(line.taxRate) > 0 ? `KDV ${formatPercentLabel(line.taxRate)}` : '',
             line.discountAmount ? `İndirim ${formatPercentLabel(line.discountPercent)} (-${formatCurrency(line.discountAmount)})` : ''
         ].filter(Boolean);
         return `
         <tr class="${line.id === 'opening-balance' ? 'statement-opening' : ''}">
-            <td class="statement-code"><strong>${escapeHTML(line.code || '-')}</strong></td>
-            <td class="statement-date">${escapeHTML(line.date || '-')}</td>
+            <td class="statement-date">${escapeHTML(String(line.date || '-').split(' ')[0])}</td>
             <td>
                 <strong class="statement-description-title">${escapeHTML(line.description || line.type || '-')}</strong>
-                <div class="statement-description-meta">${detailParts.map(part => `<span>${escapeHTML(part)}</span>`).join('<i aria-hidden="true">·</i>')}</div>
+                ${detailParts.length ? `<div class="statement-description-meta">${detailParts.map(part => `<span>${escapeHTML(part)}</span>`).join('<i aria-hidden="true">·</i>')}</div>` : ''}
             </td>
             <td class="number-cell">${line.debit ? escapeHTML(formatCurrency(line.debit)) : '—'}</td>
             <td class="number-cell">${line.credit ? escapeHTML(formatCurrency(line.credit)) : '—'}</td>
@@ -546,18 +550,17 @@ function printAccountStatement(cariId) {
     const contentHTML = `
         ${getPrintBrandHTML('Cari Hesap Ekstresi', getPrintMetaHTML([
             ['Düzenleme', statementDate],
-            ['Aralık', formatDateRangeLabel(dateRange)],
-            [balanceAsOfDate === statementDate ? 'Bakiye' : `Bakiye (${balanceAsOfDate})`, `${formatCurrency(Math.abs(periodClosingBalance))}${balanceSide ? ` ${balanceSide}` : ''}`, true]
-        ]), db.ayarlar, 'Hesap mutabakatı')}
-        ${getPrintPartyHTML('Hesap Sahibi', cari.adi, cari)}
+            ['Aralık', formatDateRangeLabel(dateRange)]
+        ]), db.ayarlar)}
+        ${getPrintPartyHTML('Hesap Sahibi', cari.adi, { ...cari, kodu: '' }, `
+            <div class="document-card-label">${escapeHTML(balanceAsOfDate === statementDate ? balanceTitle : `${balanceTitle} (${balanceAsOfDate})`)}</div>
+            <div class="statement-balance-value">${escapeHTML(balanceText)}</div>`)}
         <div class="section-heading">
             <h2>Hesap Hareketleri</h2>
-            <span>${ledgerLines.length} hareket · TL</span>
         </div>
         <table class="statement-table" aria-label="Cari hesap hareketleri">
             <thead>
                 <tr>
-                    <th scope="col">İşlem Kodu</th>
                     <th scope="col">Tarih</th>
                     <th scope="col">Açıklama</th>
                     <th scope="col" class="text-right">${debitHeader}</th>
@@ -568,16 +571,17 @@ function printAccountStatement(cariId) {
             <tbody>${ledgerLines.length ? ledgerRows : emptyRow}</tbody>
             <tbody class="statement-totals">
                 <tr>
-                    <th scope="row" colspan="3">GENEL TOPLAM (DEVİR DAHİL)</th>
+                    <th scope="row" colspan="2">GENEL TOPLAM${hasOpening ? ' (DEVİR DAHİL)' : ''}</th>
                     <td class="number-cell">${escapeHTML(formatCurrency(totalDebt))}</td>
                     <td class="number-cell">${escapeHTML(formatCurrency(totalCollection))}</td>
                     <td class="number-cell">${escapeHTML(formatCurrency(periodClosingBalance))}</td>
                 </tr>
             </tbody>
         </table>
+        ${periodClosingBalance > 0 ? getPrintPaymentBoxHTML() : ''}
         <div class="reconciliation">
             <div class="facts-title">Mutabakat</div>
-            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(formatCurrency(Math.abs(periodClosingBalance)))} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kayıtları 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
+            <p>Kayıtlarımıza göre ${escapeHTML(balanceAsOfDate)} tarihi itibarıyla ${periodClosingBalance === 0 ? 'hesabınız <strong>kapalıdır (₺0,00)</strong>' : `hesabınız <strong>${escapeHTML(balanceText)} ${escapeHTML(balanceSide)}</strong> bakiyesi vermektedir`}. Mutabık olmadığınız kayıtları 15 gün içinde bildirmenizi rica ederiz; bildirim yapılmazsa bakiye mutabık kabul edilir.</p>
         </div>
         ${getPrintApprovalHTML([
             { label: getCompanyName(), text: 'Ekstreyi düzenleyen', left: 'Kaşe / İmza', right: statementDate },
@@ -585,46 +589,56 @@ function printAccountStatement(cariId) {
         ])}
     `;
 
+    // Mostly read on a phone through WhatsApp, so the type is larger than on the other documents.
     openPrintPreview('Cari Hesap Ekstresi', contentHTML, `
-        .brand-header { margin-bottom: 16px; }
-        .document-intro-grid { gap: 18px; margin-bottom: 14px; }
-        .metric-item { background: #fff; padding: 8px 10px; }
-        .metric-item.is-accent { background: var(--surface-blue); }
-        .metric-item.is-accent .metric-label { color: var(--ink-soft); }
-        .metric-item.is-accent .metric-value { color: var(--primary); }
-        .statement-table { table-layout: fixed; border: 1px solid var(--line-strong); font-size: 9px; }
-        .statement-table th:nth-child(1) { width: 14%; }
-        .statement-table th:nth-child(2) { width: 17%; }
-        .statement-table th:nth-child(3) { width: 27%; }
+        .brand-logo { width: 230px; height: 60px; }
+        .company-name { font-size: 13px; }
+        .company-contact { font-size: 10.5px; }
+        h1 { font-size: 26px; }
+        .meta-label { font-size: 8.5px; }
+        .meta-value { font-size: 12px; }
+        .document-intro-grid { gap: 14px; margin-bottom: 18px; }
+        .document-card { padding: 14px 16px; }
+        .document-card-label, .facts-title { font-size: 9px; }
+        .document-card-value { font-size: 17px; }
+        .document-card-detail { font-size: 10.5px; }
+        .document-reference { display: flex; flex-direction: column; justify-content: center; border-color: var(--primary); background: var(--primary); text-align: right; }
+        .document-reference .document-card-label { color: #c9d9ec; }
+        .statement-balance-value { color: #fff; font-size: 25px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+        .section-heading h2 { font-size: 11px; }
+        .statement-table { table-layout: fixed; border: 1px solid var(--line); border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; font-size: 11.5px; }
+        .statement-table th:nth-child(1) { width: 13%; }
+        .statement-table th:nth-child(2) { width: 39%; }
+        .statement-table th:nth-child(3),
         .statement-table th:nth-child(4),
-        .statement-table th:nth-child(5),
-        .statement-table th:nth-child(6) { width: 14%; }
-        .statement-table th, .statement-table td { border: 0; border-bottom: 1px solid var(--line); padding: 7px 6px; vertical-align: middle; }
-        .statement-table { border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; border-color: var(--line); }
-        .statement-table thead th { background: var(--primary); color: #fff; font-size: 7.6px; letter-spacing: .06em; border-color: var(--primary); }
+        .statement-table th:nth-child(5) { width: 16%; }
+        .statement-table th, .statement-table td { border: 0; border-bottom: 1px solid var(--line); padding: 10px 9px; vertical-align: middle; }
+        .statement-table thead th { background: var(--primary); color: #fff; font-size: 8.8px; letter-spacing: .04em; border-color: var(--primary); }
         .statement-table .number-cell { font-variant-numeric: tabular-nums; }
-        .statement-code { color: var(--ink-soft); font-size: 8px; overflow-wrap: anywhere; }
-        .statement-date { white-space: normal; font-size: 8.5px; }
-        .statement-description-title { display: block; color: var(--ink); font-size: 9px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
-        .statement-description-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin-top: 3px; color: var(--ink-soft); font-size: 7.5px; line-height: 1.4; }
+        .statement-date { white-space: nowrap; }
+        .statement-description-title { display: block; color: var(--ink); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+        .statement-description-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin-top: 3px; color: var(--ink-soft); font-size: 9.5px; line-height: 1.4; }
         .statement-description-meta i { font-style: normal; }
-        .statement-balance { color: var(--ink); background: #f3f6fa; }
-        .statement-opening td { background: #edf1f5 !important; font-weight: 700; }
+        .statement-balance { color: var(--ink); }
+        .statement-opening td { background: #edf1f5 !important; }
         .statement-empty { text-align: center; color: var(--muted); padding: 24px; }
         .statement-totals { break-inside: avoid; page-break-inside: avoid; }
-        .statement-totals th, .statement-totals td { background: #e8eef5 !important; color: var(--ink); border-top: 2px solid var(--primary); font-size: 9px; font-weight: 700; }
-        .statement-totals th { text-align: right; letter-spacing: 0; }
-        .reconciliation { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--surface-blue); border-radius: 8px; background: var(--surface); break-inside: avoid; page-break-inside: avoid; }
-        .reconciliation p { margin: 0; color: var(--ink-soft); font-size: 8.8px; line-height: 1.55; }
+        .statement-totals th, .statement-totals td { background: #e8eef5 !important; color: var(--ink); border-top: 2px solid var(--primary); border-bottom: 0; font-size: 11.5px; font-weight: 700; }
+        .statement-totals th { font-size: 10px; text-align: right; letter-spacing: 0; }
+        .pay-box { margin-top: 16px; padding: 13px 16px; }
+        .pay-meta { font-size: 11px; }
+        .pay-iban { font-size: 15px; }
+        .reconciliation { margin-top: 14px; padding: 0 2px; break-inside: avoid; page-break-inside: avoid; }
+        .reconciliation p { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.55; }
         .reconciliation strong { color: var(--primary-dark); }
-
+        .approval-box p { font-size: 10px; }
+        .approval-line { font-size: 9px; }
     `, {
         orientation: 'portrait',
-        paymentFooter: true,
         share: {
             phone: cari.tel || cari.telefon || '',
             customerName: cari.adi || '',
-            documentNo: cari.kodu || ''
+            text: `Hesap ekstrenizi iletiyorum.${periodClosingBalance > 0 && balanceAsOfDate === statementDate ? ` Kalan borcunuz: ${balanceText}` : ''}`
         }
     });
 }

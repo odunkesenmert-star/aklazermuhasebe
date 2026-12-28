@@ -434,3 +434,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Listenin üstündeki düğmeler her adımda kaç iş olduğunu gösterir. Fiyat verildi düğmesi cevap bekleyen teklifleri açar.
 - Satırdaki Bağlantılar düğmesi kaldırıldı; aynı pencere iş emri numarasına basınca açılır.
 - Yanlış basılan Kesildi adımı Onaylandı'ya geri alınabilir. Eski kayıtlar aynen çalışır.
+
+1.18.0 — Müşteriye giden hesap ekstresi
+- Cari hesap ekstresi telefonda okunacak büyüklükte yazılır; kalan borç üstte, banka hesabı tablonun altında öne çıkar.
+- Hareket numarası, işlem saati, cari kodu ve %0 KDV yazısı müşteriye giden ekstreden kaldırıldı. İş emri ve fatura numarası durur.
+- Banka hesabı yalnızca müşterinin borcu varsa yazılır.
+- Ayarlar'da boş bırakılan e-posta ve web sitesi hiçbir belgede görünmez. Vergi dairesi, vergi numarası da yazılıysa çıkar.
+- Ekstre WhatsApp'tan gönderilirken hazır mesajda kalan borç da yazar.

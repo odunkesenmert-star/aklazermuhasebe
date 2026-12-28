@@ -410,15 +410,15 @@ setTimeout(() => {
     assert(statementText.includes('Cari Hesap Ekstresi'), "Selected account print uses a detailed account statement.");
     assert(statementText.includes('size: A4 portrait') && statementText.includes('table-header-group'), "Detailed account statement uses the portrait multi-page print profile.");
     assert(statementText.includes('İlk kesim işi') && statementText.includes('İkinci kesim işi'), "Statement keeps the work descriptions separate.");
-    assert(statementText.includes('İşlem Kodu') && statementText.includes('Borç') && statementText.includes('Tahsilat') && statementText.includes('Bakiye'), "Statement uses the compact debt, collection and balance ledger columns.");
-    assert(statementText.includes('EMR-13000') && statementText.includes('HRK-701'), "Statement prints traceable transaction codes for sales and collections.");
+    assert(!statementText.includes('İşlem Kodu') && statementText.includes('Borç') && statementText.includes('Tahsilat') && statementText.includes('Bakiye'), "Statement uses the compact debt, collection and balance ledger columns.");
+    assert(statementText.includes('EMR-13000') && !statementText.includes('HRK-701'), "Statement names the work order but keeps internal movement numbers off the customer's copy.");
     assert(!statementText.includes('Belge / İş Emri') && !statementText.includes('Vergi / İskonto'), "Statement removes the extra document and tax columns.");
     assert(!statementText.includes('<div class=\"label\">Durum</div>') && !statementText.includes('<strong>Alacaklı</strong>'), "Statement removes the extra status box.");
     assert(statementText.includes('KDV %20'), "Statement keeps the VAT rate alongside the related description.");
     assert(!statementText.includes('KDV %20:') && !statementText.includes('Ekstre Bilgisi'), "Statement keeps row VAT details rate-only and removes the explanatory note.");
     assert(statementText.includes('İndirim %7,76') && statementText.includes('1.000,00'), "Statement keeps discount detail alongside the related description.");
-    assert(statementText.includes('GENEL TOPLAM (DEVİR DAHİL)') && statementText.includes('27.972,00'), "Statement summarizes total debt from the printed ledger.");
-    assert(statementText.includes('22.06.2026 10:15') && statementText.includes('Banka havalesi'), "Statement prints dated collection rows in the ledger.");
+    assert(statementText.includes('GENEL TOPLAM') && statementText.includes('27.972,00'), "Statement summarizes total debt from the printed ledger.");
+    assert(statementText.includes('22.06.2026') && !statementText.includes('22.06.2026 10:15') && statementText.includes('Banka havalesi'), "Statement prints dated collection rows in the ledger.");
     assert(statementText.includes('EFT ödemesi') && statementText.includes('7.500,00') && statementText.includes('20.472,00'), "Statement summarizes customer collections and remaining balance from the printed rows.");
 
     dom.window.document.getElementById('account-print-date-start').value = '2026-06-22';

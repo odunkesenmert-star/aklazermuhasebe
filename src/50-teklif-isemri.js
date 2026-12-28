@@ -1086,7 +1086,7 @@ function printQuoteDocument(quoteData) {
             { label: 'Teklifi Hazırlayan', text: getCompanyName(), left: 'Kaşe / İmza', right: documentDate },
             { label: 'Müşteri Onayı', text: 'Bu teklifi yukarıdaki koşullarla kabul ediyoruz.', left: 'Yetkili · Kaşe / İmza', right: 'Tarih' }
         ])}
-        <div class="doc-thanks">Bizi tercih ettiğiniz için teşekkür ederiz.${phone ? ` Sorularınız için <strong>${escapeHTML(phone)}</strong>` : ''}</div>
+        <div class="doc-thanks">Bizi tercih ettiğiniz için teşekkür ederiz.${phone ? ` Sorularınız için <strong>${escapeHTML(formatPrintPhone(phone))}</strong>` : ''}</div>
     `;
 
     openPrintPreview('Fiyat Teklifi', contentHTML, '', {
