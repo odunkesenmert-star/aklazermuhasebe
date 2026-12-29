@@ -457,3 +457,12 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Satırdaki Onayladı düğmesi iş emrini açar, Vazgeçti düğmesi teklifi Reddedildi yapar. İkisi de önce sorar.
 - Teklif sayfasındaki yeşil düğme iş emri açmadan önce müşterinin onaylayıp onaylamadığını sorar; sadece fiyat verildiyse teklif olarak kaydeder.
 - Yeniden açılan teklifler de cevap bekleyenler arasında sayılır.
+
+1.22.0 — Aylık Kâr ve tekrar eden giderler
+- Raporlar > Aylık Kâr: ayın satışından sac ve malzeme ile dükkân giderleri düşülür; kalan para veya masrafı çıkarmak için gereken iş görünür. Tutarlar KDV hariçtir.
+- Kira, elektrik, maaş gibi her ay ödenenler bir kere yazılır. Günü yaklaşınca veya geçince Ana Sayfa hatırlatır.
+- Ödendi düğmesi gider penceresini dolu açar; kasadan para ancak kaydedince düşer. O ay ödeme yoksa Bu ay yok seçilir.
+- Kasadan ödenmeyen paylar (örneğin makinenin yıpranma payı) yalnızca kâr hesabına katılabilir.
+- Sacın kilo maliyeti yazılırsa, maliyeti girilmemiş kilolu satırlar bu fiyattan hesaba katılır.
+- Alış faturaları kendiliğinden gider sayılmaz; oksijen, tamir gibi alışlar için Gider Say seçilir.
+- İşlerin makine ve işçilik maliyeti bu sayfada ayrıca düşülmez, çünkü giderlerin içindedir.

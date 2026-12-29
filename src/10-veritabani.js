@@ -50,6 +50,7 @@ const defaultDB = {
     teklifler: [],
     bilgiFisleri: [],
     sarflar: [],
+    sabitGiderler: [],
     giderler: [],
     faturalar: [],
     isEmirleri: [],
@@ -79,7 +80,7 @@ const defaultDB = {
     }
 };
 
-const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'bilgiFisleri', 'sarflar', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
+const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'bilgiFisleri', 'sarflar', 'sabitGiderler', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
 
 function createEmptyDatabase() {
     const fresh = JSON.parse(JSON.stringify(defaultDB));
@@ -92,6 +93,7 @@ function createEmptyDatabase() {
 const DB_NUMERIC_FIELDS = {
     bilgiFisleri: ['taxRate', 'subTotal', 'tax', 'total'],
     sarflar: ['adet', 'birimFiyat'],
+    sabitGiderler: ['tutar', 'kdvOrani', 'gun'],
     hizliSatislar: ['tutar', 'kdvOrani', 'kdvTutari', 'matrah', 'stokMiktar'],
     cariler: ['bakiye', 'ledgerOpeningBalance'],
     stoklar: ['miktar', 'kg', 'en', 'boy', 'kesikEn', 'kesikBoy', 'maliyet', 'kritikSeviye'],
@@ -152,6 +154,7 @@ function normalizeDBRecord(key, item) {
     }
     if (key === 'bilgiFisleri') Object.assign(record, normalizeInfoSlip(record));
     if (key === 'sarflar') Object.assign(record, normalizeConsumable(record));
+    if (key === 'sabitGiderler') Object.assign(record, normalizeFixedExpense(record));
     if (key === 'teklifler' || key === 'isEmirleri') {
         // Imported quotes and orders: machine lines must be a list of line objects, special terms plain text.
         if (record.machineLines !== undefined) {

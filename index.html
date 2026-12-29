@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.21.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.21.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.21.0"></script>
-    <script src="app.js?v=1.21.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.22.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.22.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.22.0"></script>
+    <script src="app.js?v=1.22.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -99,6 +99,9 @@
                             <li><button type="button" class="nav-item" data-target="accountcheck" onclick="location.hash='accountcheck'">
                                 <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>Hesap Kontrolü</span>
                             </button></li>
+                            <li><button type="button" class="nav-item" data-target="monthprofit" onclick="location.hash='monthprofit'">
+                                <i class="fa-solid fa-sack-dollar" aria-hidden="true"></i><span>Aylık Kâr</span>
+                            </button></li>
                             <li><button type="button" class="nav-item" data-target="worktime" onclick="location.hash='worktime'">
                                 <i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span>Aylık Çalışma</span>
                             </button></li>
@@ -128,7 +131,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.21.0</strong>
+                <strong id="app-version">v1.22.0</strong>
             </div>
         </aside>
 
@@ -308,6 +311,15 @@
                                         <span>Kritik Stok</span>
                                         <strong id="dash-critical-stock-count">0</strong>
                                         <small id="dash-critical-stock-detail">Kritik stok yok</small>
+                                    </div>
+                                    <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" id="dashboard-alert-fixed" class="dashboard-alert-card today" onclick="openDueFixedExpenses()" hidden>
+                                    <div class="dashboard-alert-icon"><i class="fa-solid fa-rotate"></i></div>
+                                    <div>
+                                        <span>Ödeme Günü</span>
+                                        <strong id="dash-fixed-count">0</strong>
+                                        <small id="dash-fixed-detail"></small>
                                     </div>
                                     <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
                                 </button>
@@ -756,6 +768,42 @@
                         <div class="finance-pagination"><span id="collections-page-info" aria-live="polite"></span><div><button id="collections-prev" class="btn btn-outline" type="button" onclick="changeCollectionsPage(-1)">Önceki</button><button id="collections-next" class="btn btn-outline" type="button" onclick="changeCollectionsPage(1)">Sonraki</button></div></div>
                     </div>
                 </div>
+                <div id="view-monthprofit" class="view">
+                    <div class="finance-panel">
+                        <div class="finance-filters">
+                            <label>Ay<select id="monthprofit-month" class="form-control" onchange="renderMonthProfit()"></select></label>
+                            <label>Sacın kilosu size kaça geliyor (₺, KDV hariç)<input type="text" id="monthprofit-sheet-kg" class="form-control" inputmode="decimal" placeholder="Örn: 42" onchange="saveSheetKgCost()"></label>
+                        </div>
+                        <div id="monthprofit-verdict" class="monthprofit-verdict" aria-live="polite"></div>
+                    </div>
+                    <div id="monthprofit-summary" class="finance-summary-grid" aria-label="Aylık kâr özeti"></div>
+                    <div id="monthprofit-warnings"></div>
+                    <div class="finance-panel">
+                        <div class="monthprofit-heading"><h3>Her ay ödenenler</h3><button type="button" class="btn btn-primary" onclick="openFixedExpenseModal()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tekrar eden gider ekle</button></div>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Her ay ödenen giderler">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Gider</th><th scope="col">Günü</th><th scope="col" class="numeric-column">Tutar, KDV hariç</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead><tbody id="monthprofit-fixed-tbody"></tbody></table>
+                        </div>
+                    </div>
+                    <div class="finance-panel worktime-months">
+                        <h3>Bu ayın diğer giderleri ve alış faturaları</h3>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Diğer giderler">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Gider</th><th scope="col">Tarih</th><th scope="col" class="numeric-column">Tutar, KDV hariç</th><th scope="col">İşlem</th></tr></thead><tbody id="monthprofit-other-tbody"></tbody></table>
+                        </div>
+                    </div>
+                    <div class="finance-panel worktime-months">
+                        <h3>Bu ay biten işler</h3>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Ayın işleri">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">İş</th><th scope="col" class="numeric-column">Satış</th><th scope="col" class="numeric-column">Sac ve malzeme</th><th scope="col" class="numeric-column">Kalan</th></tr></thead><tbody id="monthprofit-jobs-tbody"></tbody></table>
+                        </div>
+                    </div>
+                    <div class="finance-panel worktime-months">
+                        <h3>Aylar</h3>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Aylara göre kâr">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Ay</th><th scope="col" class="numeric-column">Satış</th><th scope="col" class="numeric-column">Sac ve malzeme</th><th scope="col" class="numeric-column">Dükkân gideri</th><th scope="col" class="numeric-column">Kalan</th></tr></thead><tbody id="monthprofit-months-tbody"></tbody></table>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="view-worktime" class="view">
                     <div id="worktime-summary" class="finance-summary-grid" aria-label="Aylık çalışma özeti" aria-live="polite"></div>
                     <div class="finance-panel">
@@ -2451,6 +2499,30 @@
         </div>
     </div>
 
+    <div id="modal-fixed-expense" class="modal-overlay">
+        <div class="modal-content glass-panel">
+            <div class="flex-between mb-4"><h3 id="fixed-expense-title">Tekrar Eden Gider Ekle</h3><button type="button" class="btn-close" onclick="closeModal('modal-fixed-expense')"><i class="fa-solid fa-xmark"></i></button></div>
+            <input type="hidden" id="fixed-expense-id">
+            <div class="form-row">
+                <div class="form-group"><label for="fixed-expense-name">Ne ödüyorsunuz *</label><input type="text" id="fixed-expense-name" class="form-control" maxlength="80" autocomplete="off" placeholder="Örn: Dükkân kirası"></div>
+                <div class="form-group"><label for="fixed-expense-category">Kategori</label><input type="text" id="fixed-expense-category" class="form-control" maxlength="60" list="gider-kategorileri" placeholder="Seçin veya yazın"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label for="fixed-expense-amount">Aylık tutar (₺, KDV dahil) *</label><input type="text" id="fixed-expense-amount" class="form-control" inputmode="decimal" placeholder="Değişiyorsa yaklaşık yazın"></div>
+                <div class="form-group"><label for="fixed-expense-tax">İçindeki KDV</label><select id="fixed-expense-tax" class="form-control"><option value="0">KDV yok</option><option value="20">%20</option><option value="10">%10</option><option value="1">%1</option></select></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label for="fixed-expense-day">Ayın kaçında ödeniyor *</label><input type="number" id="fixed-expense-day" class="form-control" min="1" max="31" step="1" placeholder="Örn: 4"></div>
+                <div class="form-group"><label for="fixed-expense-start">Hangi aydan başlasın *</label><input type="month" id="fixed-expense-start" class="form-control"></div>
+            </div>
+            <label class="monthprofit-check"><input type="checkbox" id="fixed-expense-noncash"> <span>Kasadan ödenmiyor, yalnızca kâr hesabına katılsın (örneğin makinenin yıpranma payı)</span></label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline modal-cancel-action" onclick="requestCloseModal('modal-fixed-expense')"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Vazgeç</button>
+                <button type="button" class="btn btn-primary modal-submit-action" onclick="saveFixedExpense()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydet</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-consumable" class="modal-overlay">
         <div class="modal-content glass-panel">
             <div class="flex-between mb-4"><h3 id="consumable-title">Sarf Değişti</h3><button type="button" class="btn-close" onclick="closeModal('modal-consumable')"><i class="fa-solid fa-xmark"></i></button></div>
@@ -2868,7 +2940,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.21.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.22.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

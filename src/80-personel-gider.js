@@ -972,10 +972,12 @@ window.saveGider = function() {
         });
         if (!cashMovement) throw new Error('Gider ödemesi kasa/banka hesabına yazılamadı.');
         gider.kasaHareketId = cashMovement.id;
+        if (!existing && pendingFixedExpense) Object.assign(gider, pendingFixedExpense);
         if (!existing) db.giderler.push(gider);
         scheduleAttachmentArchive(ek, 'Giderler', gider.cariAdi || kategori);
         addAuditLog(existing ? 'Güncellendi' : 'Oluşturuldu', 'Gider', gider.id, `${kategori} / ${formatCurrency(gider.tutar)}`);
         saveDB();
+        pendingFixedExpense = null;
         closeModal('modal-gider');
         renderExpenses();
         resetAttachmentInputs('input-gider-ek', 'input-gider-ek-not');
@@ -993,6 +995,7 @@ window.saveGider = function() {
 window.openGiderModal = function(id = '') {
     const gider = id ? getDBArray('giderler').find(item => String(item.id) === String(id)) : null;
     if (gider?.kaynak === 'personel-maas') return alert('Maaş gideri Personel bölümünden düzenlenmelidir.');
+    pendingFixedExpense = null;
     populateKasaOptions(gider?.kasaId || '');
     const cariSelect = document.getElementById('input-gider-cari');
     if (cariSelect) {

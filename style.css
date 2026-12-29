@@ -7775,3 +7775,17 @@ small { font-size: max(12px, .83em); }
 
 /* Customer and sheet names wrap instead of being cut. */
 .order-linked-card strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+
+/* Monthly profit: the answer first, then the figures behind it. */
+.monthprofit-verdict { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border: 1px solid var(--border); border-left: 5px solid var(--primary); border-radius: 10px; }
+.monthprofit-verdict strong { font-size: 22px; line-height: 1.25; }
+.monthprofit-verdict span { color: var(--text-muted); font-size: 14px; }
+.monthprofit-verdict.is-good { border-left-color: var(--success); }
+.monthprofit-verdict.is-bad { border-left-color: var(--alert); }
+.monthprofit-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.monthprofit-heading h3 { margin: 0; }
+.monthprofit-check { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; font-size: 14px; cursor: pointer; }
+.monthprofit-check input { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.finance-table tr.is-muted td { color: var(--text-muted); }
+#view-monthprofit .finance-table td small { display: block; }
+#monthprofit-fixed-tbody .finance-row-actions { flex-wrap: wrap; }

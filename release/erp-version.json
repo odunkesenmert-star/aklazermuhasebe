@@ -1,6 +1,6 @@
 {
-  "version": "1.21.0",
+  "version": "1.22.0",
   "releaseDate": "2026-12-29",
-  "notes": "Fiyat verilen ve müşteri onayı beklenen işler İş Emirleri listesinde görünür. Yeşil düğme iş emri açmadan önce müşterinin onaylayıp onaylamadığını sorar. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Aylık Kâr sayfası eklendi: dükkân bu ay kazandı mı, masrafı çıkarmak için daha ne kadar iş lazım. Her ay ödenen giderler bir kere yazılır, günü yaklaşınca Ana Sayfa hatırlatır. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

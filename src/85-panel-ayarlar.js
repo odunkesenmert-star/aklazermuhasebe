@@ -450,6 +450,7 @@ function renderDashboard() {
         const criticalStocks = getCriticalStockItems();
         const urgentOrders = getUrgentOrders();
         const urgentOrderCount = urgentOrders.late.length + urgentOrders.today.length;
+        const fixedDue = getFixedExpensesDue();
         const dashboardAlertMap = [
             ['dash-order-due-count', urgentOrderCount],
             ['dash-order-due-detail', [[urgentOrders.late.length, 'gecikti'], [urgentOrders.today.length, 'bugün yetişecek']].filter(([count]) => count).map(([count, label]) => `${count} ${label}`).join(' · ')],
@@ -459,6 +460,8 @@ function renderDashboard() {
             ['dash-due-today-amount', isStatsVisible ? formatCurrency(sumRecordsAmount(dueAlerts.today)) : '***'],
             ['dash-due-week-count', dueAlerts.week.length],
             ['dash-due-week-amount', isStatsVisible ? formatCurrency(sumRecordsAmount(dueAlerts.week)) : '***'],
+            ['dash-fixed-count', fixedDue.length],
+            ['dash-fixed-detail', fixedDue.map(row => `${row.item.ad} ${row.state === 'late' ? 'günü geçti' : row.daysLeft === 0 ? 'bugün' : `${row.daysLeft} gün kaldı`}`).slice(0, 3).join(' · ') + (fixedDue.length > 3 ? ' …' : '')],
             ['dash-critical-stock-count', criticalStocks.length],
             ['dash-critical-stock-detail', getCriticalStockSummaryText(criticalStocks)]
         ];
@@ -472,6 +475,7 @@ function renderDashboard() {
             ['dashboard-alert-overdue', dueAlerts.overdue.length],
             ['dashboard-alert-today', dueAlerts.today.length],
             ['dashboard-alert-week', dueAlerts.week.length],
+            ['dashboard-alert-fixed', fixedDue.length],
             ['dashboard-alert-stock', criticalStocks.length]
         ];
         renderQuoteFollowUpCard();
@@ -907,6 +911,7 @@ window.switchView = function(target) {
                     case 'collections': renderCollections(); break;
                     case 'accountcheck': renderAccountChecks(); break;
                     case 'worktime': renderWorkTime(); break;
+                    case 'monthprofit': renderMonthProfit(); break;
                     case 'consumables': renderConsumables(); break;
                 }
                 enhanceTableHeaderScopes(document.getElementById(`view-${target}`) || document);
@@ -1221,6 +1226,7 @@ function getWorkspaceSearchItems(query) {
         { title: 'Nozul veya cam değişti', detail: 'Sarf takibine yeni kayıt', kind: 'İşlem', icon: 'fa-screwdriver-wrench', run: () => navigateToLinkedModule('consumables', () => openConsumableModal()) },
         { title: 'Yeni cari ekle', detail: 'Müşteri veya tedarikçi kartı', kind: 'İşlem', icon: 'fa-user-plus', run: () => navigateToLinkedModule('accounts', () => openModal('modal-cari')) },
         { title: 'Yeni gider ekle', detail: 'İşletme gideri ve ödeme kaynağı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('expenses', () => openGiderModal()) },
+        { title: 'Tekrar eden gider ekle', detail: 'Kira, elektrik, maaş gibi her ay ödenenler', kind: 'İşlem', icon: 'fa-rotate', run: () => navigateToLinkedModule('monthprofit', () => openFixedExpenseModal()) },
         { title: 'Yeni fatura ekle', detail: 'Kesilen veya alınan fatura', kind: 'İşlem', icon: 'fa-file-circle-plus', run: () => navigateToLinkedModule('invoices', () => openFaturaModal()) },
         { title: 'Ayarlar ve yedekleme', detail: 'Firma bilgileri, yedekler ve sürüm', kind: 'Menü', icon: 'fa-gear', run: () => openAyarlarModal() },
         { title: 'Ana Sayfa', detail: 'İşletme özeti ve öncelikler', kind: 'Menü', icon: 'fa-chart-pie', run: () => navigateTo('dashboard') },

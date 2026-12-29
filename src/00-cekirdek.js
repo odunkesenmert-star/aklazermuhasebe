@@ -215,7 +215,7 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
-    'input-kasa-hareket-tutar', 'consumable-price',
+    'input-kasa-hareket-tutar', 'consumable-price', 'fixed-expense-amount', 'monthprofit-sheet-kg',
     // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
     'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
     'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
@@ -585,6 +585,10 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         category: 'Raporlar', title: 'Hesap Kontrolü', description: 'Cari, fatura ve kasa kayıtlarının tutar ve bağlantılarını birlikte kontrol edin.',
         context: 'Cari · Fatura · Kasa', icon: 'fa-scale-balanced', accent: '76, 201, 240'
     },
+    monthprofit: {
+        category: 'Raporlar', title: 'Aylık Kâr', description: 'Dükkân bu ay kazandı mı, masrafı çıkarmak için daha ne kadar iş lazım, görün.',
+        context: 'Satış · Gider · Kalan', icon: 'fa-sack-dollar', accent: '6, 214, 160'
+    },
     worktime: {
         category: 'Raporlar', title: 'Aylık Çalışma', description: 'Hangi ay kaç dakika kesim yaptığınızı ve en çok kime çalıştığınızı görün.',
         context: 'Süre · Müşteri · Ay', icon: 'fa-stopwatch', accent: '76, 201, 240'
@@ -646,6 +650,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
     'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'te açılacak DXF dosyaları olarak bir klasöre yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
+    'modal-fixed-expense': { icon: 'fa-rotate', accent: '6, 214, 160', width: 640, subtitle: 'Bir kere yazın, her ay beklensin. Kasadan para siz Ödendi deyince düşer.' },
     'modal-consumable': { icon: 'fa-screwdriver-wrench', accent: '255, 159, 67', width: 640, subtitle: 'Yalnızca takip içindir; kasadan para, stoktan malzeme düşmez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
