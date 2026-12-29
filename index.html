@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.20.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.20.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.20.0"></script>
-    <script src="app.js?v=1.20.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.21.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.21.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.21.0"></script>
+    <script src="app.js?v=1.21.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -128,7 +128,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.20.0</strong>
+                <strong id="app-version">v1.21.0</strong>
             </div>
         </aside>
 
@@ -587,7 +587,7 @@
                             <div class="quote-actions mt-4">
                                 <button class="btn btn-primary" id="btn-save-quote" onclick="saveQuote()"><i class="fa-solid fa-floppy-disk"></i> Teklifi Kaydet</button>
                                 <button class="btn btn-outline" id="btn-print-quote" onclick="printCurrentQuote()"><i class="fa-solid fa-print"></i> Önizle / Yazdır</button>
-                                <button class="btn btn-success quote-approve-btn" id="btn-approve-quote" onclick="approveQuoteAsOrder()"><i class="fa-solid fa-check"></i> Onayla ve İş Emri Oluştur</button>
+                                <button class="btn btn-success quote-approve-btn" id="btn-approve-quote" onclick="confirmQuoteApproval()"><i class="fa-solid fa-check"></i> Müşteri Onayladı, İş Emri Aç</button>
                             </div>
 
                             <!-- Quote History -->
@@ -667,7 +667,7 @@
                         <div class="flex-between mb-4">
                             <h3>İş Emirleri</h3>
                             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                <span style="color:var(--text-muted);font-size:13px;">Teklifler onaylandıkça buraya düşer</span>
+                                <span style="color:var(--text-muted);font-size:13px;">Fiyat verilen ve onaylanan işler</span>
                                 <span id="orders-selection-count" class="selection-count">Seçim yok</span>
                                 <button type="button" class="btn btn-outline bulk-icon-action bulk-icon-action-excel" onclick="exportSelectedListToExcel('orders')" aria-label="Seçilen iş emirlerini Excel'e aktar" title="Seçilenleri Excel'e aktar"><i class="fa-solid fa-file-excel" aria-hidden="true"></i></button>
                                 <button type="button" id="orders-print-button" class="btn btn-outline list-print-action" onclick="printList('orders')"><i class="fa-solid fa-print" aria-hidden="true"></i><span>Listeyi Yazdır</span></button>
@@ -2868,7 +2868,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.20.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.21.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

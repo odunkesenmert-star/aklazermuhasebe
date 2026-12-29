@@ -1047,8 +1047,8 @@ function updateListPrintButton(type) {
     const button = document.getElementById(`${type}-print-button`);
     if (!button) return;
     // Ticked rows that are filtered out do not count, exactly as in printList.
-    const count = getReportSelection(type).size ? getReportRows(getListReport(type), true).length : 0;
-    button.querySelector('span').textContent = count === 0 ? 'Listeyi Yazdır' : count === 1 ? SINGLE_PRINT_LABELS[type] || 'Seçileni Yazdır' : 'Seçilenleri Yazdır';
+    const rows = getReportSelection(type).size ? getReportRows(getListReport(type), true) : [], count = rows.length;
+    button.querySelector('span').textContent = count === 0 ? 'Listeyi Yazdır' : count === 1 ? (type === 'orders' && getQuotedRowId(rows[0].id) ? 'Teklifi Yazdır' : SINGLE_PRINT_LABELS[type]) || 'Seçileni Yazdır' : 'Seçilenleri Yazdır';
     button.classList.toggle('btn-primary', count > 0);
     button.classList.toggle('btn-outline', count === 0);
 }
@@ -1460,7 +1460,9 @@ window.printList = function(type, selectedOnly = false) {
     }
 
     if (type === 'orders' && effectiveSelectedOnly && rows.length === 1) {
-        printOrderStatement(rows[0].id);
+        const quoteId = getQuotedRowId(rows[0].id);
+        if (quoteId) printQuoteById(quoteId);
+        else printOrderStatement(rows[0].id);
         return;
     }
 

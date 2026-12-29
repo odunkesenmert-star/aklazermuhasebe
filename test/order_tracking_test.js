@@ -8,7 +8,8 @@ const { JSDOM } = require('jsdom');
     const dom = new JSDOM(html, { url: 'http://order-tracking.local', runScripts: 'dangerously', pretendToBeVisual: true });
     const w = dom.window, d = w.document, alerts = [];
     w.alert = message => alerts.push(String(message));
-    w.confirm = () => true;
+    // The app keeps the confirm it finds while loading, so the answer is a variable here.
+    const asked = []; let answer = true; w.confirm = message => { asked.push(message); return answer; };
     w.console.warn = () => {};
     const script = d.createElement('script');
     script.textContent = fs.readFileSync('app.js', 'utf8');
@@ -70,6 +71,41 @@ const { JSDOM } = require('jsdom');
     assert(!/Beklemede|Üretimde|Hazır/.test(d.getElementById('orders-tbody').textContent), 'Only the names of the four steps are shown');
     set('orders-search', 'onaylandı'); w.renderOrders(); assert.equal(rows().length, 5); set('orders-search', ''); w.renderOrders();
     assert.equal(d.querySelectorAll('#view-orders thead th').length, d.querySelector('#orders-tbody tr').children.length);
+
+    console.log('A given price waits in the same list until the customer answers');
+    const addQuote = (id, extra) => { db().teklifler.push({ id, teklifNo: `TEK-${id}`, tarih: day(0), durum: 'Beklemede', islemTipi: 'kalemli', customerId: 10, customerName: 'Örnek Müşteri', description: 'Daire kesimi', subTotal: 900, taxRate: 0, tax: 0, total: 900,
+        quoteItems: [w.calculateQuoteItem({ name: 'Lazer Kesim 5 mm', unit: 'dk', quantity: 15, unitPrice: 60 })], ...extra }); return db().teklifler.at(-1); };
+    // Id 3 is also the id of a work order.
+    const waiting = addQuote(3), reopened = addQuote(702, { durum: 'Revize Edildi' }); addQuote(703, { durum: 'Reddedildi' }); addQuote(704, { durum: 'Onaylandı', orderId: 1, orderNo: 'EMR-1' });
+    const listText = () => d.getElementById('orders-tbody').textContent, chip = text => [...d.querySelectorAll('#orders-stage-filters button')].find(button => button.textContent.includes(text));
+    const shown = JSON.stringify(db()); w.renderOrders();
+    assert.equal(chip('Tümü').querySelector('span').textContent, '7'); assert.equal(chip('Fiyat verildi').querySelector('span').textContent, '2');
+    assert.equal(chip('kesilecek').querySelector('span').textContent, '5', 'A price is not a job to cut');
+    chip('Fiyat verildi').click();
+    assert.deepEqual([...d.querySelectorAll('#orders-tbody tr')].map(row => row.querySelector('.order-code-button').textContent), ['TEK-702', 'TEK-3']);
+    assert.match(listText(), /Müşteri cevabı bekleniyor.*Fiyat Verildi.*Onayladı.*Vazgeçti/s); assert(!/Kârlılık|İş Takibi|Kesildi/.test(listText()));
+    assert.equal(d.querySelectorAll('#orders-tbody .order-steps i.is-done').length, 2, 'One of four steps each');
+    assert.equal(JSON.stringify(db()), shown, 'Showing the list stores nothing');
+    const prints = d.querySelectorAll('.print-preview-frame').length;
+    w.toggleReportSelection('orders', 'teklif-3', true); assert.equal(d.querySelector('#orders-print-button span').textContent, 'Teklifi Yazdır');
+    w.printList('orders'); assert.equal(d.querySelectorAll('.print-preview-frame').length, prints + 1); assert.match(lastPrint().body.textContent, /TEK-3/);
+    w.toggleReportSelection('orders', 'teklif-3', false);
+    const button = (row, text) => [...d.querySelectorAll('#orders-tbody tr')].find(tr => tr.textContent.includes(row)).querySelector(`button[onclick^="${text}"]`);
+    answer = false; button('TEK-3', 'approve').click(); assert.equal(db().isEmirleri.length, 5, 'No answer, no job'); assert.match(asked.at(-1), /TEK-3.*900,00.*onayladı mı/s);
+    answer = true; button('TEK-702', 'decline').click(); assert.equal(reopened.durum, 'Reddedildi'); assert.equal(chip('Fiyat verildi').querySelector('span').textContent, '1');
+    button('TEK-3', 'approve').click(); assert.equal(waiting.durum, 'Onaylandı'); assert.equal(db().isEmirleri.length, 6); assert.equal(db().isEmirleri[5].quoteId, 3); assert.equal(order(3).orderNo, 'EMR-3', 'The job with the same id is untouched');
+    assert.equal(chip('Fiyat verildi').querySelector('span').textContent, '0');
+
+    console.log('The green button asks first; "only a price" saves the quote without a job');
+    const fill = price => { w.startNewQuote(); set('quote-customer', 10); set('quote-type', 'kalemli'); w.updateQuoteTypeUI(); w.setQuoteItems(d.getElementById('quote-item-lines'), [{ name: 'Daire', unit: 'adet', quantity: 1, unitPrice: price }]); w.calculateQuote(); };
+    const counts = () => [db().teklifler.length, db().isEmirleri.length], [q0, o0] = counts();
+    fill(700); answer = false; d.getElementById('btn-approve-quote').click();
+    assert.match(asked.at(-1), /Örnek Müşteri.*840,00.*onayladı mı/s); assert.deepEqual(counts(), [q0 + 1, o0]); assert.equal(db().teklifler.at(-1).durum, 'Beklemede');
+    fill(800); answer = true; d.getElementById('btn-approve-quote').click(); assert.deepEqual(counts(), [q0 + 2, o0 + 1]); assert.equal(db().teklifler.at(-1).durum, 'Onaylandı');
+    const askedBefore = asked.length; fill(810); set('quote-customer', 'internal'); d.getElementById('btn-approve-quote').click();
+    assert.equal(asked.length, askedBefore, 'Own work has no customer to ask'); assert.deepEqual(counts(), [q0 + 3, o0 + 2]);
+    db().teklifler = []; db().isEmirleri.splice(5); alerts.length = 0; w.setOrderListFilter('all');
+
     w.renderDashboard();
     assert.equal(d.getElementById('dashboard-alert-orders').hidden, false);
     assert.equal(d.getElementById('dash-order-due-detail').textContent, '2 gecikti · 1 bugün yetişecek');

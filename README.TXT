@@ -451,3 +451,9 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Program iki değişim arasında biten kesimlerin dakikasını toplar, her sarfın ortalama ömrünü gösterir. İlk kayıt sadece başlangıçtır.
 - Seçilen ayın sarf harcaması, kesim dakikası başına sarf ve kafa saca değdiği için giden nozullar görünür.
 - Bu kayıtlar kasa, cari, stok ve giderleri etkilemez. Alışlar eskisi gibi fatura veya gider olarak girilir.
+
+1.21.0 — Onay bekleyen işler
+- Fiyat verilen, cevabı beklenen teklifler İş Emirleri listesinde Fiyat Verildi olarak görünür.
+- Satırdaki Onayladı düğmesi iş emrini açar, Vazgeçti düğmesi teklifi Reddedildi yapar. İkisi de önce sorar.
+- Teklif sayfasındaki yeşil düğme iş emri açmadan önce müşterinin onaylayıp onaylamadığını sorar; sadece fiyat verildiyse teklif olarak kaydeder.
+- Yeniden açılan teklifler de cevap bekleyenler arasında sayılır.

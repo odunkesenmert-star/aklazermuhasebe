@@ -350,7 +350,7 @@ function getWorkLineItems(record, fallbackDescription = '', database = db) {
 
 function getFilteredOrdersForReport() {
     const search = normalizeSearchText(document.getElementById('orders-search')?.value || '');
-    let rows = getDBArray('isEmirleri');
+    let rows = getOrderListRows();
     if (search) {
         rows = rows.filter(item => [item.orderNo, item.customerName, item.description, item.durum, getOrderStatusLabel(item.durum), item.quoteNo]
             .some(value => normalizeSearchText(value).includes(search)));
@@ -618,6 +618,15 @@ window.saveQuote = function() {
     });
     return saved;
 }
+
+// Giving a price is not a job yet: the green button asks before it opens a work order.
+window.confirmQuoteApproval = function() {
+    const quoteData = getQuoteData();
+    if (!quoteData) return;
+    if (String(quoteData.customerId) === 'internal') return approveQuoteAsOrder();
+    confirmAction(`${quoteData.customerName} · ${formatCurrency(quoteData.total)}\n\nMüşteri bu fiyatı onayladı mı? Sadece fiyat verdiyseniz teklif olarak kaydedin; cevabı İş Emirleri listesinde beklenir.`,
+        () => approveQuoteAsOrder(), { title: 'Müşteri Onayladı mı?', confirmLabel: 'Evet, İş Emri Aç', alternateLabel: 'Hayır, Sadece Fiyat Verdim', danger: false, onAlternate: () => saveQuote() });
+};
 
 window.approveQuoteAsOrder = function() {
     const quoteData = getQuoteData();
@@ -1396,7 +1405,7 @@ function renderOrders() {
             return `
             <tr>
                 ${renderSelectionCell('orders', o.id)}
-                <td style="width:100px;"><button type="button" class="order-code-button" onclick="openOrderHistory(${o.id})" title="İş emri detayını aç">${escapeHTML(o.orderNo || '-')}</button></td>
+                <td style="width:100px;"><button type="button" class="order-code-button" ${o.quoteRowId ? `onclick="showQuoteDetail(${o.quoteRowId})" title="Teklifi aç"` : `onclick="openOrderHistory(${o.id})" title="İş emri detayını aç"`}>${escapeHTML(o.orderNo || '-')}</button></td>
                 <td><strong>${escapeHTML(o.customerName || '-')}</strong></td>
                 <td style="color:var(--text-muted); font-size:13px;">
                     <span class="badge ${operationMeta.badgeClass}" style="margin-right:6px; font-size:12px;">${operationMeta.shortLabel}</span>
@@ -1407,16 +1416,16 @@ function renderOrders() {
                 <td style="text-align:center;">${getOrderStatusBadge(o.durum)}${getOrderStepsHTML(o)}</td>
                 <td style="text-align:right;">
                     <div class="order-action-stack">
-                        ${getOrderNextStepButton(o)}
+                        ${o.quoteRowId ? getQuotedRowActionsHTML(o.quoteRowId) : `${getOrderNextStepButton(o)}
                         <button class="btn btn-outline order-row-action-button" aria-label="Kârlılık detayını aç" title="İş emri kârlılık detayını aç" onclick="openOrderProfitability(${o.id})"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Kârlılık</span></button>
                         ${o.durum !== 'İptal' && getOrderStockParts(o).some(part => sheetCutOrderUsage(part)?.field === 'miktar') ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Sac kesimi ve kalan parça" title="Sac kesimi ve kalan parça" onclick="openOrderSheetCut(${o.id})"><i class="fa-solid fa-scissors" aria-hidden="true"></i><span>Kesim</span></button>` : ''}
                         ${o.durum === 'Hazır' || o.durum === 'Teslim Edildi' ? `<button type="button" class="btn btn-outline order-row-action-button" aria-label="Teslim fişi hazırla" title="Teslim fişi hazırla ve yazdır" onclick="openDeliverySlip(${o.id})"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i><span>Teslim Fişi</span></button>` : ''}
-                        <button class="btn btn-outline order-row-action-button" aria-label="İş takibi: durum, teslim tarihi ve gerçek süre" title="Durum, teslim tarihi ve gerçek süre" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>İş Takibi</span></button>
+                        <button class="btn btn-outline order-row-action-button" aria-label="İş takibi: durum, teslim tarihi ve gerçek süre" title="Durum, teslim tarihi ve gerçek süre" onclick="openOrderStatusModal(${o.id})"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>İş Takibi</span></button>`}
                     </div>
                 </td>
             </tr>
         `;
-        }).join('') : (orderListFilter === 'all' ? renderTableEmptyState(8, 'Henüz iş emri kaydı yok.', 'Onaylanan teklifler iş emri olarak burada görünecek.', 'fa-clipboard-list') : renderTableEmptyState(8, 'Bu listede iş emri yok.', 'Hepsini görmek için Tümü düğmesine basın.', 'fa-clipboard-check'));
+        }).join('') : (orderListFilter === 'all' ? renderTableEmptyState(8, 'Henüz iş emri kaydı yok.', 'Fiyat verdiğiniz ve onaylanan işler burada görünecek.', 'fa-clipboard-list') : renderTableEmptyState(8, 'Bu listede iş emri yok.', 'Hepsini görmek için Tümü düğmesine basın.', 'fa-clipboard-check'));
         updateReportSelectionUI('orders');
     } catch(e) {
         console.error("renderOrders error:", e);
