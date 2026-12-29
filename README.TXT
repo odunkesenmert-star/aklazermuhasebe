@@ -445,3 +445,9 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 1.19.0 — Yazdır düğmesi
 - Listelerdeki yazdır düğmesi büyüdü ve ne yapacağını üstünde yazıyor: seçim yoksa Listeyi Yazdır, birkaç kayıt seçiliyse Seçilenleri Yazdır.
 - Cariler'de tek müşteri seçilince düğme Ekstre Gönder / Yazdır olur ve maviye döner. İş emri ve faturada da seçilen belgenin adı yazar.
+
+1.20.0 — Sarf Takibi
+- Üretim ve Satış > Sarf Takibi: değişen nozul, koruma camı, seramik ve gaz tüpleri tek düğmeyle kaydedilir; son yazılan fiyat ve ölçü hazır gelir.
+- Program iki değişim arasında biten kesimlerin dakikasını toplar, her sarfın ortalama ömrünü gösterir. İlk kayıt sadece başlangıçtır.
+- Seçilen ayın sarf harcaması, kesim dakikası başına sarf ve kafa saca değdiği için giden nozullar görünür.
+- Bu kayıtlar kasa, cari, stok ve giderleri etkilemez. Alışlar eskisi gibi fatura veya gider olarak girilir.

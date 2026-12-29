@@ -27,7 +27,8 @@ function getWorkRows(database = db) {
         const planned = getOrderPlannedMinutes(order), actual = Number(order.gercekSureDk) || 0;
         const priced = cutting(getWorkLineItems(order, '', database));
         return {
-            ...customerOf(order.customerId, order.customerName), month: getWorkMonthKey(order.hazirTarihi || order.teslimTarihi || order.tarih),
+            ...customerOf(order.customerId, order.customerName), date: plainText(order.hazirTarihi || order.teslimTarihi || order.tarih),
+            month: getWorkMonthKey(order.hazirTarihi || order.teslimTarihi || order.tarih),
             minutes: roundMoney(actual || planned), estimated: !actual && planned > 0,
             pricedMinutes: priced.minutes, pricedAmount: priced.amount, sales: roundMoney(order.subTotal ?? order.total)
         };
@@ -35,7 +36,8 @@ function getWorkRows(database = db) {
     const invoices = (database.faturalar || []).filter(invoice => invoice.tur === 'kesilen' && !orderIds.has(String(invoice.orderId))).map(invoice => {
         const priced = cutting(invoice.documentSnapshot?.items || []);
         return {
-            ...customerOf(invoice.cariId, invoice.firma), month: getWorkMonthKey(invoice.faturaTarihi || invoice.tarih),
+            ...customerOf(invoice.cariId, invoice.firma), date: plainText(invoice.faturaTarihi || invoice.tarih),
+            month: getWorkMonthKey(invoice.faturaTarihi || invoice.tarih),
             minutes: roundMoney(priced.minutes), estimated: false,
             pricedMinutes: priced.minutes, pricedAmount: priced.amount, sales: getSavedInvoiceAmounts(invoice).subTotal
         };

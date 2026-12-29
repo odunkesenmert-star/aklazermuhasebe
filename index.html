@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.19.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.19.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.19.0"></script>
-    <script src="app.js?v=1.19.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.20.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.20.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.20.0"></script>
+    <script src="app.js?v=1.20.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -57,6 +57,9 @@
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="scraps" onclick="location.hash='scraps'">
                                 <i class="fa-solid fa-recycle" aria-hidden="true"></i><span>Kalan Parça / Hurda</span>
+                            </button></li>
+                            <li><button type="button" class="nav-item" data-target="consumables" onclick="location.hash='consumables'">
+                                <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><span>Sarf Takibi</span>
                             </button></li>
                         </ul>
                     </li>
@@ -125,7 +128,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.19.0</strong>
+                <strong id="app-version">v1.20.0</strong>
             </div>
         </aside>
 
@@ -629,6 +632,32 @@
                         <div class="finance-filters"><label>Fiş ara<input id="info-slip-search" type="search" class="form-control" placeholder="Fiş no, isim veya ürün" oninput="filterInfoSlips()"></label></div>
                         <div class="finance-table-scroll" tabindex="0" aria-label="Bilgi fişleri"><table class="data-table finance-table"><thead><tr><th scope="col">Fiş / Tarih</th><th scope="col">Kime / Ne için</th><th scope="col" class="numeric-column">Toplam</th><th scope="col">İşlemler</th></tr></thead><tbody id="info-slip-tbody"></tbody></table></div>
                         <div class="finance-pagination"><span id="info-slip-page-info" aria-live="polite"></span><div><button type="button" id="info-slip-prev" class="btn btn-outline" onclick="changeInfoSlipPage(-1)">Önceki</button><button type="button" id="info-slip-next" class="btn btn-outline" onclick="changeInfoSlipPage(1)">Sonraki</button></div></div>
+                    </div>
+                </div>
+
+                <!-- Consumables View -->
+                <div id="view-consumables" class="view">
+                    <div class="consumable-actions" role="group" aria-label="Değişen sarfı kaydet">
+                        <button type="button" class="btn btn-primary" onclick="openConsumableModal('nozul')"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nozul değişti</button>
+                        <button type="button" class="btn btn-outline" onclick="openConsumableModal('altCam')"><i class="fa-solid fa-plus" aria-hidden="true"></i> Koruma camı değişti</button>
+                        <button type="button" class="btn btn-outline" onclick="openConsumableModal('oksijen')"><i class="fa-solid fa-plus" aria-hidden="true"></i> Oksijen tüpü değişti</button>
+                        <button type="button" class="btn btn-outline" onclick="openConsumableModal('diger')"><i class="fa-solid fa-plus" aria-hidden="true"></i> Başka bir şey</button>
+                    </div>
+                    <div id="consumable-summary" class="finance-summary-grid" aria-label="Sarf özeti" aria-live="polite"></div>
+                    <div class="finance-panel">
+                        <h3 class="consumable-heading">Şu an makinede</h3>
+                        <p class="finance-note">Dakikalar kesilmiş işlerin süresinden toplanır, bu yüzden yaklaşıktır. İşi kestiğiniz gün Kesildi'ye basarsanız daha doğru çıkar.</p>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Makinedeki sarflar">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Sarf</th><th scope="col">Son değişim</th><th scope="col" class="numeric-column">O günden beri kesim</th><th scope="col" class="numeric-column">Ortalama ömrü</th><th scope="col" class="numeric-column">Toplam değişen</th></tr></thead><tbody id="consumable-status-tbody"></tbody></table>
+                        </div>
+                    </div>
+                    <div class="finance-panel worktime-months">
+                        <h3>Değişim kayıtları</h3>
+                        <div class="finance-filters"><label>Ay<select id="consumable-month" class="form-control" onchange="filterConsumables()"></select></label></div>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Sarf değişim kayıtları">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Tarih</th><th scope="col">Sarf</th><th scope="col">Neden değişti</th><th scope="col" class="numeric-column">Önceki dayandı</th><th scope="col" class="numeric-column">Tutar</th><th scope="col">İşlemler</th></tr></thead><tbody id="consumable-tbody"></tbody></table>
+                        </div>
+                        <div class="finance-pagination"><span id="consumable-page-info" aria-live="polite"></span><div><button type="button" id="consumable-prev" class="btn btn-outline" onclick="changeConsumablePage(-1)">Önceki</button><button type="button" id="consumable-next" class="btn btn-outline" onclick="changeConsumablePage(1)">Sonraki</button></div></div>
                     </div>
                 </div>
 
@@ -2422,6 +2451,31 @@
         </div>
     </div>
 
+    <div id="modal-consumable" class="modal-overlay">
+        <div class="modal-content glass-panel">
+            <div class="flex-between mb-4"><h3 id="consumable-title">Sarf Değişti</h3><button type="button" class="btn-close" onclick="closeModal('modal-consumable')"><i class="fa-solid fa-xmark"></i></button></div>
+            <input type="hidden" id="consumable-id">
+            <div class="form-row">
+                <div class="form-group"><label for="consumable-kind">Sarf</label><select id="consumable-kind" class="form-control" onchange="fillConsumableDefaults()"></select></div>
+                <div class="form-group"><label for="consumable-name" id="consumable-name-label">Çeşidi veya ölçüsü</label><input type="text" id="consumable-name" class="form-control" maxlength="60" autocomplete="off"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label for="consumable-date">Tarih *</label><input type="date" id="consumable-date" class="form-control"></div>
+                <div class="form-group"><label for="consumable-time">Saat *</label><input type="time" id="consumable-time" class="form-control"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label for="consumable-count">Adet *</label><input type="number" id="consumable-count" class="form-control" min="1" max="999" step="1" value="1"></div>
+                <div class="form-group"><label for="consumable-price">Tanesinin fiyatı (₺, KDV hariç)</label><input type="text" id="consumable-price" class="form-control" inputmode="decimal" placeholder="Bilmiyorsanız boş bırakın"></div>
+            </div>
+            <div class="form-group"><label for="consumable-reason">Neden değişti</label><select id="consumable-reason" class="form-control"></select></div>
+            <div class="form-group"><label for="consumable-note">Not</label><input type="text" id="consumable-note" class="form-control" maxlength="300" placeholder="Örn: 10 mm yeni ayarla kesti"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline modal-cancel-action" onclick="requestCloseModal('modal-consumable')"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Vazgeç</button>
+                <button type="button" class="btn btn-primary modal-submit-action" onclick="saveConsumable()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydet</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-quick-sale" class="modal-overlay">
         <div class="modal-content glass-panel">
             <div class="flex-between mb-4"><h3 id="quick-sale-title">Yeni Hızlı Satış</h3><button type="button" class="btn-close" onclick="requestCloseModal('modal-quick-sale')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
@@ -2814,7 +2868,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.19.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.20.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>

@@ -907,6 +907,7 @@ window.switchView = function(target) {
                     case 'collections': renderCollections(); break;
                     case 'accountcheck': renderAccountChecks(); break;
                     case 'worktime': renderWorkTime(); break;
+                    case 'consumables': renderConsumables(); break;
                 }
                 enhanceTableHeaderScopes(document.getElementById(`view-${target}`) || document);
                 enhanceSortableTableHeaders();
@@ -1217,6 +1218,7 @@ function getWorkspaceSearchItems(query) {
     const items = [
         { title: 'Yeni teklif oluştur', detail: 'Müşteri, malzeme ve fiyatlandırma', kind: 'İşlem', icon: 'fa-plus', run: () => navigateTo('quotation') },
         { title: 'Yeni bilgi fişi', detail: 'Elle doldurulan, mali değeri olmayan çıktı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('infoslips', () => openInfoSlipModal()) },
+        { title: 'Nozul veya cam değişti', detail: 'Sarf takibine yeni kayıt', kind: 'İşlem', icon: 'fa-screwdriver-wrench', run: () => navigateToLinkedModule('consumables', () => openConsumableModal()) },
         { title: 'Yeni cari ekle', detail: 'Müşteri veya tedarikçi kartı', kind: 'İşlem', icon: 'fa-user-plus', run: () => navigateToLinkedModule('accounts', () => openModal('modal-cari')) },
         { title: 'Yeni gider ekle', detail: 'İşletme gideri ve ödeme kaynağı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('expenses', () => openGiderModal()) },
         { title: 'Yeni fatura ekle', detail: 'Kesilen veya alınan fatura', kind: 'İşlem', icon: 'fa-file-circle-plus', run: () => navigateToLinkedModule('invoices', () => openFaturaModal()) },

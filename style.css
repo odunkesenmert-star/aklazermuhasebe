@@ -7450,6 +7450,9 @@ input[type="checkbox"] { accent-color: #255dc1; width: 16px; height: 16px; curso
 .backup-status-strip .btn { font-size: 12px; min-height: 40px; }
 #collection-reminder-text { margin-top: 8px; line-height: 1.6; }
 .worktime-months { margin-top: 16px; }
+.consumable-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.consumable-actions .btn { min-height: 44px; }
+.consumable-heading { margin: 0; font-size: 16px; }
 .worktime-months h3 { margin: 0 0 12px; font-size: 16px; }
 .worktime-months tr.is-selected td { background: var(--surface-soft); }
 .worktime-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; text-align: left; }

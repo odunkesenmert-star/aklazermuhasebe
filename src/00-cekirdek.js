@@ -215,7 +215,7 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
-    'input-kasa-hareket-tutar',
+    'input-kasa-hareket-tutar', 'consumable-price',
     // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
     'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
     'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
@@ -536,6 +536,7 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         accent: '255, 51, 102'
     },
     infoslips: { category: 'Üretim ve Satış', title: 'Bilgi Fişleri', description: 'Müşteriye verilecek bilgi fişini elle doldurup yazdırın. Cari, stok ve kasayı etkilemez.', context: 'Yaz · Kaydet · Yazdır', icon: 'fa-receipt', accent: '76, 201, 240' },
+    consumables: { category: 'Üretim ve Satış', title: 'Sarf Takibi', description: 'Nozul, koruma camı ve gaz tüpü ne zaman değişti, kaç dakika dayandı, kaça mal oldu.', context: 'Değiştir · Kaydet · Karşılaştır', icon: 'fa-screwdriver-wrench', accent: '255, 159, 67' },
     orders: {
         category: 'Üretim ve Satış',
         title: 'İş Emirleri',
@@ -645,6 +646,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
     'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'te açılacak DXF dosyaları olarak bir klasöre yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
+    'modal-consumable': { icon: 'fa-screwdriver-wrench', accent: '255, 159, 67', width: 640, subtitle: 'Yalnızca takip içindir; kasadan para, stoktan malzeme düşmez.' },
     'modal-quick-sale': { icon: 'fa-bolt', accent: '37, 99, 235', width: 700, subtitle: 'Tamamı ödenmiş satışlar için. İsim belirtmek zorunlu değil.' },
     'modal-ceksenet': { icon: 'fa-money-check-dollar', accent: '76, 201, 240', width: 700, subtitle: 'Belge, vade ve tahsilat bilgilerini tek kayıtta yönetin.' },
     'modal-fatura': { icon: 'fa-file-invoice', accent: '255, 51, 102', width: 620, subtitle: 'Faturayı ilgili cari ve varsa teslim edilmiş işle bağlayın.' },
