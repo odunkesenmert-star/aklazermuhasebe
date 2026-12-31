@@ -1,6 +1,6 @@
 {
-  "version": "1.23.0",
+  "version": "1.23.1",
   "releaseDate": "2026-12-31",
-  "notes": "Program açıkken dışarıdan kayıt alınabilir: gelen kayıt köşede gösterilir, İşle denince yedek alınıp yazılır. Yarım kalan formlar silinmez. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Program açıkken gelen kayıtlara eski borç ve alacak da eklendi. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

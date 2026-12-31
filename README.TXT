@@ -474,3 +474,6 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Yapılabilenler: cari açma, teklif, iş emri, kesildi, teslim, tahsilat, ödeme, gider. Silme yapılamaz.
 - Aynı kayıt iki kere işlenmez. Toplamı veya cari hesabı tutmayan kayıt, nedeni yazılarak geri çevrilir.
 - İşlenen dosyalar Islendi, reddedilenler Reddedildi klasörüne taşınır.
+
+1.23.1 — Gelen kayıtlara eski borç
+- Programdan önce kalan borçlar da (müşterinin bize, bizim tedarikçiye) program açıkken kartla kaydedilir. Yalnızca cari hesabı değişir; kasa ve banka değişmez.

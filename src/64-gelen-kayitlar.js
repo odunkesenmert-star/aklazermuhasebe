@@ -17,6 +17,7 @@ const INBOX_FIELDS = Object.freeze({
     teslim: ['isEmri', 'toplam', 'tarih'],
     tahsilat: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'isEmri', 'oncekiBakiye'],
     odeme: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'oncekiBakiye'],
+    eski_borc: ['cari', 'yon', 'tutar', 'tarih', 'aciklama', 'oncekiBakiye'],
     gider: ['kategori', 'tutar', 'kdvTipi', 'kdv', 'hesap', 'tarih', 'belgeNo', 'aciklama', 'cari']
 });
 
@@ -149,10 +150,15 @@ function inboxSaveQuote(input, date) {
     return quote;
 }
 
+function inboxPreviousBalance(cari, expected) {
+    const balance = roundMoney(cari.bakiye);
+    if (expected !== undefined && expected !== balance) throw new Error(`${cari.adi} hesabı beklenenden farklı: şu an ${inboxBalanceText(balance)}.`);
+    return balance;
+}
+
 function inboxMoney(input, incoming) {
     const cari = inboxCari(input.cari), account = inboxAccount(input.hesap), date = inboxDate(input.tarih), tutar = inboxAmount(input.tutar, 'Tutar');
-    const before = roundMoney(cari.bakiye), order = input.isEmri === undefined ? null : getDBArray('isEmirleri').find(item => item.orderNo === input.isEmri);
-    if (input.oncekiBakiye !== undefined && input.oncekiBakiye !== before) throw new Error(`${cari.adi} hesabı beklenenden farklı: şu an ${inboxBalanceText(before)}.`);
+    const before = inboxPreviousBalance(cari, input.oncekiBakiye), order = input.isEmri === undefined ? null : getDBArray('isEmirleri').find(item => item.orderNo === input.isEmri);
     if (input.isEmri !== undefined && (!order || String(order.customerId) !== String(cari.id))) throw new Error('Ödemenin iş emri bu cariye ait değil.');
     const tip = incoming ? 'Tahsilat (Gelen)' : 'Ödeme Yaptık (Çıkan)', tarih = inboxDateTime(date);
     const movement = addCariMovement(cari, {
@@ -223,6 +229,16 @@ const INBOX_ACTIONS = Object.freeze({
     },
     tahsilat: input => inboxMoney(input, true),
     odeme: input => inboxMoney(input, false),
+    // A debt from before the program was used: it changes the account only, no cash and no sale of this month.
+    eski_borc(input) {
+        const cari = inboxCari(input.cari), date = inboxDate(input.tarih), tutar = inboxAmount(input.tutar, 'Tutar'), before = inboxPreviousBalance(cari, input.oncekiBakiye);
+        if (!['bize_borclu', 'biz_borcluyuz'].includes(input.yon)) throw new Error('Borcun kime ait olduğu yazılmamış.');
+        const owedToUs = input.yon === 'bize_borclu', tip = owedToUs ? 'Eski Alacak' : 'Eski Borç';
+        const movement = addCariMovement(cari, { tip, tarih: inboxDateTime(date), tutar, bakiyeDegisimi: owedToUs ? tutar : -tutar, aciklama: plainText(input.aciklama).slice(0, 300) || 'Önceki işlerden kalan borç' });
+        addAuditLog('Oluşturuldu', 'Cari İşlem', movement.id, `${cari.adi} / ${tip} / ${formatCurrency(tutar)}`);
+        return { title: `${cari.adi} · ${owedToUs ? 'Bize eski borcu' : 'Bizim eski borcumuz'} ${formatCurrency(tutar)}`,
+            details: [`Kasa ve banka değişmez${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`] };
+    },
     gider(input) {
         const kategori = plainText(input.kategori), aciklama = plainText(input.aciklama).slice(0, 300), date = inboxDate(input.tarih), account = inboxAccount(input.hesap);
         const amount = inboxAmount(input.tutar, 'Tutar'), cari = input.cari === undefined ? null : inboxCari(input.cari);

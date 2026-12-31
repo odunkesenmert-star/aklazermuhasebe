@@ -83,6 +83,13 @@ const { JSDOM } = require('jsdom');
     await reset(); await run([{ tip: 'odeme', cari: 'Örnek Tedarikçi', tutar: 500, hesap: 'nakit' }, { tip: 'gider', kategori: 'Elektrik', tutar: 120, kdvTipi: 'dahil', kdv: 20, hesap: 'nakit', belgeNo: 'F-1' }]);
     assert.deepEqual([db().cariler[1].bakiye, db().kasaHesaplari[0].bakiye, db().giderler[0].matrah, db().giderler[0].kdvTutari], [0, 380, 100, 20]); assert.equal(db().giderler[0].kasaHareketId, db().kasaHareketleri[1].id);
 
+    console.log('Debts from before the program: the account changes, cash does not');
+    await reset(); const cashBefore = JSON.stringify([db().kasaHesaplari, db().kasaHareketleri]);
+    await run([{ tip: 'eski_borc', cari: 'Örnek Müşteri', yon: 'bize_borclu', tutar: 700, oncekiBakiye: 2400 }, { tip: 'eski_borc', cari: 'Örnek Tedarikçi', yon: 'biz_borcluyuz', tutar: 250.5, tarih: yesterday, aciklama: 'Eski fatura' }]);
+    assert.deepEqual([db().cariler[0].bakiye, db().cariler[1].bakiye], [3100, -750.5]); assert.equal(JSON.stringify([db().kasaHesaplari, db().kasaHareketleri]), cashBefore);
+    assert.deepEqual(plain(db().islemler.map(item => [item.tip, item.tutar, item.bakiyeDegisimi, item.aciklama, item.isSuccess])), [['Eski Alacak', 700, 700, 'Önceki işlerden kalan borç', false], ['Eski Borç', 250.5, -250.5, 'Eski fatura', false]]); assert(db().islemler[1].tarih.startsWith(yesterday));
+    assert.match(reason([{ tip: 'eski_borc', cari: 'Örnek Müşteri', tutar: 5 }]), /kime ait/); assert.match(reason([{ tip: 'eski_borc', cari: 'Örnek Müşteri', yon: 'bize_borclu', tutar: 5, oncekiBakiye: 1 }]), /beklenenden farklı/);
+
     console.log('Refused with a reason, and all or nothing');
     await reset(); const job = extra => ({ tip: 'is_emri', cari: 'Örnek Müşteri', kdv: 0, toplam: 3000, satirlar: [line()], ...extra });
     for (const [operations, expected] of [
