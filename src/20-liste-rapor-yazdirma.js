@@ -446,12 +446,13 @@ async function sharePrintPreviewOnWhatsApp(title, html, shareContext = {}) {
             title,
             html,
             phone: plainText(shareContext.phone || ''),
-            message: getWhatsAppShareMessage(title, shareContext)
+            message: shareContext.noMessage ? '' : getWhatsAppShareMessage(title, shareContext)
         });
         if (!result?.success) {
             alert(`WhatsApp paylaşımı hazırlanamadı: ${result?.error || 'Bilinmeyen hata'}`);
             return;
         }
+        shareContext.onShared?.();
         const chatNote = result.phoneMatched
             ? 'Müşterinin WhatsApp sohbeti açıldı.'
             : 'Kayıtlı geçerli telefon bulunamadığı için WhatsApp kişi seçme ekranı açıldı.';

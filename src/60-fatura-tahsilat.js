@@ -1098,36 +1098,12 @@ function renderCollections() {
             <td>${row.payment.remaining === null ? 'Bilinmiyor' : formatCurrency(row.payment.remaining)}</td><td><div class="finance-row-actions">
             <button type="button" class="btn btn-outline" onclick="showFaturaDetail(${id})">Fatura</button>
             ${row.payment.legacy ? `<button type="button" class="btn btn-outline" onclick="showFaturaDetail(${id})">Geçmişi Tamamla</button>` : `<button type="button" class="btn btn-primary" onclick="openInvoicePayment(${id})"${row.cari ? '' : ' disabled'}>Tahsilat</button>`}
-            ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openCollectionReminder(${id})" aria-label="${escapeHTML(row.invoice.faturaNo)} için hatırlatma hazırla"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
+            ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openDebtReminder(${escapeJSStringForAttr(row.cari.id)})" aria-label="${escapeHTML(row.cari.adi)} hesabını hatırlatma olarak gönder"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="5" class="finance-empty"><strong>Bu görünümde açık fatura yok.</strong>Farklı bir vade durumu veya arama deneyebilirsiniz.</td></tr>';
     document.getElementById('collections-page-info').textContent = `${rows.length} fatura${pages > 1 ? ` · Sayfa ${collectionsPage} / ${pages}` : ''}`;
     document.getElementById('collections-prev').disabled = collectionsPage === 1;
     document.getElementById('collections-next').disabled = collectionsPage === pages;
-}
-
-function openCollectionReminder(id) {
-    const row = getCollectionRows().find(r => String(r.invoice.id) === String(id));
-    if (!row || row.payment.remaining === null || !row.cari) return alert('Hatırlatma için cari ve kalan fatura tutarı belirli olmalıdır.');
-    const company = db.ayarlar?.firmaAdi || 'AK LAZER';
-    const due = row.due !== null ? ` Vade tarihi: ${row.invoice.vadeTarihi}.` : '';
-    // Bank details come from Ayarlar > Belge Ayarları, like every printed document.
-    const bank = getDocumentSettings();
-    const bankHeader = [bank.bankaAdi, bank.hesapSahibi].filter(Boolean).join(' · ');
-    const bankBlock = bank.iban ? `\n\n${bankHeader ? `${bankHeader}\n` : ''}IBAN: ${bank.iban}` : '';
-    document.getElementById('collection-reminder-text').value = `Merhaba ${row.cari.adi},\n\n${row.invoice.faturaNo || 'Faturanız'} için kayıtlarımızdaki kalan tutar ${formatCurrency(row.payment.remaining)}.${due}\nÖdeme planınız hakkında bilgi paylaşabilir misiniz? Ödemenizi yaptıysanız dekontunuzu iletmenizi rica ederiz.${bankBlock}\n\nTeşekkür ederiz.\n${company}`;
-    openModal('modal-collection-reminder');
-}
-
-async function copyCollectionReminder() {
-    const field = document.getElementById('collection-reminder-text');
-    try {
-        await navigator.clipboard.writeText(field.value);
-        showToast({ type: 'success', title: 'Metin kopyalandı', message: 'Mesajı kontrol ederek istediğiniz uygulamadan gönderebilirsiniz.' });
-    } catch (_) {
-        field.focus(); field.select();
-        showToast({ type: 'info', title: 'Metin seçildi', message: 'Kopyalamak için Ctrl+C veya ⌘C kullanın.' });
-    }
 }
 
 function renderCariPaymentOverview(id = activePaymentOverviewCariId) {
@@ -1150,7 +1126,7 @@ function renderCariPaymentOverview(id = activePaymentOverviewCariId) {
 }
 
 function renderFinanceFollowUp() {
-    if (document.getElementById('view-collections')?.classList.contains('active')) renderCollections();
+    if (document.getElementById('view-collections')?.classList.contains('active')) { renderDebts(); renderCollections(); }
     if (document.getElementById('view-accountcheck')?.classList.contains('active')) renderAccountChecks();
     if (document.getElementById('modal-cari-ekstre')?.classList.contains('active')) renderCariPaymentOverview();
 }

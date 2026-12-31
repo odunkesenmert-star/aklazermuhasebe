@@ -376,6 +376,7 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     normalized.schemaVersion = CURRENT_SCHEMA_VERSION;
     assertUniqueRecordIds(normalized);
     normalized.cariler.forEach(updateCariStatus);
+    normalized.cariler.forEach(normalizeDebtFollowUp);
 
     return normalized;
 }

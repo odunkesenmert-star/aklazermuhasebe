@@ -25,14 +25,16 @@ const { JSDOM } = require('jsdom');
         db.cariler=[{id:1,kodu:'CAR-0001',adi:'Yapı Metal',bakiye:600,ledgerOpeningBalance:0}];
         db.faturalar=[{id:10,tur:'kesilen',cariId:1,firma:'Yapı Metal',faturaNo:'FTR-2026-0010',tutar:600,tarih:'01.12.2026',vadeTarihi:'10.12.2026',paymentTrackingVersion:1}];
         db.ayarlar.belge={bankaAdi:'Örnek Bankası',hesapSahibi:'AK LAZER LTD',iban:'TR00 0000 0000 0000 0000 0000 99'};`);
-    w.openCollectionReminder(10);
-    let message = d.getElementById('collection-reminder-text').value;
-    assert(message.includes('Örnek Bankası · AK LAZER LTD') && message.includes('IBAN: TR00 0000 0000 0000 0000 0000 99'), message);
-    assert(!message.includes('TR04 0001'), 'No hard-coded IBAN');
+    const sent = [];
+    w.electronAPI = { sharePDFWhatsApp: async payload => { sent.push(payload); return { success: true, phoneMatched: true }; } };
+    const remind = async () => { w.openDebtReminder(1); d.getElementById('btn-print-preview-whatsapp').click(); await new Promise(resolve => setTimeout(resolve, 20)); return sent.at(-1).html; };
+    let statement = await remind();
+    assert(statement.includes('Örnek Bankası') && statement.includes('TR00 0000 0000 0000 0000 0000 99'), 'The statement carries the bank details');
+    assert(!statement.includes('TR04 0001'), 'No hard-coded IBAN');
     w.eval(`db.ayarlar.belge.iban=''`);
-    w.openCollectionReminder(10);
-    message = d.getElementById('collection-reminder-text').value;
-    assert(!message.includes('IBAN'), 'Without an IBAN no bank block is written');
+    statement = await remind();
+    assert(!statement.includes('IBAN'), 'Without an IBAN no bank block is written');
+    delete w.electronAPI; d.getElementById('print-preview-overlay')?.closePreview?.();
 
     // --- Unlinked collections (cheques, collections without an invoice) pay invoices ---
     w.eval(`db=createEmptyDatabase();
@@ -52,8 +54,6 @@ const { JSDOM } = require('jsdom');
     assert(!rows.some(row => row.invoice.id === 20), 'The oldest invoice is paid first');
     assert.equal(rows.find(row => row.invoice.id === 21).payment.remaining, 4000, 'Open invoices never exceed the account balance');
     assert.equal(rows.find(row => row.invoice.id === 30).payment.remaining, 500, 'A collection for work without an invoice does not close another invoice');
-    alerts.length = 0; w.openCollectionReminder(10);
-    assert(alerts.at(-1)?.includes('Hatırlatma'), 'A settled invoice gets no reminder');
 
     // --- Invoice and cheque numbers are not used up by a failed save ---
     w.eval(`db=createEmptyDatabase();

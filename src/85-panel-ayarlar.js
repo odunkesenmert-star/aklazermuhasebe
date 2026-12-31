@@ -453,6 +453,7 @@ function renderDashboard() {
         const urgentOrders = getUrgentOrders();
         const urgentOrderCount = urgentOrders.late.length + urgentOrders.today.length;
         const fixedDue = getFixedExpensesDue();
+        const debtAttention = getDebtAttention();
         const dashboardAlertMap = [
             ['dash-order-due-count', urgentOrderCount],
             ['dash-order-due-detail', [[urgentOrders.late.length, 'gecikti'], [urgentOrders.today.length, 'bugün yetişecek']].filter(([count]) => count).map(([count, label]) => `${count} ${label}`).join(' · ')],
@@ -464,6 +465,8 @@ function renderDashboard() {
             ['dash-due-week-amount', isStatsVisible ? formatCurrency(sumRecordsAmount(dueAlerts.week)) : '***'],
             ['dash-fixed-count', fixedDue.length],
             ['dash-fixed-detail', fixedDue.map(row => `${row.item.ad} ${row.state === 'late' ? 'günü geçti' : row.daysLeft === 0 ? 'bugün' : `${row.daysLeft} gün kaldı`}`).slice(0, 3).join(' · ') + (fixedDue.length > 3 ? ' …' : '')],
+            ['dash-debt-count', debtAttention.count],
+            ['dash-debt-detail', debtAttention.detail],
             ['dash-critical-stock-count', criticalStocks.length],
             ['dash-critical-stock-detail', getCriticalStockSummaryText(criticalStocks)]
         ];
@@ -477,6 +480,7 @@ function renderDashboard() {
             ['dashboard-alert-overdue', dueAlerts.overdue.length],
             ['dashboard-alert-today', dueAlerts.today.length],
             ['dashboard-alert-week', dueAlerts.week.length],
+            ['dashboard-alert-debts', debtAttention.count],
             ['dashboard-alert-fixed', fixedDue.length],
             ['dashboard-alert-stock', criticalStocks.length]
         ];
@@ -910,7 +914,7 @@ window.switchView = function(target) {
                     case 'cheques': renderCekSenetler(); break;
                     case 'invoices': renderInvoices(); break;
                     case 'quicksales': renderQuickSales(); break;
-                    case 'collections': renderCollections(); break;
+                    case 'collections': renderDebts(); renderCollections(); break;
                     case 'accountcheck': renderAccountChecks(); break;
                     case 'worktime': renderWorkTime(); break;
                     case 'monthprofit': renderMonthProfit(); break;

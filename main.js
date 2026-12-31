@@ -797,7 +797,7 @@ app.whenReady().then(() => {
         try {
             assertTrustedSender(event);
             const { html, title } = validatePDFPayload(payload);
-            const message = String(payload.message || `${title} belgesini iletiyorum.`).trim().slice(0, 1000);
+            const message = String(payload.message ?? `${title} belgesini iletiyorum.`).trim().slice(0, 1000);
             const pdfData = await renderPDFBuffer(html);
             const filePath = getWhatsAppPDFPath(title);
             writeTextFileAtomic(filePath, pdfData);

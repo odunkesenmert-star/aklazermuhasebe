@@ -18,6 +18,8 @@ const INBOX_FIELDS = Object.freeze({
     tahsilat: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'isEmri', 'oncekiBakiye'],
     odeme: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'oncekiBakiye'],
     eski_borc: ['cari', 'yon', 'tutar', 'tarih', 'aciklama', 'oncekiBakiye'],
+    odeme_sozu: ['cari', 'tarih', 'tutar', 'not'],
+    telefon: ['cari', 'telefon'],
     gider: ['kategori', 'tutar', 'kdvTipi', 'kdv', 'hesap', 'tarih', 'belgeNo', 'aciklama', 'cari']
 });
 
@@ -248,6 +250,19 @@ const INBOX_ACTIONS = Object.freeze({
         addAuditLog('Oluşturuldu', 'Cari İşlem', movement.id, `${cari.adi} / ${tip} / ${formatCurrency(tutar)}`);
         return { title: `${cari.adi} · ${owedToUs ? 'Bize eski borcu' : 'Bizim eski borcumuz'} ${formatCurrency(tutar)}`,
             details: [`Kasa ve banka değişmez${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`] };
+    },
+    // Nothing is paid yet: only the day the customer named is kept, for the reminder.
+    odeme_sozu(input) {
+        const cari = inboxCari(input.cari), problem = setDebtPromise(cari, { date: input.tarih, amount: input.tutar === undefined ? null : inboxAmount(input.tutar, 'Tutar'), note: input.not });
+        if (problem) throw new Error(problem);
+        return { title: `${cari.adi} · ${cari.odemeSozu.tarih} günü ödeyecek`, details: [`Söz verdiği tutar ${formatCurrency(cari.odemeSozu.tutar)}`, `Hesabı değişmez: ${inboxBalanceText(cari.bakiye)}`] };
+    },
+    telefon(input) {
+        const cari = inboxCari(input.cari), tel = plainText(input.telefon), old = cari.tel && cari.tel !== '-' ? cari.tel : '';
+        if (!/^[\d\s()+-]+$/.test(tel) || !/^\d{10,13}$/.test(tel.replace(/\D/g, ''))) throw new Error('Telefon numarası geçersiz.');
+        cari.tel = tel;
+        addAuditLog('Güncellendi', 'Cari', cari.id, `${cari.adi} / Telefon`);
+        return { title: `${cari.adi} · Telefon ${tel}`, details: old && old !== tel ? [`Dikkat: kayıtlı numara ${old} idi`] : ['Telefonu yoktu'], ...(old && old !== tel ? { ask: true } : {}) };
     },
     gider(input) {
         const kategori = plainText(input.kategori), aciklama = plainText(input.aciklama).slice(0, 300), date = inboxDate(input.tarih), account = inboxAccount(input.hesap);

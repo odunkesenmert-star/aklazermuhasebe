@@ -215,7 +215,7 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
-    'input-kasa-hareket-tutar', 'consumable-price', 'fixed-expense-amount', 'monthprofit-sheet-kg',
+    'input-kasa-hareket-tutar', 'consumable-price', 'fixed-expense-amount', 'monthprofit-sheet-kg', 'debt-promise-amount',
     // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
     'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
     'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
@@ -578,8 +578,8 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         accent: '239, 71, 111'
     },
     collections: {
-        category: 'Para İşleri', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
-        context: 'Açık faturalar · Vade · Tahsilat', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
+        category: 'Para İşleri', title: 'Alacak Takibi', description: 'Kimin ne kadar borcu var, kaç gündür bekliyor ve ne zaman ödeyecek, görün.',
+        context: 'Borç · Söz · Hatırlatma', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
     },
     accountcheck: {
         category: 'Raporlar', title: 'Hesap Kontrolü', description: 'Cari, fatura ve kasa kayıtlarının tutar ve bağlantılarını birlikte kontrol edin.',
@@ -647,6 +647,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-sheet-cut': { icon: 'fa-scissors', accent: '37, 99, 235', width: 860, subtitle: 'Kullanılan sacı ve yeniden kullanılacak parçaları birlikte kaydedin.' },
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
+    'modal-debt-promise': { icon: 'fa-handshake', accent: '6, 214, 160', width: 560, subtitle: 'Günü gelince Ana Sayfa hatırlatır.' },
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
     'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'te açılacak DXF dosyaları olarak bir klasöre yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },

@@ -493,11 +493,12 @@ function getCariLedgerLines(cari, saleLines, currentBalance, dateRange = null) {
     });
 }
 
-function printAccountStatement(cariId) {
+// As a reminder it covers the whole account, whatever dates were chosen on the accounts page, and goes without a message.
+function printAccountStatement(cariId, { reminder = false } = {}) {
     const cari = getDBArray('cariler').find(c => String(c.id) === String(cariId));
     if (!cari) return alert('Yazdırılacak cari kayıt bulunamadı.');
 
-    const dateRange = getAccountPrintDateRange();
+    const dateRange = reminder ? { startValue: '', endValue: '', startDate: null, endDate: null } : getAccountPrintDateRange();
     if (dateRange.startDate && dateRange.endDate && dateRange.startDate > dateRange.endDate) {
         return alert('Başlangıç tarihi bitiş tarihinden büyük olamaz.');
     }
@@ -638,6 +639,7 @@ function printAccountStatement(cariId) {
         share: {
             phone: cari.tel || cari.telefon || '',
             customerName: cari.adi || '',
+            ...(reminder ? { noMessage: true, onShared: () => markDebtReminded(cari.id) } : {}),
             text: `Hesap ekstrenizi iletiyorum.${periodClosingBalance > 0 && balanceAsOfDate === statementDate ? ` Kalan borcunuz: ${balanceText}` : ''}`
         }
     });

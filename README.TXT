@@ -482,3 +482,10 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Ayarlar sayfasında Veri Yedekleme bölümündeki "Doğru olanları bana sormadan işle" seçilirse gelen kayıtlar kendiliğinden yazılır. İlk kurulumda kapalıdır.
 - Hatalı kayıtlar, borçtan fazla ödemeler ve yazılamayan kayıtlar yine kartla sorulur. Her kayıttan önce yedek alınır, işlenen kayıt ekranda haber verilir.
 - Ekranda yazı yazılırken veya başka bir kayıt sürerken bekler.
+
+1.25.0 — Alacak Takibi
+- Para İşleri > Alacak Takibi: size borcu olan herkes tek listede; faturasız işler ve eski borçlar da görünür. Ödemeler en eski borçtan düşülerek kaç gündür beklediği hesaplanır.
+- "Söz verdi" ile ödeyeceği gün yazılır. Günü gelince veya geçince Ana Sayfa hatırlatır; ödeme girilince söz kendiliğinden kapanır.
+- 30 günden (müşterinin vadesi varsa vadesinden) eski borçlar da Ana Sayfa'da görünür. Hatırlatılan müşteri 7 gün tekrar çıkmaz.
+- "Hatırlat" cari hesap ekstresini açar; WhatsApp düğmesi PDF'i mesaj yazmadan hazırlar. PDF'i sohbete siz bırakırsınız.
+- Tahsilat Takibi sayfasındaki faturalar aynı sayfanın altında durur.

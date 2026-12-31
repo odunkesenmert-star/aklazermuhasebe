@@ -7448,7 +7448,6 @@ input[type="checkbox"] { accent-color: #255dc1; width: 16px; height: 16px; curso
 .backup-status-strip strong { display: block; font-size: 13px; }
 .backup-status-strip small { display: block; color: var(--text-muted); margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
 .backup-status-strip .btn { font-size: 12px; min-height: 40px; }
-#collection-reminder-text { margin-top: 8px; line-height: 1.6; }
 .worktime-months { margin-top: 16px; }
 .consumable-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .consumable-actions .btn { min-height: 44px; }
@@ -7879,3 +7878,8 @@ small { font-size: max(12px, .83em); }
 
 .settings-inbox { display: grid; gap: 6px; margin: 16px 0; }
 .settings-inbox label { display: inline-flex; align-items: center; gap: 8px; }
+
+.debts-panel { margin-bottom: 24px; }
+.debts-invoices-title { margin: 0 0 12px; font-size: 16px; }
+.debt-phone { display: block; margin-top: 5px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+#dashboard-alert-debts small { max-width: 220px; white-space: normal; overflow: visible; }

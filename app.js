@@ -217,7 +217,7 @@ const MONEY_INPUT_IDS = new Set([
     'input-stok-maliyet', 'input-duzenle-stok-maliyet', 'sheet-purchase-price', 'sheet-purchase-paid',
     'input-islem-tutar', 'quick-sale-total', 'input-gider-tutar', 'input-plan-tutar', 'input-kasa-bakiye',
     'input-ayar-makine-dakika-maliyeti', 'input-ayar-iscilik-saat-maliyeti',
-    'input-kasa-hareket-tutar', 'consumable-price', 'fixed-expense-amount', 'monthprofit-sheet-kg',
+    'input-kasa-hareket-tutar', 'consumable-price', 'fixed-expense-amount', 'monthprofit-sheet-kg', 'debt-promise-amount',
     // Weights and sheet sizes are written the same way: 1.500 KG is one and a half tons, not 1,5 KG.
     'input-stok-kg', 'input-stok-en', 'input-stok-boy', 'input-duzenle-stok-kg', 'input-duzenle-stok-en', 'input-duzenle-stok-boy',
     'input-fire-kg', 'input-fire-en', 'input-fire-boy', 'sheet-purchase-weight', 'sheet-purchase-en', 'sheet-purchase-boy',
@@ -580,8 +580,8 @@ const INNER_PAGE_LAYOUTS = Object.freeze({
         accent: '239, 71, 111'
     },
     collections: {
-        category: 'Para İşleri', title: 'Tahsilat Takibi', description: 'Açık faturaları vadesine göre izleyin; tahsilat girin veya hatırlatma hazırlayın.',
-        context: 'Açık faturalar · Vade · Tahsilat', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
+        category: 'Para İşleri', title: 'Alacak Takibi', description: 'Kimin ne kadar borcu var, kaç gündür bekliyor ve ne zaman ödeyecek, görün.',
+        context: 'Borç · Söz · Hatırlatma', icon: 'fa-hand-holding-dollar', accent: '6, 214, 160'
     },
     accountcheck: {
         category: 'Raporlar', title: 'Hesap Kontrolü', description: 'Cari, fatura ve kasa kayıtlarının tutar ve bağlantılarını birlikte kontrol edin.',
@@ -649,6 +649,7 @@ const MODAL_PRESENTATION = Object.freeze({
     'modal-sheet-cut': { icon: 'fa-scissors', accent: '37, 99, 235', width: 860, subtitle: 'Kullanılan sacı ve yeniden kullanılacak parçaları birlikte kaydedin.' },
     'modal-cypnest': { icon: 'fa-file-import', accent: '37, 99, 235', width: 980, subtitle: 'Süre ve sac kullanımı rapordan okunur; satırları eklemeden önce kontrol edin.' },
     'modal-quote-followup': { icon: 'fa-file-signature', accent: '37, 99, 235', width: 900, subtitle: 'Cevap bekleyen ve süresi dolan teklifler.' },
+    'modal-debt-promise': { icon: 'fa-handshake', accent: '6, 214, 160', width: 560, subtitle: 'Günü gelince Ana Sayfa hatırlatır.' },
     'modal-quote-reminder': { icon: 'fa-comment-dots', accent: '37, 99, 235', width: 640, subtitle: 'Metni kontrol edin; gönderme işlemini WhatsApp içinde siz yaparsınız.' },
     'modal-cypnest-sheets': { icon: 'fa-table-list', accent: '37, 99, 235', width: 820, subtitle: 'Seçilen saclar ve kalan parçalar CypNest\'te açılacak DXF dosyaları olarak bir klasöre yazılır.' },
     'modal-info-slip': { icon: 'fa-receipt', accent: '76, 201, 240', width: 1040, subtitle: 'Elle doldurulur; cari, stok ve kasa kayıtlarını etkilemez.' },
@@ -1525,6 +1526,7 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     normalized.schemaVersion = CURRENT_SCHEMA_VERSION;
     assertUniqueRecordIds(normalized);
     normalized.cariler.forEach(updateCariStatus);
+    normalized.cariler.forEach(normalizeDebtFollowUp);
 
     return normalized;
 }
@@ -2642,12 +2644,13 @@ async function sharePrintPreviewOnWhatsApp(title, html, shareContext = {}) {
             title,
             html,
             phone: plainText(shareContext.phone || ''),
-            message: getWhatsAppShareMessage(title, shareContext)
+            message: shareContext.noMessage ? '' : getWhatsAppShareMessage(title, shareContext)
         });
         if (!result?.success) {
             alert(`WhatsApp paylaşımı hazırlanamadı: ${result?.error || 'Bilinmeyen hata'}`);
             return;
         }
+        shareContext.onShared?.();
         const chatNote = result.phoneMatched
             ? 'Müşterinin WhatsApp sohbeti açıldı.'
             : 'Kayıtlı geçerli telefon bulunamadığı için WhatsApp kişi seçme ekranı açıldı.';
@@ -4271,11 +4274,12 @@ function getCariLedgerLines(cari, saleLines, currentBalance, dateRange = null) {
     });
 }
 
-function printAccountStatement(cariId) {
+// As a reminder it covers the whole account, whatever dates were chosen on the accounts page, and goes without a message.
+function printAccountStatement(cariId, { reminder = false } = {}) {
     const cari = getDBArray('cariler').find(c => String(c.id) === String(cariId));
     if (!cari) return alert('Yazdırılacak cari kayıt bulunamadı.');
 
-    const dateRange = getAccountPrintDateRange();
+    const dateRange = reminder ? { startValue: '', endValue: '', startDate: null, endDate: null } : getAccountPrintDateRange();
     if (dateRange.startDate && dateRange.endDate && dateRange.startDate > dateRange.endDate) {
         return alert('Başlangıç tarihi bitiş tarihinden büyük olamaz.');
     }
@@ -4416,6 +4420,7 @@ function printAccountStatement(cariId) {
         share: {
             phone: cari.tel || cari.telefon || '',
             customerName: cari.adi || '',
+            ...(reminder ? { noMessage: true, onShared: () => markDebtReminded(cari.id) } : {}),
             text: `Hesap ekstrenizi iletiyorum.${periodClosingBalance > 0 && balanceAsOfDate === statementDate ? ` Kalan borcunuz: ${balanceText}` : ''}`
         }
     });
@@ -13051,36 +13056,12 @@ function renderCollections() {
             <td>${row.payment.remaining === null ? 'Bilinmiyor' : formatCurrency(row.payment.remaining)}</td><td><div class="finance-row-actions">
             <button type="button" class="btn btn-outline" onclick="showFaturaDetail(${id})">Fatura</button>
             ${row.payment.legacy ? `<button type="button" class="btn btn-outline" onclick="showFaturaDetail(${id})">Geçmişi Tamamla</button>` : `<button type="button" class="btn btn-primary" onclick="openInvoicePayment(${id})"${row.cari ? '' : ' disabled'}>Tahsilat</button>`}
-            ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openCollectionReminder(${id})" aria-label="${escapeHTML(row.invoice.faturaNo)} için hatırlatma hazırla"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
+            ${row.payment.remaining !== null && row.cari ? `<button type="button" class="btn btn-outline" onclick="openDebtReminder(${escapeJSStringForAttr(row.cari.id)})" aria-label="${escapeHTML(row.cari.adi)} hesabını hatırlatma olarak gönder"><i class="fa-solid fa-comment" aria-hidden="true"></i> Hatırlat</button>` : ''}
             </div></td></tr>`;
     }).join('') || '<tr><td colspan="5" class="finance-empty"><strong>Bu görünümde açık fatura yok.</strong>Farklı bir vade durumu veya arama deneyebilirsiniz.</td></tr>';
     document.getElementById('collections-page-info').textContent = `${rows.length} fatura${pages > 1 ? ` · Sayfa ${collectionsPage} / ${pages}` : ''}`;
     document.getElementById('collections-prev').disabled = collectionsPage === 1;
     document.getElementById('collections-next').disabled = collectionsPage === pages;
-}
-
-function openCollectionReminder(id) {
-    const row = getCollectionRows().find(r => String(r.invoice.id) === String(id));
-    if (!row || row.payment.remaining === null || !row.cari) return alert('Hatırlatma için cari ve kalan fatura tutarı belirli olmalıdır.');
-    const company = db.ayarlar?.firmaAdi || 'AK LAZER';
-    const due = row.due !== null ? ` Vade tarihi: ${row.invoice.vadeTarihi}.` : '';
-    // Bank details come from Ayarlar > Belge Ayarları, like every printed document.
-    const bank = getDocumentSettings();
-    const bankHeader = [bank.bankaAdi, bank.hesapSahibi].filter(Boolean).join(' · ');
-    const bankBlock = bank.iban ? `\n\n${bankHeader ? `${bankHeader}\n` : ''}IBAN: ${bank.iban}` : '';
-    document.getElementById('collection-reminder-text').value = `Merhaba ${row.cari.adi},\n\n${row.invoice.faturaNo || 'Faturanız'} için kayıtlarımızdaki kalan tutar ${formatCurrency(row.payment.remaining)}.${due}\nÖdeme planınız hakkında bilgi paylaşabilir misiniz? Ödemenizi yaptıysanız dekontunuzu iletmenizi rica ederiz.${bankBlock}\n\nTeşekkür ederiz.\n${company}`;
-    openModal('modal-collection-reminder');
-}
-
-async function copyCollectionReminder() {
-    const field = document.getElementById('collection-reminder-text');
-    try {
-        await navigator.clipboard.writeText(field.value);
-        showToast({ type: 'success', title: 'Metin kopyalandı', message: 'Mesajı kontrol ederek istediğiniz uygulamadan gönderebilirsiniz.' });
-    } catch (_) {
-        field.focus(); field.select();
-        showToast({ type: 'info', title: 'Metin seçildi', message: 'Kopyalamak için Ctrl+C veya ⌘C kullanın.' });
-    }
 }
 
 function renderCariPaymentOverview(id = activePaymentOverviewCariId) {
@@ -13103,9 +13084,206 @@ function renderCariPaymentOverview(id = activePaymentOverviewCariId) {
 }
 
 function renderFinanceFollowUp() {
-    if (document.getElementById('view-collections')?.classList.contains('active')) renderCollections();
+    if (document.getElementById('view-collections')?.classList.contains('active')) { renderDebts(); renderCollections(); }
     if (document.getElementById('view-accountcheck')?.classList.contains('active')) renderAccountChecks();
     if (document.getElementById('modal-cari-ekstre')?.classList.contains('active')) renderCariPaymentOverview();
+}
+
+// ===== src/61-alacak-takip.js =====
+// AK LAZER ERP — Alacak takibi: kimin ne kadar borcu var, kaç gündür bekliyor, ne zaman ödeyeceğini söyledi.
+// Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
+
+// Works from the account balance, so jobs without an invoice and debts from before the program are included.
+const DEBT_OLD_DAYS = 30;
+
+const DEBT_REMINDER_REST_DAYS = 7;
+
+const DEBT_STATES = Object.freeze(['late', 'today', 'old', 'promised', 'normal']);
+
+// Active movements per account id; the accounts are looked up once, not again for every movement.
+function getBalanceMovementsByCari(database = db) {
+    const known = new Set((database.cariler || []).map(cari => String(cari.id))), byCari = new Map();
+    (database.islemler || []).forEach(movement => {
+        if (movement.reversedBy || movement.reversalOf || !Number(movement.bakiyeDegisimi)) return;
+        const key = movement.cariId != null ? String(movement.cariId) : String(financeCariFor(movement, database)?.id ?? '');
+        if (!known.has(key)) return;
+        if (!byCari.has(key)) byCari.set(key, []);
+        byCari.get(key).push(movement);
+    });
+    return byCari;
+}
+
+function getPaidTotal(movements) {
+    return roundMoney(movements.reduce((sum, movement) => sum + Math.max(0, -Number(movement.bakiyeDegisimi) || 0), 0));
+}
+
+// Payments close the oldest debt first, so what is still open belongs to the newest debts.
+function getOldestOpenDebt(balance, movements) {
+    const debts = movements.filter(movement => Number(movement.bakiyeDegisimi) > 0)
+        .map(movement => ({ movement, time: parseTRDate(movement.tarih).getTime() || 0 })).sort((a, b) => b.time - a.time);
+    let open = roundMoney(balance), oldest = null;
+    for (const { movement } of debts) {
+        if (open <= 0) break;
+        oldest = movement;
+        open = roundMoney(open - Number(movement.bakiyeDegisimi));
+    }
+    return open > 0 ? null : oldest;
+}
+
+function normalizeDebtFollowUp(cari) {
+    const promise = cari.odemeSozu;
+    if (promise !== undefined) {
+        const amount = roundMoney(promise?.tutar), day = financeDay(promise?.tarih);
+        if (day === null || !(amount > 0)) delete cari.odemeSozu;
+        else cari.odemeSozu = { tarih: plainText(promise.tarih), tutar: amount, not: plainText(promise.not).slice(0, 200), odenenBasi: Math.max(0, roundMoney(promise.odenenBasi)), kayit: plainText(promise.kayit) };
+    }
+    if (cari.sonHatirlatma !== undefined && financeDay(cari.sonHatirlatma) === null) delete cari.sonHatirlatma;
+}
+
+function getDebtRows(database = db, now = new Date()) {
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
+    const byCari = getBalanceMovementsByCari(database);
+    return (database.cariler || []).filter(cari => roundMoney(cari.bakiye) > 0).map(cari => {
+        const balance = roundMoney(cari.bakiye), movements = byCari.get(String(cari.id)) || [], oldest = getOldestOpenDebt(balance, movements);
+        const since = oldest ? financeDay(oldest.tarih) : null, days = since === null ? null : Math.max(0, today - since);
+        let promise = null;
+        if (cari.odemeSozu) {
+            const left = roundMoney(Math.min(balance, cari.odemeSozu.tutar - (getPaidTotal(movements) - cari.odemeSozu.odenenBasi)));
+            if (left > 0) promise = { ...cari.odemeSozu, left, daysLeft: financeDay(cari.odemeSozu.tarih) - today };
+        }
+        const reminded = financeDay(cari.sonHatirlatma), rested = reminded === null || today - reminded >= DEBT_REMINDER_REST_DAYS;
+        const limit = Number(cari.vadeGun) > 0 ? Number(cari.vadeGun) : DEBT_OLD_DAYS;
+        const state = promise ? (promise.daysLeft < 0 ? 'late' : promise.daysLeft === 0 ? 'today' : 'promised') : days !== null && days > limit && rested ? 'old' : 'normal';
+        // A debt carried over from before the program is older than the day it was written down.
+        return { cari, balance, days, atLeast: /^eski alacak/i.test(String(oldest?.tip || '')), promise, state };
+    }).sort((a, b) => DEBT_STATES.indexOf(a.state) - DEBT_STATES.indexOf(b.state) || b.balance - a.balance);
+}
+
+function getDebtAgeText({ days, atLeast }) {
+    if (days === null) return 'Tarihi belli değil';
+    if (atLeast) return days === 0 ? 'Eski borç' : `En az ${days} gün`;
+    return days === 0 ? 'Bugün' : `${days} gün`;
+}
+
+function getDebtPromiseText({ promise }) {
+    if (!promise) return '';
+    const when = promise.daysLeft < 0 ? `sözü ${-promise.daysLeft} gün geçti` : promise.daysLeft === 0 ? 'bugün ödeyecek' : promise.daysLeft === 1 ? 'yarın ödeyecek' : `${promise.daysLeft} gün sonra ödeyecek`;
+    return when.charAt(0).toLocaleUpperCase('tr-TR') + when.slice(1);
+}
+
+function getDebtAttention(all = getDebtRows()) {
+    const rows = all.filter(row => ['late', 'today', 'old'].includes(row.state));
+    const text = row => `${row.cari.adi} ${row.state === 'late' ? 'sözü geçti' : row.state === 'today' ? 'bugün ödeyecek' : `${row.days} gündür bekliyor`}`;
+    const count = state => rows.filter(row => row.state === state).length;
+    const parts = [[count('late'), 'sözü geçti'], [count('today'), 'bugün ödeyecek'], [count('old'), 'uzun süredir bekliyor']].filter(([value]) => value);
+    return { count: rows.length, detail: rows.length === 1 ? text(rows[0]) : parts.map(([value, label]) => `${value} ${label}`).join(' · ') };
+}
+
+function renderDebts() {
+    const body = document.getElementById('debts-tbody');
+    if (!body) return;
+    const all = getDebtRows(), sum = rows => formatCurrency(roundMoney(rows.reduce((total, row) => total + row.balance, 0)));
+    const attention = getDebtAttention(all), old = all.filter(row => row.days > DEBT_OLD_DAYS), promised = all.filter(row => row.promise);
+    document.getElementById('debts-summary').innerHTML =
+        financeSummaryCard('Toplam alacağınız', sum(all), `${all.length} müşteri`) +
+        financeSummaryCard('Bugün aranacaklar', String(attention.count), attention.detail || 'Aranacak kimse yok') +
+        financeSummaryCard(`${DEBT_OLD_DAYS} günden eski`, sum(old), `${old.length} müşteri`) +
+        financeSummaryCard('Ödeme sözü verilen', formatCurrency(roundMoney(promised.reduce((total, row) => total + row.promise.left, 0))), `${promised.length} müşteri`);
+    const query = normalizeSearchText(document.getElementById('debts-search').value);
+    const rows = all.filter(row => !query || normalizeSearchText(`${row.cari.adi} ${row.cari.kodu || ''} ${row.cari.yetkili || ''}`).includes(query));
+    const badge = { late: 'overdue', today: 'today', old: 'review', promised: 'success' };
+    body.innerHTML = rows.map(row => {
+        const { cari, promise } = row, id = escapeJSStringForAttr(cari.id), phone = cari.tel && cari.tel !== '-' ? cari.tel : '', retail = cari.systemRole === 'retail';
+        return `<tr><td><strong>${escapeHTML(cari.adi)}</strong>${phone ? `<small>${escapeHTML(phone)}</small>` : retail ? '' : `<button type="button" class="debt-phone" onclick="editCari(${id})">Telefon ekle</button>`}</td>
+            <td class="number-cell"><strong>${escapeHTML(formatCurrency(row.balance))}</strong></td>
+            <td><span class="finance-status ${row.state === 'old' ? 'review' : ''}">${escapeHTML(getDebtAgeText(row))}</span>${cari.sonHatirlatma ? `<small>Son hatırlatma: ${escapeHTML(cari.sonHatirlatma)}</small>` : ''}</td>
+            <td>${promise ? `<span class="finance-status ${badge[row.state]}">${escapeHTML(getDebtPromiseText(row))}</span><small>${escapeHTML(promise.tarih)} · ${escapeHTML(formatCurrency(promise.left))}${promise.not ? ` · ${escapeHTML(promise.not)}` : ''}</small>` : '—'}</td>
+            <td><div class="finance-row-actions">${retail ? '' : `<button type="button" class="btn btn-primary" onclick="openDebtReminder(${id})">Hatırlat</button>
+                <button type="button" class="btn btn-outline" onclick="openDebtPromise(${id})">Söz verdi</button>`}
+                <button type="button" class="btn btn-outline" onclick="openIslemModal(${id}, ${escapeJSStringForAttr(cari.adi)})">Ödedi</button>
+                <button type="button" class="btn btn-outline" onclick="openCariDetay(${id})">Hesabı</button></div></td></tr>`;
+    }).join('') || `<tr><td colspan="5" class="finance-empty"><strong>${all.length ? 'Aramanıza uyan borçlu yok.' : 'Kimsenin size borcu yok.'}</strong></td></tr>`;
+}
+
+window.filterDebts = () => renderDebts();
+
+window.openDebts = function() {
+    document.getElementById('debts-search').value = '';
+    navigateTo('collections');
+};
+
+function refreshDebts() {
+    renderDebts();
+    renderDashboard();
+}
+
+function findDebtCari(id) {
+    return getDBArray('cariler').find(cari => String(cari.id) === String(id));
+}
+
+window.openDebtPromise = function(id) {
+    const row = getDebtRows().find(item => String(item.cari.id) === String(id));
+    if (!row) return alert('Bu müşterinin size borcu görünmüyor.');
+    const set = (field, value) => { document.getElementById(`debt-promise-${field}`).value = value; };
+    set('cari', row.cari.id);
+    set('date', row.promise ? toDateInputValue(parseTRDate(row.promise.tarih)) : '');
+    set('amount', row.promise ? formatMoneyInput(row.promise.left) : '');
+    set('note', row.promise?.not || '');
+    document.getElementById('debt-promise-title').textContent = `${row.cari.adi} ne zaman ödeyecek?`;
+    document.getElementById('debt-promise-balance').textContent = `Borcu ${formatCurrency(row.balance)}`;
+    document.getElementById('debt-promise-clear').hidden = !row.promise;
+    openModal('modal-debt-promise');
+};
+
+// Returns an explanation when the promise cannot be saved. The date is GG.AA.YYYY.
+function setDebtPromise(cari, { date, amount, note }) {
+    const balance = roundMoney(cari.bakiye), day = financeDay(date), now = new Date();
+    if (!(balance > 0)) return `${cari.adi} hesabında bize borç görünmüyor.`;
+    if (day === null) return 'Ödeyeceği günü seçin.';
+    if (day < Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000) return 'Ödeyeceği gün bugünden önce olamaz.';
+    const tutar = amount === null ? balance : roundMoney(amount);
+    if (!(tutar > 0)) return 'Tutar sıfırdan büyük olmalıdır.';
+    if (tutar > balance) return `Söz verilen tutar borçtan fazla. Borcu ${formatCurrency(balance)}.`;
+    cari.odemeSozu = { tarih: date, tutar, not: plainText(note).slice(0, 200), odenenBasi: getPaidTotal(getBalanceMovementsByCari().get(String(cari.id)) || []), kayit: formatTRDate() };
+    addAuditLog('Güncellendi', 'Cari', cari.id, `${cari.adi} / Ödeme sözü ${date} / ${formatCurrency(tutar)}`);
+    return '';
+}
+
+window.saveDebtPromise = function() {
+    const value = field => document.getElementById(`debt-promise-${field}`).value, cari = findDebtCari(value('cari'));
+    if (!cari) return alert('Müşteri bulunamadı.');
+    const typed = plainText(value('amount'));
+    const problem = setDebtPromise(cari, { date: value('date') ? toTRDateFromInput(value('date')) : '', amount: typed ? parseTRAmount(typed) : null, note: value('note') });
+    if (problem) return alert(problem);
+    saveDB();
+    closeModal('modal-debt-promise');
+    refreshDebts();
+    showToast({ type: 'success', title: 'Söz kaydedildi', message: `${cari.adi} · ${cari.odemeSozu.tarih}. Günü gelince Ana Sayfa hatırlatır.` });
+};
+
+window.clearDebtPromise = function() {
+    const cari = findDebtCari(document.getElementById('debt-promise-cari').value);
+    if (!cari) return;
+    delete cari.odemeSozu;
+    addAuditLog('Güncellendi', 'Cari', cari.id, `${cari.adi} / Ödeme sözü kaldırıldı`);
+    saveDB();
+    closeModal('modal-debt-promise');
+    refreshDebts();
+};
+
+// The account statement speaks for itself: movements, what is left and the bank details. No message is written for the user.
+window.openDebtReminder = function(id) {
+    const cari = findDebtCari(id);
+    if (!cari) return alert('Müşteri bulunamadı.');
+    printAccountStatement(cari.id, { reminder: true });
+};
+
+function markDebtReminded(id) {
+    const cari = findDebtCari(id);
+    if (!cari) return;
+    cari.sonHatirlatma = formatTRDate();
+    saveDB();
+    refreshDebts();
 }
 
 // ===== src/61-aylik-calisma.js =====
@@ -13871,6 +14049,8 @@ const INBOX_FIELDS = Object.freeze({
     tahsilat: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'isEmri', 'oncekiBakiye'],
     odeme: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'oncekiBakiye'],
     eski_borc: ['cari', 'yon', 'tutar', 'tarih', 'aciklama', 'oncekiBakiye'],
+    odeme_sozu: ['cari', 'tarih', 'tutar', 'not'],
+    telefon: ['cari', 'telefon'],
     gider: ['kategori', 'tutar', 'kdvTipi', 'kdv', 'hesap', 'tarih', 'belgeNo', 'aciklama', 'cari']
 });
 
@@ -14101,6 +14281,19 @@ const INBOX_ACTIONS = Object.freeze({
         addAuditLog('Oluşturuldu', 'Cari İşlem', movement.id, `${cari.adi} / ${tip} / ${formatCurrency(tutar)}`);
         return { title: `${cari.adi} · ${owedToUs ? 'Bize eski borcu' : 'Bizim eski borcumuz'} ${formatCurrency(tutar)}`,
             details: [`Kasa ve banka değişmez${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`] };
+    },
+    // Nothing is paid yet: only the day the customer named is kept, for the reminder.
+    odeme_sozu(input) {
+        const cari = inboxCari(input.cari), problem = setDebtPromise(cari, { date: input.tarih, amount: input.tutar === undefined ? null : inboxAmount(input.tutar, 'Tutar'), note: input.not });
+        if (problem) throw new Error(problem);
+        return { title: `${cari.adi} · ${cari.odemeSozu.tarih} günü ödeyecek`, details: [`Söz verdiği tutar ${formatCurrency(cari.odemeSozu.tutar)}`, `Hesabı değişmez: ${inboxBalanceText(cari.bakiye)}`] };
+    },
+    telefon(input) {
+        const cari = inboxCari(input.cari), tel = plainText(input.telefon), old = cari.tel && cari.tel !== '-' ? cari.tel : '';
+        if (!/^[\d\s()+-]+$/.test(tel) || !/^\d{10,13}$/.test(tel.replace(/\D/g, ''))) throw new Error('Telefon numarası geçersiz.');
+        cari.tel = tel;
+        addAuditLog('Güncellendi', 'Cari', cari.id, `${cari.adi} / Telefon`);
+        return { title: `${cari.adi} · Telefon ${tel}`, details: old && old !== tel ? [`Dikkat: kayıtlı numara ${old} idi`] : ['Telefonu yoktu'], ...(old && old !== tel ? { ask: true } : {}) };
     },
     gider(input) {
         const kategori = plainText(input.kategori), aciklama = plainText(input.aciklama).slice(0, 300), date = inboxDate(input.tarih), account = inboxAccount(input.hesap);
@@ -17546,6 +17739,7 @@ function renderDashboard() {
         const urgentOrders = getUrgentOrders();
         const urgentOrderCount = urgentOrders.late.length + urgentOrders.today.length;
         const fixedDue = getFixedExpensesDue();
+        const debtAttention = getDebtAttention();
         const dashboardAlertMap = [
             ['dash-order-due-count', urgentOrderCount],
             ['dash-order-due-detail', [[urgentOrders.late.length, 'gecikti'], [urgentOrders.today.length, 'bugün yetişecek']].filter(([count]) => count).map(([count, label]) => `${count} ${label}`).join(' · ')],
@@ -17557,6 +17751,8 @@ function renderDashboard() {
             ['dash-due-week-amount', isStatsVisible ? formatCurrency(sumRecordsAmount(dueAlerts.week)) : '***'],
             ['dash-fixed-count', fixedDue.length],
             ['dash-fixed-detail', fixedDue.map(row => `${row.item.ad} ${row.state === 'late' ? 'günü geçti' : row.daysLeft === 0 ? 'bugün' : `${row.daysLeft} gün kaldı`}`).slice(0, 3).join(' · ') + (fixedDue.length > 3 ? ' …' : '')],
+            ['dash-debt-count', debtAttention.count],
+            ['dash-debt-detail', debtAttention.detail],
             ['dash-critical-stock-count', criticalStocks.length],
             ['dash-critical-stock-detail', getCriticalStockSummaryText(criticalStocks)]
         ];
@@ -17570,6 +17766,7 @@ function renderDashboard() {
             ['dashboard-alert-overdue', dueAlerts.overdue.length],
             ['dashboard-alert-today', dueAlerts.today.length],
             ['dashboard-alert-week', dueAlerts.week.length],
+            ['dashboard-alert-debts', debtAttention.count],
             ['dashboard-alert-fixed', fixedDue.length],
             ['dashboard-alert-stock', criticalStocks.length]
         ];
@@ -18003,7 +18200,7 @@ window.switchView = function(target) {
                     case 'cheques': renderCekSenetler(); break;
                     case 'invoices': renderInvoices(); break;
                     case 'quicksales': renderQuickSales(); break;
-                    case 'collections': renderCollections(); break;
+                    case 'collections': renderDebts(); renderCollections(); break;
                     case 'accountcheck': renderAccountChecks(); break;
                     case 'worktime': renderWorkTime(); break;
                     case 'monthprofit': renderMonthProfit(); break;

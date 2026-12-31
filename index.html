@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>AK LAZER ERP - Lazer Kesim Yönetim Sistemi</title>
-    <link rel="stylesheet" href="style.css?v=1.24.0">
-    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.24.0">
-    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.24.0"></script>
-    <script src="app.js?v=1.24.0" defer></script>
+    <link rel="stylesheet" href="style.css?v=1.25.0">
+    <link rel="stylesheet" href="node_modules/@fortawesome/fontawesome-free/css/all.min.css?v=1.25.0">
+    <script src="node_modules/chart.js/dist/chart.umd.min.js?v=1.25.0"></script>
+    <script src="app.js?v=1.25.0" defer></script>
 </head>
 <body>
     <button type="button" class="workspace-menu-backdrop" aria-label="Menüyü kapat" onclick="toggleWorkspaceMenu(false)" hidden></button>
@@ -77,7 +77,7 @@
                                 <i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span>Faturalar</span>
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="collections" onclick="location.hash='collections'">
-                                <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i><span>Tahsilat Takibi</span>
+                                <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i><span>Alacak Takibi</span>
                             </button></li>
                             <li><button type="button" class="nav-item" data-target="cashbank" onclick="location.hash='cashbank'">
                                 <i class="fa-solid fa-building-columns" aria-hidden="true"></i><span>Kasa / Banka</span>
@@ -131,7 +131,7 @@
             </nav>
             <div class="sidebar-version" aria-label="Uygulama sürümü">
                 <span class="sidebar-version-label"><i class="fa-solid fa-desktop" aria-hidden="true"></i> AK LAZER ERP</span>
-                <strong id="app-version">v1.24.0</strong>
+                <strong id="app-version">v1.25.0</strong>
             </div>
         </aside>
 
@@ -311,6 +311,15 @@
                                         <span>Kritik Stok</span>
                                         <strong id="dash-critical-stock-count">0</strong>
                                         <small id="dash-critical-stock-detail">Kritik stok yok</small>
+                                    </div>
+                                    <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" id="dashboard-alert-debts" class="dashboard-alert-card overdue" onclick="openDebts()" hidden>
+                                    <div class="dashboard-alert-icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+                                    <div>
+                                        <span>Aranacak Borçlular</span>
+                                        <strong id="dash-debt-count">0</strong>
+                                        <small id="dash-debt-detail"></small>
                                     </div>
                                     <i class="fa-solid fa-chevron-right dashboard-alert-chevron" aria-hidden="true"></i>
                                 </button>
@@ -751,6 +760,15 @@
                 </div>
 
                 <div id="view-collections" class="view">
+                    <div id="debts-summary" class="finance-summary-grid" aria-label="Alacak özeti"></div>
+                    <div class="finance-panel debts-panel">
+                        <div class="finance-filters"><label>Müşteri ara<input id="debts-search" class="form-control" type="search" placeholder="Firma adı veya cari kodu" oninput="filterDebts()"></label></div>
+                        <div class="finance-table-scroll" tabindex="0" aria-label="Size borcu olanlar">
+                            <table class="data-table finance-table"><thead><tr><th scope="col">Müşteri</th><th scope="col" class="numeric-column">Borcu</th><th scope="col">Bekleme</th><th scope="col">Ödeme sözü</th><th scope="col">İşlem</th></tr></thead><tbody id="debts-tbody"></tbody></table>
+                        </div>
+                        <p class="finance-note">Ödemeler en eski borçtan düşülür. "En az" yazanlar programdan önceki borçlardır; asıl tarihleri daha eskidir.</p>
+                    </div>
+                    <h3 class="debts-invoices-title">Faturaların vadesi</h3>
                     <div id="collections-summary" class="finance-summary-grid" aria-label="Açık fatura özeti"></div>
                     <div class="finance-panel">
                         <div class="finance-filters">
@@ -2599,13 +2617,17 @@
         </div>
     </div>
 
-    <div id="modal-collection-reminder" class="modal-overlay">
-        <div class="modal-content glass-panel" style="max-width:640px;">
-            <div class="flex-between mb-4"><h3>Tahsilat Hatırlatması</h3><button type="button" class="btn-close" onclick="closeModal('modal-collection-reminder')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-            <p class="finance-note">Metni kontrol edip kopyalayabilirsiniz. Otomatik mesaj gönderilmez.</p>
-            <label for="collection-reminder-text">Müşteriye gönderilecek metin</label>
-            <textarea id="collection-reminder-text" class="form-control" rows="9"></textarea>
-            <div class="modal-actions"><button type="button" class="btn btn-outline" onclick="closeModal('modal-collection-reminder')">Kapat</button><button type="button" class="btn btn-primary" onclick="copyCollectionReminder()"><i class="fa-solid fa-copy" aria-hidden="true"></i> Metni Kopyala</button></div>
+    <div id="modal-debt-promise" class="modal-overlay">
+        <div class="modal-content glass-panel" style="max-width:560px;">
+            <div class="flex-between mb-4"><h3 id="debt-promise-title">Ne zaman ödeyecek?</h3><button type="button" class="btn-close" onclick="requestCloseModal('modal-debt-promise')" aria-label="Pencereyi kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <input type="hidden" id="debt-promise-cari">
+            <p class="finance-note" id="debt-promise-balance"></p>
+            <div class="form-row">
+                <div class="form-group"><label for="debt-promise-date">Ödeyeceği gün *</label><input type="date" id="debt-promise-date" class="form-control"></div>
+                <div class="form-group"><label for="debt-promise-amount">Tutar (₺)</label><input type="text" id="debt-promise-amount" class="form-control" inputmode="decimal" placeholder="Boşsa borcun tamamı"></div>
+            </div>
+            <div class="form-group"><label for="debt-promise-note">Not</label><input type="text" id="debt-promise-note" class="form-control" maxlength="200" placeholder="Örn: Maaştan sonra verecek"></div>
+            <div class="modal-actions"><button type="button" class="btn btn-outline" id="debt-promise-clear" onclick="clearDebtPromise()">Sözü Kaldır</button><button type="button" class="btn btn-outline" onclick="requestCloseModal('modal-debt-promise')">Vazgeç</button><button type="button" class="btn btn-primary" onclick="saveDebtPromise()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydet</button></div>
         </div>
     </div>
 
@@ -2945,7 +2967,7 @@
                         <div class="update-status-card" id="update-status-card" data-state="idle" aria-live="polite">
                             <span class="update-status-icon" id="update-status-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span>
                             <div class="update-status-copy">
-                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.24.0</strong><span id="update-latest-version" hidden></span></span>
+                                <span class="update-version-line">Yüklü sürüm <strong id="update-current-version">v1.25.0</strong><span id="update-latest-version" hidden></span></span>
                                 <strong id="update-status-title">Sürüm kontrolü hazır</strong>
                                 <small id="update-status-copy">Kontrol başlatıldığında yalnızca AK LAZER ERP'nin GitHub sayfasına bağlanılır.</small>
                             </div>
