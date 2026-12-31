@@ -120,6 +120,21 @@ const { JSDOM } = require('jsdom');
     w.collapseInbox(true); assert.equal($('inbox-panel').hidden, true); assert.match(text('inbox-pill'), /1 yeni kayıt bekliyor/); put(packet([pay({ tutar: 200 })])); await w.checkInbox(); assert.equal($('inbox-panel').hidden, false, 'A new record opens the card again');
     closeOk = false; await w.applyInboxItem(); assert.equal(db().cariler.length, 4); await w.checkInbox(); closeOk = true; await w.checkInbox(); assert.equal(db().cariler.length, 4, 'A file that stayed behind is not applied again'); assert.match(text('inbox-entries'), /200,00/);
 
+    console.log('Automatic mode: right records are saved unasked, doubtful ones still wait');
+    await reset(); const idle = () => w.eval('inboxLastInput=0');
+    assert.equal(db().ayarlar.gelenKayitSormadan === true, false, 'Off until the user turns it on'); w.eval('db.ayarlar.gelenKayitSormadan=true');
+    name = put(packet([pay({ tutar: 400 })])); d.dispatchEvent(new w.Event('keydown', { bubbles: true })); w.eval('inboxLastInput=Date.now()');
+    await w.checkInbox(); assert.equal(disk.length, 0, 'It waits while the user is typing'); assert.equal($('inbox-panel').hidden, true); idle();
+    await w.checkInbox(); assert.deepEqual([db().cariler[0].bakiye, db().islemler.length, closed.at(-1)[1]], [2000, 1, 'islendi']); assert.match($('toast-region').textContent, /Kayıt işlendi/); assert.equal(backups.length > 0, true);
+    name = put(packet([pay({ tutar: 2500 })])); put(packet([{ tip: 'cari', ad: 'Sırada Bekleyen' }])); await w.checkInbox(); await w.checkInbox();
+    assert.equal(db().islemler.length, 1); assert.equal($('inbox-panel').hidden, false); assert.match(text('inbox-entries'), /borcundan ₺500,00 fazla/); assert.equal(db().cariler.length, 3, 'Later records keep their turn');
+    await w.applyInboxItem(); assert.equal(db().cariler[0].bakiye, -500); await w.checkInbox(); assert.equal(db().cariler.length, 4);
+    put(packet([pay({ cari: 'Yok' })])); await w.checkInbox(); assert.match(text('inbox-title'), /işlenemez/); await w.rejectInboxItem();
+    saveOk = false; put(packet([{ tip: 'cari', ad: 'Yazılamayan' }])); await w.checkInbox(); assert.match(alerts.pop(), /hiçbir şey değişmedi/); await w.checkInbox(); assert.equal(alerts.length, 0, 'It is not tried again and again'); assert.equal($('inbox-panel').hidden, false); saveOk = true; await w.applyInboxItem(); assert.equal(db().cariler.length, 5);
+    w.eval("quickSaleSaving=true"); put(packet([{ tip: 'cari', ad: 'Meşgulken' }])); await w.checkInbox(); assert.equal(db().cariler.length, 5); w.eval("quickSaleSaving=false"); await w.checkInbox(); assert.equal(db().cariler.length, 6);
+    assert.match(reason({ ...packet([pay({ tutar: 1 })]), gelenKayitSormadan: true }), /tanınmıyor/); assert.equal(w.buildAccountCheckReport().findings.length, 0);
+    for (const wanted of [false, true]) { w.openAyarlarModal(); assert.equal($('input-ayar-gelen-kayit').checked, !wanted); $('input-ayar-gelen-kayit').checked = wanted; w.setInboxAutomatic(wanted); await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(JSON.parse(disk.at(-1)).ayarlar.gelenKayitSormadan, wanted); w.saveAyarlar(); assert.equal(db().ayarlar.gelenKayitSormadan, wanted, 'The settings page turns it on and off'); }
+
     console.log('Inbox: approval, untouched forms, one-time saving, reasons, rollback and backup checks passed.');
     w.close();
 })().catch(error => { console.error(error); process.exit(1); });

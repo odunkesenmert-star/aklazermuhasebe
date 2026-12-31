@@ -7876,3 +7876,6 @@ small { font-size: max(12px, .83em); }
 @media print {
     .inbox-panel, .inbox-pill { display: none !important; }
 }
+
+.settings-inbox { display: grid; gap: 6px; margin: 16px 0; }
+.settings-inbox label { display: inline-flex; align-items: center; gap: 8px; }

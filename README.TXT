@@ -477,3 +477,8 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 
 1.23.1 — Gelen kayıtlara eski borç
 - Programdan önce kalan borçlar da (müşterinin bize, bizim tedarikçiye) program açıkken kartla kaydedilir. Yalnızca cari hesabı değişir; kasa ve banka değişmez.
+
+1.24.0 — Gelen kayıtlar sormadan işlenir
+- Ayarlar sayfasında Veri Yedekleme bölümündeki "Doğru olanları bana sormadan işle" seçilirse gelen kayıtlar kendiliğinden yazılır. İlk kurulumda kapalıdır.
+- Hatalı kayıtlar, borçtan fazla ödemeler ve yazılamayan kayıtlar yine kartla sorulur. Her kayıttan önce yedek alınır, işlenen kayıt ekranda haber verilir.
+- Ekranda yazı yazılırken veya başka bir kayıt sürerken bekler.

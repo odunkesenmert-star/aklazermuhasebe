@@ -1518,6 +1518,7 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     normalized.ayarlar.karlilik.malzemeKarOrani = Math.min(1000, Math.max(0, roundMoney(normalized.ayarlar.karlilik.malzemeKarOrani)));
     normalized.ayarlar.belge = getDocumentSettings(normalized.ayarlar);
     if (normalized.ayarlar.hazirKalemler !== undefined) normalized.ayarlar.hazirKalemler = Array.isArray(normalized.ayarlar.hazirKalemler) ? normalizeReadyItems(normalized.ayarlar.hazirKalemler) : undefined;
+    normalized.ayarlar.gelenKayitSormadan = normalized.ayarlar.gelenKayitSormadan === true;
     if (normalized.ayarlar.gizliKalemler !== undefined) normalized.ayarlar.gizliKalemler = Array.isArray(normalized.ayarlar.gizliKalemler) ? normalized.ayarlar.gizliKalemler.filter(key => typeof key === 'string').slice(-500) : [];
     initializeInvoiceDocuments(normalized);
     syncInvoicePaymentStates(normalized);
@@ -13875,6 +13876,14 @@ const INBOX_FIELDS = Object.freeze({
 
 const INBOX_LINE_FIELDS = Object.freeze(['ad', 'not', 'miktar', 'birim', 'fiyat', 'parcalar', 'raporlar']);
 
+// Saving holds the screen for a moment; without a pause in typing a letter could be lost.
+const INBOX_QUIET_MS = 3000;
+
+let inboxLastInput = 0;
+
+// Files that are shown on the card even in automatic mode, because saving them has failed once.
+const inboxHeldFiles = new Set();
+
 let inboxItems = [];
 
 let inboxCollapsed = false;
@@ -14021,9 +14030,11 @@ function inboxMoney(input, incoming) {
     const cash = addCashMovement(account.id, { tip: incoming ? 'giris' : 'cikis', tutar, tarih, aciklama: `${cari.adi} - ${tip}`, kaynak: 'cari-islem', refId: movement.id });
     if (!cash) throw new Error('Kasa/banka hareketi oluşturulamadı.');
     movement.kasaHareketId = cash.id;
+    const excess = roundMoney(incoming ? -cari.bakiye : cari.bakiye);
+    const warning = excess > 0 ? `Dikkat: ${incoming ? 'ödeme, müşterinin borcundan' : 'ödeme, bizim borcumuzdan'} ${formatCurrency(Math.min(excess, tutar))} fazla` : '';
     addAuditLog('Oluşturuldu', 'Cari İşlem', movement.id, `${cari.adi} / ${tip} / ${formatCurrency(tutar)}`);
     return { title: `${cari.adi} · ${incoming ? 'Tahsilat' : 'Ödeme'} ${formatCurrency(tutar)}`,
-        details: [`${account.ad} hesabına ${incoming ? 'girer' : 'çıkış yazılır'}${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`] };
+        details: [`${account.ad} hesabına ${incoming ? 'girer' : 'çıkış yazılır'}${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`, ...(warning ? [warning] : [])], ...(warning ? { ask: true } : {}) };
 }
 
 const INBOX_ACTIONS = Object.freeze({
@@ -14170,8 +14181,13 @@ function getInboxSignature(item) {
     return JSON.stringify([item?.name, item?.data, item?.entries, item?.error]);
 }
 
+// The setting is only changed on the settings page; a record file can never turn it on.
+function isInboxAutomatic(item) {
+    return db.ayarlar?.gelenKayitSormadan === true && !item.error && !item.entries.some(entry => entry.ask) && !inboxHeldFiles.has(item.name);
+}
+
 function renderInbox() {
-    const panel = document.getElementById('inbox-panel'), pill = document.getElementById('inbox-pill'), item = inboxItems[0];
+    const panel = document.getElementById('inbox-panel'), pill = document.getElementById('inbox-pill'), item = inboxItems[0] && !isInboxAutomatic(inboxItems[0]) ? inboxItems[0] : null;
     if (!panel || !pill) return;
     panel.hidden = !item || inboxCollapsed;
     pill.hidden = !item || !inboxCollapsed;
@@ -14218,10 +14234,17 @@ async function checkInbox() {
     inboxLastSeen = seen;
     if (inboxBusy) return;
     const fresh = items.some(item => !inboxItems.some(shown => shown.name === item.name));
-    if (items.map(getInboxSignature).join() === inboxItems.map(getInboxSignature).join()) return;
-    inboxItems = items;
-    if (fresh) inboxCollapsed = false;
+    if (items.map(getInboxSignature).join() !== inboxItems.map(getInboxSignature).join()) {
+        inboxItems = items;
+        if (fresh) inboxCollapsed = false;
+    }
     renderInbox();
+    // Always in the order they came: a record that needs an answer keeps the later ones waiting.
+    if (inboxItems.length && isInboxAutomatic(inboxItems[0]) && Date.now() - inboxLastInput >= INBOX_QUIET_MS && !isInboxBlocked()) await saveInboxItem(true);
+}
+
+function isInboxBlocked() {
+    return quickSaleSaving || sheetCutSaving || !!activeConfirmation || startupPersistenceBlocked;
 }
 
 window.collapseInbox = function(collapsed) {
@@ -14229,15 +14252,17 @@ window.collapseInbox = function(collapsed) {
     renderInbox();
 };
 
-window.applyInboxItem = async function() {
+window.applyInboxItem = () => saveInboxItem(false);
+
+async function saveInboxItem(automatic) {
     const shown = inboxItems[0];
     if (!shown || shown.error || inboxBusy) return;
-    if (quickSaleSaving || sheetCutSaving || activeConfirmation || startupPersistenceBlocked) return alert('Önce ekrandaki soruyu veya süren kaydı bitirin, sonra İşle deyin.');
+    if (isInboxBlocked()) return alert('Önce ekrandaki soruyu veya süren kaydı bitirin, sonra İşle deyin.');
     const prepared = prepareInboxPacket(shown.packet), current = { ...shown, entries: prepared.entries || [], error: prepared.error || '' };
     if (getInboxSignature(current) !== getInboxSignature(shown)) {
         inboxItems[0] = current;
         renderInbox();
-        return alert('Kayıtlar bu arada değişti. Karttaki son hâline bakıp yeniden karar verin.');
+        return automatic ? undefined : alert('Kayıtlar bu arada değişti. Karttaki son hâline bakıp yeniden karar verin.');
     }
     // Nothing may change between the copy and the save; the screen is held as in a quick sale, forms keep their content.
     inboxBusy = quickSaleSaving = true;
@@ -14258,6 +14283,7 @@ window.applyInboxItem = async function() {
     }
     if (!result.success) {
         inboxBusy = false;
+        inboxHeldFiles.add(shown.name);
         renderInbox();
         return alert(`Kayıt işlenemedi, hiçbir şey değişmedi: ${result.error}`);
     }
@@ -14268,8 +14294,8 @@ window.applyInboxItem = async function() {
     await closeInboxFile(shown.name, 'islendi');
     inboxBusy = false;
     renderInbox();
-    showToast({ type: 'success', title: 'Kayıt işlendi', message: shown.entries.map(entry => entry.title).join('\n') });
-};
+    showToast({ type: 'success', title: 'Kayıt işlendi', message: shown.entries.map(entry => entry.title).join('\n'), duration: automatic ? 12000 : undefined });
+}
 
 window.rejectInboxItem = async function() {
     const shown = inboxItems[0];
@@ -14284,10 +14310,19 @@ window.rejectInboxItem = async function() {
     showToast({ type: 'info', title: 'Kayıt reddedildi', message: 'Hiçbir şey değişmedi.' });
 };
 
+// Saved at once: this settings page has no save button.
+window.setInboxAutomatic = function(enabled) {
+    db.ayarlar.gelenKayitSormadan = enabled === true;
+    addAuditLog('Güncellendi', 'Ayar', 'gelen-kayit', enabled ? 'Gelen kayıtlar sormadan işlensin' : 'Gelen kayıtlar sorulsun');
+    saveDB();
+    showToast({ type: 'success', title: 'Ayar kaydedildi', message: enabled ? 'Doğru kayıtlar bundan sonra sormadan işlenir.' : 'Gelen kayıtlar bundan sonra size sorulur.' });
+};
+
 function startInboxWatch() {
     if (!window.electronAPI?.readInbox) return;
     // Pressing a button of the card must not take the cursor out of the field that is being filled.
     ['inbox-panel', 'inbox-pill'].forEach(id => document.getElementById(id)?.addEventListener('mousedown', event => event.preventDefault()));
+    ['keydown', 'pointerdown', 'input'].forEach(type => document.addEventListener(type, () => { inboxLastInput = Date.now(); }, true));
     checkInbox();
     setInterval(checkInbox, INBOX_POLL_MS);
 }
@@ -17117,6 +17152,8 @@ window.openAyarlarModal = function() {
     const profitability = getProfitabilitySettings();
     const machineCostInput = document.getElementById('input-ayar-makine-dakika-maliyeti');
     const laborCostInput = document.getElementById('input-ayar-iscilik-saat-maliyeti');
+    const inboxInput = document.getElementById('input-ayar-gelen-kayit');
+    if (inboxInput) inboxInput.checked = db.ayarlar?.gelenKayitSormadan === true;
     const materialMarginInput = document.getElementById('input-ayar-malzeme-kar');
     if (materialMarginInput) materialMarginInput.value = profitability.malzemeKarOrani;
     if (machineCostInput) machineCostInput.value = profitability.makineDakikaMaliyeti;

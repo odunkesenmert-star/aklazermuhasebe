@@ -369,6 +369,7 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     normalized.ayarlar.karlilik.malzemeKarOrani = Math.min(1000, Math.max(0, roundMoney(normalized.ayarlar.karlilik.malzemeKarOrani)));
     normalized.ayarlar.belge = getDocumentSettings(normalized.ayarlar);
     if (normalized.ayarlar.hazirKalemler !== undefined) normalized.ayarlar.hazirKalemler = Array.isArray(normalized.ayarlar.hazirKalemler) ? normalizeReadyItems(normalized.ayarlar.hazirKalemler) : undefined;
+    normalized.ayarlar.gelenKayitSormadan = normalized.ayarlar.gelenKayitSormadan === true;
     if (normalized.ayarlar.gizliKalemler !== undefined) normalized.ayarlar.gizliKalemler = Array.isArray(normalized.ayarlar.gizliKalemler) ? normalized.ayarlar.gizliKalemler.filter(key => typeof key === 'string').slice(-500) : [];
     initializeInvoiceDocuments(normalized);
     syncInvoicePaymentStates(normalized);

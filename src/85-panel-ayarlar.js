@@ -59,6 +59,8 @@ window.openAyarlarModal = function() {
     const profitability = getProfitabilitySettings();
     const machineCostInput = document.getElementById('input-ayar-makine-dakika-maliyeti');
     const laborCostInput = document.getElementById('input-ayar-iscilik-saat-maliyeti');
+    const inboxInput = document.getElementById('input-ayar-gelen-kayit');
+    if (inboxInput) inboxInput.checked = db.ayarlar?.gelenKayitSormadan === true;
     const materialMarginInput = document.getElementById('input-ayar-malzeme-kar');
     if (materialMarginInput) materialMarginInput.value = profitability.malzemeKarOrani;
     if (machineCostInput) machineCostInput.value = profitability.makineDakikaMaliyeti;

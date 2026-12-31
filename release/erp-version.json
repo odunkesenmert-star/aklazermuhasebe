@@ -1,6 +1,6 @@
 {
-  "version": "1.23.1",
+  "version": "1.24.0",
   "releaseDate": "2026-12-31",
-  "notes": "Program açıkken gelen kayıtlara eski borç ve alacak da eklendi. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Program açıkken gelen doğru kayıtlar istenirse sorulmadan işlenir (Ayarlar > Veri). Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }
