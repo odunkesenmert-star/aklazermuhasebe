@@ -274,6 +274,41 @@ function storeCypnestReport(name) {
     pendingCypnestReports.delete(name);
 }
 
+// Records prepared outside the program wait here as JSON files. They are only read and moved aside, never deleted.
+const INBOX_FILE_NAME = /^[A-Za-z0-9][\w.-]{0,100}\.json$/;
+const INBOX_RESULTS = { islendi: 'Islendi', reddedildi: 'Reddedildi' };
+const MAX_INBOX_BYTES = 1024 * 1024;
+
+function getInboxPath() {
+    return path.join(app.getPath('documents'), 'AkLazerBelgeler', 'Gelen Kayitlar');
+}
+
+function readInboxFiles() {
+    const root = getInboxPath();
+    if (!fs.existsSync(root)) return [];
+    return fs.readdirSync(root, { withFileTypes: true })
+        .filter(entry => entry.isFile() && INBOX_FILE_NAME.test(entry.name)).map(entry => entry.name).sort().slice(0, 20)
+        .map(name => {
+            try {
+                const filePath = path.join(root, name);
+                if (fs.statSync(filePath).size > MAX_INBOX_BYTES) throw new Error('Kayıt dosyası çok büyük.');
+                return { name, data: fs.readFileSync(filePath, 'utf-8') };
+            } catch (error) {
+                return { name, data: '', error: error.message };
+            }
+        });
+}
+
+function closeInboxFile(name, result) {
+    if (typeof name !== 'string' || !INBOX_FILE_NAME.test(name)) throw new Error('Kayıt dosyası adı geçersiz.');
+    if (!Object.hasOwn(INBOX_RESULTS, result)) throw new Error('Kayıt sonucu geçersiz.');
+    const root = getInboxPath(), directory = path.join(root, INBOX_RESULTS[result]), base = `${name.slice(0, -5)}_${localTimeStamp()}`;
+    fs.mkdirSync(directory, { recursive: true });
+    let target = path.join(directory, `${base}.json`);
+    for (let copy = 2; fs.existsSync(target); copy++) target = path.join(directory, `${base}_${copy}.json`);
+    fs.renameSync(path.join(root, name), target);
+}
+
 // The page only sends names and drawings; where they are written is decided here.
 function validateCypnestPlates(files) {
     if (!Array.isArray(files) || !files.length) throw new Error('Yazılacak sac yok.');
@@ -636,6 +671,26 @@ app.whenReady().then(() => {
             return { success: true, path: directory, opened: !openError };
         } catch (error) {
             console.error('CypNest DXF klasörü hatası:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('gelen-kayit-oku', async event => {
+        try {
+            assertTrustedSender(event);
+            return { success: true, files: readInboxFiles() };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('gelen-kayit-kapat', async (event, name, result) => {
+        try {
+            assertTrustedSender(event);
+            closeInboxFile(name, result);
+            return { success: true };
+        } catch (error) {
+            console.error('Gelen kayıt dosyası taşıma hatası:', error);
             return { success: false, error: error.message };
         }
     });

@@ -129,6 +129,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await runStartupStep('güncelleme kontrolü', scheduleAutomaticUpdateCheck);
         await runStartupStep('yedek durumu', refreshBackupStatus);
         await runStartupStep('bekleyen bildirim', showPendingNotice);
+        await runStartupStep('gelen kayıtlar', startInboxWatch);
     } finally {
         if (typeof document !== 'undefined' && document) releaseStartup();
     }

@@ -9099,6 +9099,169 @@ window.openOrderHistory = function(id) {
     openModal('modal-order-history');
 }
 
+function getPendingOrderStock(stockParts) {
+    return stockParts.filter(part => !part.stokDusuldu).map(part => ({ part, usage: getOrderStockUsage(part) })).filter(entry => entry.usage);
+}
+
+// Why an order cannot move to a status; empty when it can. Nothing is changed here.
+function getOrderStatusChangeError(order, newStatus) {
+    const oldStatus = order.durum || 'Beklemede';
+    const allowedTransitions = ORDER_STATUS_TRANSITIONS[oldStatus] || [];
+    if (!allowedTransitions.includes(newStatus)) return `"${getOrderStatusLabel(oldStatus)}" adımından "${getOrderStatusLabel(newStatus)}" adımına geçilemez.`;
+
+    const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
+    const cancellingOrder = newStatus === 'İptal';
+
+    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return 'Bu işin kalan parçaları kayıtlı. Önce Kesim Geçmişi bölümünden kesimi geri alın.';
+    if (cancellingOrder) {
+        const linkedInvoice = getDBArray('faturalar').find(fatura => String(fatura.orderId) === String(order.id));
+        if (linkedInvoice) return `Bu iş emrine ${linkedInvoice.faturaNo || 'bir fatura'} bağlı. İş emrini iptal etmeden önce bağlı faturayı Faturalar bölümünden silin veya iptal edin.`;
+    }
+
+    // Every sheet the order still has to take; all of them are checked before anything is changed.
+    const stockParts = getOrderStockParts(order);
+    const pendingParts = movingToDelivered ? getPendingOrderStock(stockParts) : [];
+    for (const { part, usage } of pendingParts) {
+        const stok = db.stoklar.find(s => s.id == part.stokId);
+        if (stok) {
+            const deductQty = usage.quantity;
+            const deductField = usage.field;
+            if (stok.originCutId && (deductField !== 'miktar' || !Number.isInteger(deductQty))) return 'Kalan parçalar tam adetle kullanılır. Bölmek için Kesim / Kalan Parça işlemini kullanın.';
+            const availableQty = getAvailableStockQuantity(stok, deductField, order.id);
+            const physicalQty = Number(stok[deductField]) || 0;
+            const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
+            const unitLabel = usage.unit;
+            if (deductQty > availableQty) {
+                return `Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`;
+            }
+        }
+    }
+    return '';
+}
+
+// Moves an order to a status with its account and stock effects, without reading a form or saving.
+// Returns the effects, or null after telling the user why the order was left as it was.
+function applyOrderStatusChange(order, newStatus, { reflectToCari = false, tracking = null, date = '' } = {}) {
+    // alert() returns its message box, which must not pass for a list of effects.
+    const refuse = message => { alert(message); return null; };
+    const oldStatus = order.durum || 'Beklemede';
+    const tutar = roundMoney(order.total);
+    const isInternalOrder = order.customerId === 'internal';
+    const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
+    const cancellingOrder = newStatus === 'İptal';
+    const stockParts = getOrderStockParts(order);
+    const pendingParts = movingToDelivered ? getPendingOrderStock(stockParts) : [];
+    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return refuse('Önce Kesim Geçmişi bölümünden kesimi geri alın.');
+    const deductions = [];
+    for (const { part, usage } of pendingParts) {
+        const stok = db.stoklar.find(s => String(s.id) === String(part.stokId));
+        try { deductions.push({ part, stok, usage, secondary: validateStockUsage(stok, usage.field, usage.quantity, order.id) }); }
+        catch(error){return refuse(error.message);}
+    }
+    if(cancellingOrder&&stockParts.some(part=>part.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(part.stokId))))return refuse('Stok kaydı eksik; iptal işlemi uygulanmadı.');
+    let cariYansitilacak = null;
+    if (movingToDelivered && !order.bakiyeCariyeYansitildi && reflectToCari && !isInternalOrder) {
+        cariYansitilacak = findCariByReference(order.customerId, order.customerName);
+        if (!cariYansitilacak) return refuse(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri durumu değiştirilmedi.`);
+    }
+
+    let cariIptalEdilecek = null;
+    if (cancellingOrder && order.bakiyeCariyeYansitildi === true && !isInternalOrder) {
+        cariIptalEdilecek = findCariByReference(order.customerId, order.customerName);
+        if (!cariIptalEdilecek) return refuse(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri iptal edilmedi; cari etkisi geri alınamadı.`);
+    }
+
+    const impacts = [];
+    const trackingChanges = applyOrderTracking(order, tracking);
+    order.durum = newStatus;
+    if (newStatus === 'Hazır') order.hazirTarihi = date ? `${date} ${formatTRDateTime().split(' ')[1]}` : formatTRDateTime();
+    else if (newStatus === 'Beklemede') delete order.hazirTarihi;
+    if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
+    order.statusHistory.push({
+        status: newStatus,
+        date: `${date || formatTRDate()} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
+    });
+
+    if (movingToDelivered) {
+        applyOrderProfitability(order, {}, getProfitabilityStatus(order));
+        order.teslimTarihi = date || formatTRDate();
+        order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
+    }
+
+    if (cariYansitilacak) {
+        const hareket = addCariMovement(cariYansitilacak, {
+            tip: `İş Emri Borçlandırma (${order.orderNo})`, aciklama: `Durum: ${getOrderStatusLabel(newStatus)}`,
+            tutar, bakiyeDegisimi: tutar, orderId: order.id, orderNo: order.orderNo,
+            ...(date ? { tarih: `${date} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` } : {}),
+            isSuccess: false, isGelir: false
+        });
+        order.bakiyeCariyeYansitildi = true;
+        order.cariIslemId = hareket?.id || null;
+        order.cariYansimaTarihi = formatTRDateTime();
+        impacts.push({ label: 'Cari', value: tutar });
+    }
+
+    const stockImpactLabel = stock => stockParts.length > 1 ? `Stok ${getStockDisplayCode(stock)}` : 'Stok';
+    for (const { part, stok, usage, secondary } of deductions) {
+        const deductField = usage.field, deductQty = usage.quantity;
+        const oncekiStok = Number(stok[deductField]) || 0;
+        part.stockTrackingVersion=2;
+        if(secondary) {
+            const movementId=changeSheetStock(stok,secondary.field,-secondary.quantity,'İş Emri Teslim',order.orderNo);
+            if(secondary.field==='kg'){part.stokDusulenKg=secondary.quantity;part.stockKgMovementId=movementId;}
+            else{part.stokDusulenPlaka=secondary.quantity;part.stockPlateMovementId=movementId;}
+        }
+        stok[deductField] = roundMoney(oncekiStok - deductQty);
+        part.stokDusuldu = true;
+        part.stokDusulenMiktar = deductQty;
+        part.stokDusulenAlan = deductField;
+        addStokMovement(stok, {
+            tip: 'İş Emri Teslim', alan: deductField, miktar: -deductQty,
+            onceki: oncekiStok, sonraki: stok[deductField],
+            aciklama: `${order.orderNo || 'İş emri'} teslim edildi`, ref: order.orderNo || ''
+        });
+        impacts.push({ label: stockImpactLabel(stok), value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
+    }
+
+    if (cancellingOrder && order.bakiyeCariyeYansitildi === true && cariIptalEdilecek) {
+        addCariMovement(cariIptalEdilecek, {
+            tip: `İş Emri İptal (${order.orderNo})`, aciklama: 'İş emri iptal edildi, borç geri alındı',
+            tutar, bakiyeDegisimi: -tutar, orderId: order.id, orderNo: order.orderNo,
+            isSuccess: false, isGelir: false
+        });
+        order.bakiyeCariyeYansitildi = false;
+        order.cariIslemId = null;
+        impacts.push({ label: 'Cari', value: -tutar });
+    }
+
+    for (const part of cancellingOrder ? stockParts.filter(item => item.stokDusuldu === true) : []) {
+        const restoreStok = db.stoklar.find(s => s.id == part.stokId);
+        if (restoreStok) {
+            if (Number(part.stokDusulenKg) > 0) part.stockKgReversalId=changeSheetStock(restoreStok,'kg',part.stokDusulenKg,'İş Emri İptal',order.orderNo);
+            if (Number(part.stokDusulenPlaka) > 0) part.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',part.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
+            part.stokDusulenPlaka=0;
+            part.stokDusulenKg = 0;
+            const restoreField = part.stokDusulenAlan || getOrderStockField(part);
+            const oncekiStok = Number(restoreStok[restoreField]) || 0;
+            const restoreQty = part.stokDusulenMiktar || 0;
+            restoreStok[restoreField] = roundMoney(oncekiStok + restoreQty);
+            addStokMovement(restoreStok, {
+                tip: 'İş Emri İptal', alan: restoreField, miktar: restoreQty,
+                onceki: oncekiStok, sonraki: restoreStok[restoreField],
+                aciklama: `${order.orderNo || 'İş emri'} iptal edildi, stok geri alındı`, ref: order.orderNo || ''
+            });
+            impacts.push({ label: stockImpactLabel(restoreStok), value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
+        }
+        part.stokDusuldu = false;
+        part.stokDusulenMiktar = 0;
+        part.stokDusulenAlan = '';
+    }
+    if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
+
+    addAuditLog('Durum Değişti', 'İş Emri', order.id, `${[order.orderNo || '-', `${getOrderStatusLabel(oldStatus)} -> ${getOrderStatusLabel(newStatus)}`, ...trackingChanges].join(' / ')}`);
+    return impacts;
+}
+
 window.updateOrderStatus = function() {
     const id = parseInt(document.getElementById('input-order-id').value);
     const newStatus = document.getElementById('input-order-status').value;
@@ -9118,148 +9281,15 @@ window.updateOrderStatus = function() {
         showToast({ type: 'success', title: `${order.orderNo || 'İş emri'} güncellendi`, message: changes.join(' · ') });
         return;
     }
-    const allowedTransitions = ORDER_STATUS_TRANSITIONS[oldStatus] || [];
-    if (!allowedTransitions.includes(newStatus)) return alert(`"${getOrderStatusLabel(oldStatus)}" adımından "${getOrderStatusLabel(newStatus)}" adımına geçilemez.`);
-
-    const tutar = roundMoney(order.total);
+    const changeError = getOrderStatusChangeError(order, newStatus);
+    if (changeError) return alert(changeError);
     const isInternalOrder = order.customerId === 'internal';
     const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
-    const cancellingOrder = newStatus === 'İptal';
-
-    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return alert('Bu işin kalan parçaları kayıtlı. Önce Kesim Geçmişi bölümünden kesimi geri alın.');
-    if (cancellingOrder) {
-        const linkedInvoice = getDBArray('faturalar').find(fatura => String(fatura.orderId) === String(order.id));
-        if (linkedInvoice) return alert(`Bu iş emrine ${linkedInvoice.faturaNo || 'bir fatura'} bağlı. İş emrini iptal etmeden önce bağlı faturayı Faturalar bölümünden silin veya iptal edin.`);
-    }
-
-    // Every sheet the order still has to take; all of them are checked before anything is changed.
-    const stockParts = getOrderStockParts(order);
-    const pendingParts = movingToDelivered ? stockParts.filter(part => !part.stokDusuldu).map(part => ({ part, usage: getOrderStockUsage(part) })).filter(entry => entry.usage) : [];
-    for (const { part, usage } of pendingParts) {
-        const stok = db.stoklar.find(s => s.id == part.stokId);
-        if (stok) {
-            const deductQty = usage.quantity;
-            const deductField = usage.field;
-            if (stok.originCutId && (deductField !== 'miktar' || !Number.isInteger(deductQty))) return alert('Kalan parçalar tam adetle kullanılır. Bölmek için Kesim / Kalan Parça işlemini kullanın.');
-            const availableQty = getAvailableStockQuantity(stok, deductField, order.id);
-            const physicalQty = Number(stok[deductField]) || 0;
-            const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
-            const unitLabel = usage.unit;
-            if (deductQty > availableQty) {
-                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`);
-            }
-        }
-    }
 
     const completeStatusUpdate = reflectToCari => {
         if (quickSaleSaving || sheetCutSaving || !getDBArray('isEmirleri').includes(order) || (order.durum || 'Beklemede') !== oldStatus) return alert('Kayıt değişti. İş emrini yeniden açın.');
-        if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return alert('Önce Kesim Geçmişi bölümünden kesimi geri alın.');
-        const deductions = [];
-        for (const { part, usage } of pendingParts) {
-            const stok = db.stoklar.find(s => String(s.id) === String(part.stokId));
-            try { deductions.push({ part, stok, usage, secondary: validateStockUsage(stok, usage.field, usage.quantity, order.id) }); }
-            catch(error){return alert(error.message);}
-        }
-        if(cancellingOrder&&stockParts.some(part=>part.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(part.stokId))))return alert('Stok kaydı eksik; iptal işlemi uygulanmadı.');
-        let cariYansitilacak = null;
-        if (movingToDelivered && !order.bakiyeCariyeYansitildi && reflectToCari && !isInternalOrder) {
-            cariYansitilacak = findCariByReference(order.customerId, order.customerName);
-            if (!cariYansitilacak) return alert(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri durumu değiştirilmedi.`);
-        }
-
-        let cariIptalEdilecek = null;
-        if (cancellingOrder && order.bakiyeCariyeYansitildi === true && !isInternalOrder) {
-            cariIptalEdilecek = findCariByReference(order.customerId, order.customerName);
-            if (!cariIptalEdilecek) return alert(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri iptal edilmedi; cari etkisi geri alınamadı.`);
-        }
-
-        const impacts = [];
-        const trackingChanges = applyOrderTracking(order, tracking);
-        order.durum = newStatus;
-        if (newStatus === 'Hazır') order.hazirTarihi = formatTRDateTime();
-        else if (newStatus === 'Beklemede') delete order.hazirTarihi;
-        if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
-        order.statusHistory.push({
-            status: newStatus,
-            date: `${formatTRDate()} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
-        });
-
-        if (movingToDelivered) {
-            applyOrderProfitability(order, {}, getProfitabilityStatus(order));
-            order.teslimTarihi = formatTRDate();
-            order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
-        }
-
-        if (cariYansitilacak) {
-            const hareket = addCariMovement(cariYansitilacak, {
-                tip: `İş Emri Borçlandırma (${order.orderNo})`, aciklama: `Durum: ${getOrderStatusLabel(newStatus)}`,
-                tutar, bakiyeDegisimi: tutar, orderId: order.id, orderNo: order.orderNo,
-                isSuccess: false, isGelir: false
-            });
-            order.bakiyeCariyeYansitildi = true;
-            order.cariIslemId = hareket?.id || null;
-            order.cariYansimaTarihi = formatTRDateTime();
-            impacts.push({ label: 'Cari', value: tutar });
-        }
-
-        const stockImpactLabel = stock => stockParts.length > 1 ? `Stok ${getStockDisplayCode(stock)}` : 'Stok';
-        for (const { part, stok, usage, secondary } of deductions) {
-            const deductField = usage.field, deductQty = usage.quantity;
-            const oncekiStok = Number(stok[deductField]) || 0;
-            part.stockTrackingVersion=2;
-            if(secondary) {
-                const movementId=changeSheetStock(stok,secondary.field,-secondary.quantity,'İş Emri Teslim',order.orderNo);
-                if(secondary.field==='kg'){part.stokDusulenKg=secondary.quantity;part.stockKgMovementId=movementId;}
-                else{part.stokDusulenPlaka=secondary.quantity;part.stockPlateMovementId=movementId;}
-            }
-            stok[deductField] = roundMoney(oncekiStok - deductQty);
-            part.stokDusuldu = true;
-            part.stokDusulenMiktar = deductQty;
-            part.stokDusulenAlan = deductField;
-            addStokMovement(stok, {
-                tip: 'İş Emri Teslim', alan: deductField, miktar: -deductQty,
-                onceki: oncekiStok, sonraki: stok[deductField],
-                aciklama: `${order.orderNo || 'İş emri'} teslim edildi`, ref: order.orderNo || ''
-            });
-            impacts.push({ label: stockImpactLabel(stok), value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
-        }
-
-        if (cancellingOrder && order.bakiyeCariyeYansitildi === true && cariIptalEdilecek) {
-            addCariMovement(cariIptalEdilecek, {
-                tip: `İş Emri İptal (${order.orderNo})`, aciklama: 'İş emri iptal edildi, borç geri alındı',
-                tutar, bakiyeDegisimi: -tutar, orderId: order.id, orderNo: order.orderNo,
-                isSuccess: false, isGelir: false
-            });
-            order.bakiyeCariyeYansitildi = false;
-            order.cariIslemId = null;
-            impacts.push({ label: 'Cari', value: -tutar });
-        }
-
-        for (const part of cancellingOrder ? stockParts.filter(item => item.stokDusuldu === true) : []) {
-            const restoreStok = db.stoklar.find(s => s.id == part.stokId);
-            if (restoreStok) {
-                if (Number(part.stokDusulenKg) > 0) part.stockKgReversalId=changeSheetStock(restoreStok,'kg',part.stokDusulenKg,'İş Emri İptal',order.orderNo);
-                if (Number(part.stokDusulenPlaka) > 0) part.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',part.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
-                part.stokDusulenPlaka=0;
-                part.stokDusulenKg = 0;
-                const restoreField = part.stokDusulenAlan || getOrderStockField(part);
-                const oncekiStok = Number(restoreStok[restoreField]) || 0;
-                const restoreQty = part.stokDusulenMiktar || 0;
-                restoreStok[restoreField] = roundMoney(oncekiStok + restoreQty);
-                addStokMovement(restoreStok, {
-                    tip: 'İş Emri İptal', alan: restoreField, miktar: restoreQty,
-                    onceki: oncekiStok, sonraki: restoreStok[restoreField],
-                    aciklama: `${order.orderNo || 'İş emri'} iptal edildi, stok geri alındı`, ref: order.orderNo || ''
-                });
-                impacts.push({ label: stockImpactLabel(restoreStok), value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
-            }
-            part.stokDusuldu = false;
-            part.stokDusulenMiktar = 0;
-            part.stokDusulenAlan = '';
-        }
-        if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
-
-        addAuditLog('Durum Değişti', 'İş Emri', order.id, `${[order.orderNo || '-', `${getOrderStatusLabel(oldStatus)} -> ${getOrderStatusLabel(newStatus)}`, ...trackingChanges].join(' / ')}`);
+        const impacts = applyOrderStatusChange(order, newStatus, { reflectToCari, tracking });
+        if (!impacts) return;
         saveDB();
         renderStoklar();
         closeModal('modal-order-status');
@@ -10570,14 +10600,23 @@ function getQuoteAgreedTotal() {
 }
 
 function getItemsQuoteData() {
-    const customerId = document.getElementById('quote-customer').value;
-    const discountPercent = Number(document.getElementById('quote-discount').value || 0);
-    const taxRate = Number(document.getElementById('quote-tax-rate').value || 0);
-    const terms = readQuoteTermFields();
+    return buildItemsQuoteData({
+        customerId: document.getElementById('quote-customer').value,
+        discountPercent: Number(document.getElementById('quote-discount').value || 0),
+        taxRate: Number(document.getElementById('quote-tax-rate').value || 0),
+        terms: readQuoteTermFields(),
+        lines: readQuoteItems(),
+        agreedTotal: getQuoteAgreedTotal(),
+        description: document.getElementById('quote-description').value,
+        reservationOrderId: getQuoteReservationOrderId()
+    });
+}
+
+// Checks and prices a quote without touching the form. Returns null after telling the user what is wrong.
+function buildItemsQuoteData({ customerId, discountPercent, taxRate, terms, lines, agreedTotal = null, description = '', reservationOrderId = null }) {
     const common = checkQuoteCommonFields({ customerId, discountPercent, taxRate, ...terms });
     if (!common) return null;
 
-    const lines = readQuoteItems();
     if (!lines.length) { alert('En az bir satır ekleyin: listeden seçin ya da ürün adını yazın.'); return null; }
     const lineError = getQuoteItemsError(lines);
     if (lineError) { alert(lineError); return null; }
@@ -10587,10 +10626,9 @@ function getItemsQuoteData() {
         return stock?.sahibiTipi === 'musteri' && String(stock.cariId) !== String(customerId);
     });
     if (foreignStock) { alert(`"${foreignStock.name}" başka bir müşterinin emanet malzemesi. Satırı değiştirin.`); return null; }
-    const stockError = getStockPartsError(getQuoteItemsStockParts(quoteItems), getQuoteReservationOrderId());
+    const stockError = getStockPartsError(getQuoteItemsStockParts(quoteItems), reservationOrderId);
     if (stockError) { alert(stockError); return null; }
 
-    const agreedTotal = getQuoteAgreedTotal();
     if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan tutar için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
     const amounts = calculateItemAmounts(quoteItems, { discountPercent, taxRate, agreedTotal });
     if (amounts.subTotalBeforeDiscount <= 0) { alert('Teklif toplamı sıfırdan büyük olmalıdır. Miktar ve birim fiyatları kontrol edin.'); return null; }
@@ -10606,7 +10644,7 @@ function getItemsQuoteData() {
         islemTipi: 'kalemli',
         customerId,
         customerName: common.customerName,
-        description: plainText(document.getElementById('quote-description').value) || getQuoteItemsSummary(quoteItems),
+        description: plainText(description) || getQuoteItemsSummary(quoteItems),
         minutes: 0, rate: 0, kgAmount: 0, kgPrice: 0, stokId: '0', stokQty: 0,
         ...totals,
         taxRate,
@@ -13810,6 +13848,433 @@ window.openDueFixedExpenses = function() {
     navigateTo('monthprofit');
     if (first) setTimeout(() => setMonthProfitMonth(first.month), 80);
 };
+
+// ===== src/64-gelen-kayitlar.js =====
+// AK LAZER ERP — Gelen kayıtlar: program açıkken klasöre bırakılan kayıtlar gösterilir, kullanıcı İşle deyince yazılır.
+// Bu dosya scripts/build-app.js ile diğer src/ dosyalarıyla birleştirilerek app.js'e dönüştürülür.
+
+// A packet is prepared on a copy of the records with the same functions the forms use, never through a form,
+// so whatever is half typed on the screen stays. There is no delete here on purpose.
+const INBOX_POLL_MS = 4000;
+
+const INBOX_AUDIT_TYPE = 'Gelen Kayıt';
+
+const INBOX_QUOTE_FIELDS = ['cari', 'satirlar', 'kdv', 'indirim', 'anlasilan', 'toplam', 'aciklama', 'teslimSuresi', 'odemeSekli', 'gecerlilikGun', 'kosullar', 'tarih'];
+
+const INBOX_FIELDS = Object.freeze({
+    cari: ['ad', 'telefon', 'tur', 'yetkili', 'eposta', 'adres', 'vergiDairesi', 'vergiNo', 'vade', 'iban'],
+    teklif: [...INBOX_QUOTE_FIELDS, 'revize'],
+    is_emri: [...INBOX_QUOTE_FIELDS, 'teklifNo'],
+    kesildi: ['isEmri', 'dakika', 'tarih'],
+    teslim: ['isEmri', 'toplam', 'tarih'],
+    tahsilat: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'isEmri', 'oncekiBakiye'],
+    odeme: ['cari', 'tutar', 'hesap', 'tarih', 'aciklama', 'oncekiBakiye'],
+    gider: ['kategori', 'tutar', 'kdvTipi', 'kdv', 'hesap', 'tarih', 'belgeNo', 'aciklama', 'cari']
+});
+
+const INBOX_LINE_FIELDS = Object.freeze(['ad', 'not', 'miktar', 'birim', 'fiyat', 'parcalar', 'raporlar']);
+
+let inboxItems = [];
+
+let inboxCollapsed = false;
+
+let inboxBusy = false;
+
+// Content seen at the last look: a file that is still being written is not reported as broken.
+let inboxLastSeen = new Map();
+
+function inboxCheckFields(record, allowed, label) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error(`${label} okunamadı.`);
+    const unknown = Object.keys(record).find(key => !allowed.includes(key));
+    if (unknown) throw new Error(`${label}: "${plainText(unknown).slice(0, 40)}" alanı tanınmıyor.`);
+}
+
+function inboxAmount(value, label) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || roundMoney(value) <= 0 || value > 1e11) throw new Error(`${label} sıfırdan büyük bir sayı olmalıdır.`);
+    return roundMoney(value);
+}
+
+// Returns the day as GG.AA.YYYY; without a date it is today.
+function inboxDate(value) {
+    if (value === undefined) return formatTRDate();
+    const day = financeDay(value);
+    if (typeof value !== 'string' || day === null) throw new Error('Tarih geçersiz. Örnek: 31.12.2026');
+    if (isFutureFinanceDate(value)) throw new Error('Tarih bugünden ileri olamaz.');
+    return toTRDateFromInput(new Date(day * 86400000).toISOString().slice(0, 10));
+}
+
+function inboxDateNote(date) {
+    return date === formatTRDate() ? '' : ` · ${date}`;
+}
+
+function inboxDateTime(date) {
+    return `${date} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function inboxCari(name) {
+    const text = plainText(name), cari = findCariByReference(null, text);
+    if (!cari) throw new Error(`"${text || '?'}" adında tek bir cari bulunamadı.`);
+    if (cari.isPasif) throw new Error(`${cari.adi} pasif. Önce Cariler bölümünden aktif yapın.`);
+    if (cari.systemRole === 'retail') throw new Error('Perakende hesabına kayıt için Hızlı Satış bölümünü kullanın.');
+    return cari;
+}
+
+// "nakit" and "banka" are enough while there is only one active account of that kind.
+function inboxAccount(value) {
+    const key = normalizeLookupText(value), active = getDBArray('kasaHesaplari').filter(isCashAccountActive);
+    const named = active.filter(account => normalizeLookupText(account.ad) === key);
+    const found = named.length ? named : active.filter(account => ['nakit', 'banka'].includes(key) && (account.tip === 'banka' ? 'banka' : 'nakit') === key);
+    if (found.length !== 1) throw new Error(`"${plainText(value) || '?'}" için tek bir aktif kasa/banka hesabı bulunamadı.`);
+    return found[0];
+}
+
+function inboxOrder(value, context) {
+    const order = value === 'son' ? context.order : getDBArray('isEmirleri').find(item => item.orderNo === value);
+    if (!order) throw new Error(`İş emri bulunamadı: ${plainText(value) || '?'}`);
+    return order;
+}
+
+function inboxBalanceText(balance) {
+    const value = roundMoney(balance);
+    return value > 0 ? `borcu ${formatCurrency(value)}` : value < 0 ? `bizim borcumuz ${formatCurrency(-value)}` : 'hesabı temiz';
+}
+
+function inboxQuoteData(input) {
+    const cari = inboxCari(input.cari), defaults = getDocumentSettings();
+    if (!Array.isArray(input.satirlar)) throw new Error('Teklifin satırları yok.');
+    if (input.satirlar.length > QUOTE_ITEM_LIMITS.lines) throw new Error(`En fazla ${QUOTE_ITEM_LIMITS.lines} satır yazılabilir.`);
+    const lines = input.satirlar.map((line, index) => {
+        const label = `${index + 1}. satır`;
+        inboxCheckFields(line, INBOX_LINE_FIELDS, label);
+        // The form would quietly turn an unknown unit into "adet".
+        if (!QUOTE_ITEM_UNITS.includes(line.birim)) throw new Error(`${label}: "${plainText(line.birim) || '?'}" birimi yok. Kullanılabilenler: ${QUOTE_ITEM_UNITS.join(', ')}.`);
+        const reports = line.raporlar ?? [], parts = line.parcalar ?? [];
+        if (!Array.isArray(reports) || normalizeItemReports(reports).length !== reports.length) throw new Error(`${label}: CypNest raporu adı geçersiz.`);
+        const readyParts = (Array.isArray(parts) ? parts : [null]).map(part => ({ name: part?.ad, quantity: part?.adet }));
+        if (normalizeItemParts(readyParts).length !== readyParts.length) throw new Error(`${label}: parça listesi geçersiz.`);
+        return { name: plainText(line.ad), note: line.not, quantity: line.miktar, unit: line.birim, unitPrice: line.fiyat, parts: readyParts, reports };
+    });
+    const data = buildItemsQuoteData({
+        customerId: String(cari.id), lines, agreedTotal: input.anlasilan ?? null, description: input.aciklama ?? '',
+        discountPercent: input.indirim ?? 0, taxRate: input.kdv,
+        terms: {
+            teslimSuresi: plainText(input.teslimSuresi ?? defaults.teslimSuresi).slice(0, 80),
+            odemeSekli: plainText(input.odemeSekli ?? defaults.odemeSekli).slice(0, 80),
+            gecerlilikGun: input.gecerlilikGun ?? defaults.teklifGecerlilikGun,
+            ozelKosullar: (Array.isArray(input.kosullar) ? input.kosullar : []).map(plainText).filter(Boolean)
+        }
+    });
+    if (data) inboxExpectTotal(input.toplam, data.total);
+    return data;
+}
+
+// The sender writes the total it expects; a different calculation must never be saved quietly.
+function inboxExpectTotal(expected, total) {
+    if (inboxAmount(expected, 'Beklenen toplam') !== roundMoney(total)) throw new Error(`Toplam tutmuyor: beklenen ${formatCurrency(expected)}, hesaplanan ${formatCurrency(total)}.`);
+}
+
+function inboxQuoteDetails(quote) {
+    return [
+        ...getQuoteItems(quote).map(item => `${item.name}: ${formatPrintQuantity(item.quantity)} ${item.unit} × ${formatCurrency(item.unitPrice)} = ${formatCurrency(item.amount)}`),
+        ...(quote.discountAmount > 0 ? [`İskonto: −${formatCurrency(quote.discountAmount)}`] : []),
+        quote.taxRate > 0 ? `KDV %${formatPrintQuantity(quote.taxRate)}: ${formatCurrency(quote.tax)}` : 'KDV yok'
+    ];
+}
+
+function inboxSaveQuote(input, date) {
+    const data = inboxQuoteData(input);
+    if (!data) return null;
+    let quote;
+    if (input.revize !== undefined) {
+        quote = getDBArray('teklifler').find(item => item.teklifNo === input.revize);
+        if (!quote) throw new Error(`Teklif bulunamadı: ${plainText(input.revize)}`);
+        if (quote.orderId) throw new Error(`${quote.teklifNo} iş emrine dönüşmüş; değiştirilemez.`);
+        if (String(quote.customerId) !== data.customerId) throw new Error(`${quote.teklifNo} başka bir carinin teklifi.`);
+        reviseQuote(quote, data);
+        addQuoteSaveAudit(quote, 'revised');
+    } else {
+        quote = createQuoteRecord(data);
+        db.teklifler.push(quote);
+        addQuoteSaveAudit(quote, 'new');
+    }
+    quote.tarih = date;
+    return quote;
+}
+
+function inboxMoney(input, incoming) {
+    const cari = inboxCari(input.cari), account = inboxAccount(input.hesap), date = inboxDate(input.tarih), tutar = inboxAmount(input.tutar, 'Tutar');
+    const before = roundMoney(cari.bakiye), order = input.isEmri === undefined ? null : getDBArray('isEmirleri').find(item => item.orderNo === input.isEmri);
+    if (input.oncekiBakiye !== undefined && input.oncekiBakiye !== before) throw new Error(`${cari.adi} hesabı beklenenden farklı: şu an ${inboxBalanceText(before)}.`);
+    if (input.isEmri !== undefined && (!order || String(order.customerId) !== String(cari.id))) throw new Error('Ödemenin iş emri bu cariye ait değil.');
+    const tip = incoming ? 'Tahsilat (Gelen)' : 'Ödeme Yaptık (Çıkan)', tarih = inboxDateTime(date);
+    const movement = addCariMovement(cari, {
+        tip, tarih, tutar, bakiyeDegisimi: incoming ? -tutar : tutar, isSuccess: true, isGelir: incoming,
+        aciklama: plainText(input.aciklama).slice(0, 300) || (order ? `${order.orderNo} tahsilatı` : ''),
+        orderId: order?.id || null, orderNo: order?.orderNo || ''
+    });
+    const cash = addCashMovement(account.id, { tip: incoming ? 'giris' : 'cikis', tutar, tarih, aciklama: `${cari.adi} - ${tip}`, kaynak: 'cari-islem', refId: movement.id });
+    if (!cash) throw new Error('Kasa/banka hareketi oluşturulamadı.');
+    movement.kasaHareketId = cash.id;
+    addAuditLog('Oluşturuldu', 'Cari İşlem', movement.id, `${cari.adi} / ${tip} / ${formatCurrency(tutar)}`);
+    return { title: `${cari.adi} · ${incoming ? 'Tahsilat' : 'Ödeme'} ${formatCurrency(tutar)}`,
+        details: [`${account.ad} hesabına ${incoming ? 'girer' : 'çıkış yazılır'}${inboxDateNote(date)}`, `Önce: ${inboxBalanceText(before)}`, `Sonra: ${inboxBalanceText(cari.bakiye)}`] };
+}
+
+const INBOX_ACTIONS = Object.freeze({
+    cari(input) {
+        const adi = plainText(input.ad), tur = input.tur ?? 'musteri', email = plainText(input.eposta).toLocaleLowerCase('tr-TR');
+        if (!adi) throw new Error('Cari adı yok.');
+        if (!['musteri', 'tedarikci', 'her_ikisi'].includes(tur)) throw new Error('Cari türü geçersiz.');
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('E-posta adresi geçersiz.');
+        if (getDBArray('cariler').some(item => normalizeLookupText(item.adi) === normalizeLookupText(adi))) throw new Error(`${adi} zaten kayıtlı.`);
+        const cari = {
+            id: createRecordId(), kodu: generateSerialNo('cari'), adi, tel: plainText(input.telefon) || '-', cariTuru: tur,
+            yetkili: plainText(input.yetkili), email, adres: plainText(input.adres), vergiDairesi: plainText(input.vergiDairesi), vergiNo: plainText(input.vergiNo),
+            vadeGun: Math.max(0, parseInt(input.vade, 10) || 0), iban: plainText(input.iban).replace(/\s+/g, '').toLocaleUpperCase('tr-TR'),
+            bakiye: 0, ledgerOpeningBalance: 0, durum: 'Temiz'
+        };
+        db.cariler.push(cari);
+        addAuditLog('Oluşturuldu', 'Cari', cari.id, `${cari.kodu} / ${cari.adi}`);
+        return { title: `Yeni cari: ${adi}`, details: [cari.kodu, ...(cari.tel === '-' ? [] : [cari.tel])] };
+    },
+    teklif(input) {
+        const date = inboxDate(input.tarih), quote = inboxSaveQuote(input, date);
+        return quote && { title: `${quote.customerName} · Teklif ${formatCurrency(quote.total)}`, details: [`${getQuoteDisplayNo(quote)}${inboxDateNote(date)}`, ...inboxQuoteDetails(quote)] };
+    },
+    is_emri(input, context) {
+        const date = inboxDate(input.tarih);
+        let quote;
+        if (input.teklifNo !== undefined) {
+            if (Object.keys(input).some(key => !['teklifNo', 'toplam', 'tarih'].includes(key))) throw new Error('Kayıtlı teklif iş emrine çevrilirken yalnızca toplam ve tarih yazılır.');
+            quote = getDBArray('teklifler').find(item => item.teklifNo === input.teklifNo);
+            if (!quote) throw new Error(`Teklif bulunamadı: ${plainText(input.teklifNo)}`);
+            inboxExpectTotal(input.toplam, quote.total);
+        } else quote = inboxSaveQuote(input, date);
+        const order = quote && convertQuoteToOrder(quote);
+        if (!order) return null;
+        order.tarih = date;
+        addAuditLog('Onaylandı', 'Teklif', quote.id, `${getQuoteDisplayNo(quote)} -> ${order.orderNo}`);
+        addAuditLog('Oluşturuldu', 'İş Emri', order.id, `${order.orderNo} / ${quote.teklifNo}`);
+        context.order = order;
+        return { title: `${order.customerName} · İş emri ${formatCurrency(order.total)}`, details: [`${order.orderNo}${inboxDateNote(date)}`, ...inboxQuoteDetails(order)] };
+    },
+    kesildi(input, context) {
+        const order = inboxOrder(input.isEmri, context), date = inboxDate(input.tarih), minutes = input.dakika ?? (Number(order.gercekSureDk) || 0);
+        if (typeof minutes !== 'number' || !(minutes >= 0) || minutes > 100000) throw new Error('Kesim süresi dakika olarak yazılmalıdır.');
+        inboxMoveOrder(order, 'Hazır', { date, tracking: { minutes: roundMoney(minutes), dueDate: normalizeOrderDueDate(order.terminTarihi) } });
+        return { title: `${order.orderNo} · Kesildi`, details: [`${order.customerName}${inboxDateNote(date)}`, ...(minutes > 0 ? [`Kesim süresi ${formatPrintQuantity(minutes)} dk`] : [])] };
+    },
+    teslim(input, context) {
+        const order = inboxOrder(input.isEmri, context), date = inboxDate(input.tarih);
+        inboxExpectTotal(input.toplam, order.total);
+        const debit = order.customerId !== 'internal' && !order.bakiyeCariyeYansitildi;
+        inboxMoveOrder(order, 'Teslim Edildi', { date, reflectToCari: true });
+        const cari = order.customerId === 'internal' ? null : findCariByReference(order.customerId, order.customerName);
+        return { title: `${order.orderNo} · Teslim edildi`, details: [`${order.customerName}${inboxDateNote(date)}`,
+            ...(debit ? [`Hesabına ${formatCurrency(order.total)} borç yazılır`] : []), ...(cari ? [`Sonra: ${inboxBalanceText(cari.bakiye)}`] : [])] };
+    },
+    tahsilat: input => inboxMoney(input, true),
+    odeme: input => inboxMoney(input, false),
+    gider(input) {
+        const kategori = plainText(input.kategori), aciklama = plainText(input.aciklama).slice(0, 300), date = inboxDate(input.tarih), account = inboxAccount(input.hesap);
+        const amount = inboxAmount(input.tutar, 'Tutar'), cari = input.cari === undefined ? null : inboxCari(input.cari);
+        if (!kategori) throw new Error('Gider kategorisi yok.');
+        if (!['dahil', 'haric', 'yok'].includes(input.kdvTipi) || (input.kdvTipi !== 'yok' && !(typeof input.kdv === 'number' && input.kdv > 0 && input.kdv <= 100))) throw new Error('Giderin KDV bilgisi eksik.');
+        const tax = calculateExpenseTax(amount, input.kdvTipi, input.kdv);
+        const gider = {
+            id: createRecordId(), tarih: date, kategori, aciklama, belgeNo: plainText(input.belgeNo), belgeTutari: amount, kdvTipi: input.kdvTipi, kdvOrani: tax.kdvOrani,
+            matrah: tax.matrah, kdvTutari: tax.kdvTutari, tutar: tax.toplam, kasaId: String(account.id), cariId: cari ? String(cari.id) : null, cariAdi: cari?.adi || '', ek: null
+        };
+        const cash = addCashMovement(account.id, { tip: 'cikis', tutar: gider.tutar, aciklama: `${kategori} - ${aciklama || gider.belgeNo || 'Gider ödemesi'}`, kaynak: 'gider', refId: gider.id, tarih: `${date} 00:00` });
+        if (!cash) throw new Error('Gider ödemesi kasa/banka hesabına yazılamadı.');
+        gider.kasaHareketId = cash.id;
+        db.giderler.push(gider);
+        addAuditLog('Oluşturuldu', 'Gider', gider.id, `${kategori} / ${formatCurrency(gider.tutar)}`);
+        return { title: `Gider · ${kategori} ${formatCurrency(gider.tutar)}`, details: [`${account.ad} hesabından çıkar${inboxDateNote(date)}`, ...(aciklama ? [aciklama] : []), ...(tax.kdvTutari > 0 ? [`İçindeki KDV: ${formatCurrency(tax.kdvTutari)}`] : [])] };
+    }
+});
+
+function inboxMoveOrder(order, status, options) {
+    const error = getOrderStatusChangeError(order, status);
+    if (error) throw new Error(`${order.orderNo}: ${error}`);
+    if (!applyOrderStatusChange(order, status, options)) throw new Error(`${order.orderNo} güncellenemedi.`);
+}
+
+function isInboxPacketDone(id) {
+    return getDBArray('denetimKayitlari').some(record => record.entityType === INBOX_AUDIT_TYPE && String(record.entityId) === String(id));
+}
+
+// Works on a copy: the live records are put back before this returns, whatever happens. All of a packet or none of it.
+function prepareInboxPacket(packet) {
+    const live = db, showAlert = window.alert;
+    let complaint = '';
+    try {
+        inboxCheckFields(packet, ['surum', 'kimlik', 'islemler'], 'Kayıt dosyası');
+        if (packet.surum !== 1) throw new Error('Bu kayıt dosyası programın başka bir sürümü için hazırlanmış.');
+        if (typeof packet.kimlik !== 'string' || !/^[\w.-]{4,100}$/.test(packet.kimlik)) throw new Error('Kayıt dosyasının kimliği yok.');
+        if (isInboxPacketDone(packet.kimlik)) throw new Error('Bu kayıt daha önce işlendi.');
+        if (!Array.isArray(packet.islemler) || !packet.islemler.length || packet.islemler.length > 20) throw new Error('Bir dosyada 1 ile 20 arasında işlem olmalıdır.');
+        const known = new Set(buildAccountCheckReport(live).findings.map(finding => JSON.stringify(finding)));
+        db = JSON.parse(JSON.stringify(live));
+        // The shared checks speak through alert(); here their message becomes the reason on the card.
+        window.alert = message => { complaint = complaint || String(message ?? ''); };
+        const context = {}, entries = packet.islemler.map(operation => {
+            const type = operation?.tip, action = Object.hasOwn(INBOX_ACTIONS, type) ? INBOX_ACTIONS[type] : null;
+            if (!action) throw new Error(`"${plainText(type).slice(0, 40) || '?'}" işlemi yapılamaz.`);
+            const { tip, ...input } = operation;
+            inboxCheckFields(input, INBOX_FIELDS[type], `"${type}" işlemi`);
+            const entry = action(input, context);
+            if (complaint || !entry) throw new Error(complaint || 'Kayıt hazırlanamadı.');
+            return entry;
+        });
+        addAuditLog('İşlendi', INBOX_AUDIT_TYPE, packet.kimlik, entries.map(entry => entry.title).join(' / ').slice(0, 1000));
+        const candidate = validateAndNormalizeDB(db);
+        const broken = buildAccountCheckReport(candidate).findings.find(finding => !known.has(JSON.stringify(finding)));
+        if (broken) throw new Error(`Hesap kontrolü bu kaydı uygun bulmadı: ${plainText(broken.title)}`);
+        return { entries, candidate };
+    } catch (error) {
+        return { error: complaint || error?.message || String(error) };
+    } finally {
+        db = live;
+        window.alert = showAlert;
+    }
+}
+
+function readInboxFile(file) {
+    const view = { name: file.name, data: file.data };
+    if (file.error) return { ...view, error: file.error };
+    let packet;
+    try { packet = JSON.parse(file.data); }
+    catch (_) { return { ...view, broken: true, error: 'Kayıt dosyası okunamadı; dosya bozuk veya eksik.' }; }
+    const prepared = prepareInboxPacket(packet);
+    return { ...view, packet, entries: prepared.entries || [], error: prepared.error || '' };
+}
+
+function getInboxSignature(item) {
+    return JSON.stringify([item?.name, item?.data, item?.entries, item?.error]);
+}
+
+function renderInbox() {
+    const panel = document.getElementById('inbox-panel'), pill = document.getElementById('inbox-pill'), item = inboxItems[0];
+    if (!panel || !pill) return;
+    panel.hidden = !item || inboxCollapsed;
+    pill.hidden = !item || !inboxCollapsed;
+    if (!item) return;
+    document.getElementById('inbox-pill-text').textContent = `${inboxItems.length} yeni kayıt bekliyor`;
+    document.getElementById('inbox-title').textContent = item.error ? 'Bu kayıt işlenemez' : 'Yeni kayıt geldi';
+    document.getElementById('inbox-count').textContent = inboxItems.length > 1 ? `1 / ${inboxItems.length}` : '';
+    const list = document.getElementById('inbox-entries');
+    list.replaceChildren(...(item.error ? [{ title: item.error, details: [`Dosya: ${item.name}`] }] : item.entries).map(entry => {
+        const row = document.createElement('li'), title = document.createElement('strong');
+        title.textContent = entry.title;
+        row.append(title, ...entry.details.map(detail => { const line = document.createElement('span'); line.textContent = detail; return line; }));
+        return row;
+    }));
+    panel.classList.toggle('is-error', !!item.error);
+    const apply = document.getElementById('inbox-apply');
+    apply.hidden = !!item.error;
+    apply.disabled = inboxBusy;
+    document.getElementById('inbox-reject').disabled = inboxBusy;
+    document.getElementById('inbox-reject-label').textContent = item.error ? 'Kaldır' : 'Reddet';
+}
+
+async function closeInboxFile(name, result) {
+    try {
+        const response = await window.electronAPI.closeInboxFile(name, result);
+        return response?.success ? '' : (response?.error || 'Dosya taşınamadı.');
+    } catch (error) { return error?.message || String(error); }
+}
+
+async function checkInbox() {
+    if (inboxBusy || startupHydrationPending || startupPersistenceBlocked || !window.electronAPI?.readInbox) return;
+    let response;
+    try { response = await window.electronAPI.readInbox(); }
+    catch (_) { return; }
+    // A record may have been applied while the folder was being read.
+    if (inboxBusy || !response?.success) return;
+    const seen = new Map(), items = [];
+    for (const file of response.files) {
+        const item = readInboxFile(file);
+        seen.set(file.name, file.data);
+        if (item.packet && isInboxPacketDone(item.packet.kimlik)) { await closeInboxFile(file.name, 'islendi'); continue; }
+        if (!item.broken || inboxLastSeen.get(file.name) === file.data) items.push(item);
+    }
+    inboxLastSeen = seen;
+    if (inboxBusy) return;
+    const fresh = items.some(item => !inboxItems.some(shown => shown.name === item.name));
+    if (items.map(getInboxSignature).join() === inboxItems.map(getInboxSignature).join()) return;
+    inboxItems = items;
+    if (fresh) inboxCollapsed = false;
+    renderInbox();
+}
+
+window.collapseInbox = function(collapsed) {
+    inboxCollapsed = collapsed;
+    renderInbox();
+};
+
+window.applyInboxItem = async function() {
+    const shown = inboxItems[0];
+    if (!shown || shown.error || inboxBusy) return;
+    if (quickSaleSaving || sheetCutSaving || activeConfirmation || startupPersistenceBlocked) return alert('Önce ekrandaki soruyu veya süren kaydı bitirin, sonra İşle deyin.');
+    const prepared = prepareInboxPacket(shown.packet), current = { ...shown, entries: prepared.entries || [], error: prepared.error || '' };
+    if (getInboxSignature(current) !== getInboxSignature(shown)) {
+        inboxItems[0] = current;
+        renderInbox();
+        return alert('Kayıtlar bu arada değişti. Karttaki son hâline bakıp yeniden karar verin.');
+    }
+    // Nothing may change between the copy and the save; the screen is held as in a quick sale, forms keep their content.
+    inboxBusy = quickSaleSaving = true;
+    renderInbox();
+    const focused = document.activeElement;
+    const surfaces = [...document.body.children].filter(el => !['SCRIPT', 'STYLE'].includes(el.tagName)).map(el => [el, el.inert]);
+    surfaces.forEach(([el]) => { el.inert = true; });
+    let result;
+    try {
+        const backup = await triggerAutoBackup(JSON.stringify(db));
+        if (backup?.success === false) throw new Error(`Önce yedek alınamadı: ${backup.error || 'Bilinmeyen hata'}`);
+        result = await replaceDatabaseSafely(prepared.candidate);
+    } catch (error) { result = { success: false, error: error?.message || String(error) }; }
+    finally {
+        surfaces.forEach(([el, inert]) => { el.inert = inert; });
+        quickSaleSaving = false;
+        if (focused?.isConnected && focused !== document.body) focused.focus({ preventScroll: true });
+    }
+    if (!result.success) {
+        inboxBusy = false;
+        renderInbox();
+        return alert(`Kayıt işlenemedi, hiçbir şey değişmedi: ${result.error}`);
+    }
+    inboxItems.shift();
+    renderAll();
+    renderMonthProfit();
+    // Even if the file stays, its number is in the history of changes, so it cannot be applied twice.
+    await closeInboxFile(shown.name, 'islendi');
+    inboxBusy = false;
+    renderInbox();
+    showToast({ type: 'success', title: 'Kayıt işlendi', message: shown.entries.map(entry => entry.title).join('\n') });
+};
+
+window.rejectInboxItem = async function() {
+    const shown = inboxItems[0];
+    if (!shown || inboxBusy) return;
+    inboxBusy = true;
+    renderInbox();
+    const error = await closeInboxFile(shown.name, 'reddedildi');
+    inboxBusy = false;
+    if (!error) inboxItems.shift();
+    renderInbox();
+    if (error) return alert(`Kayıt kaldırılamadı: ${error}`);
+    showToast({ type: 'info', title: 'Kayıt reddedildi', message: 'Hiçbir şey değişmedi.' });
+};
+
+function startInboxWatch() {
+    if (!window.electronAPI?.readInbox) return;
+    // Pressing a button of the card must not take the cursor out of the field that is being filled.
+    ['inbox-panel', 'inbox-pill'].forEach(id => document.getElementById(id)?.addEventListener('mousedown', event => event.preventDefault()));
+    checkInbox();
+    setInterval(checkInbox, INBOX_POLL_MS);
+}
 
 // ===== src/70-kasa-cek.js =====
 // AK LAZER ERP — Kasa / banka, ödeme planları, çek / senet.
@@ -18275,6 +18740,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await runStartupStep('güncelleme kontrolü', scheduleAutomaticUpdateCheck);
         await runStartupStep('yedek durumu', refreshBackupStatus);
         await runStartupStep('bekleyen bildirim', showPendingNotice);
+        await runStartupStep('gelen kayıtlar', startInboxWatch);
     } finally {
         if (typeof document !== 'undefined' && document) releaseStartup();
     }

@@ -1828,6 +1828,169 @@ window.openOrderHistory = function(id) {
     openModal('modal-order-history');
 }
 
+function getPendingOrderStock(stockParts) {
+    return stockParts.filter(part => !part.stokDusuldu).map(part => ({ part, usage: getOrderStockUsage(part) })).filter(entry => entry.usage);
+}
+
+// Why an order cannot move to a status; empty when it can. Nothing is changed here.
+function getOrderStatusChangeError(order, newStatus) {
+    const oldStatus = order.durum || 'Beklemede';
+    const allowedTransitions = ORDER_STATUS_TRANSITIONS[oldStatus] || [];
+    if (!allowedTransitions.includes(newStatus)) return `"${getOrderStatusLabel(oldStatus)}" adımından "${getOrderStatusLabel(newStatus)}" adımına geçilemez.`;
+
+    const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
+    const cancellingOrder = newStatus === 'İptal';
+
+    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return 'Bu işin kalan parçaları kayıtlı. Önce Kesim Geçmişi bölümünden kesimi geri alın.';
+    if (cancellingOrder) {
+        const linkedInvoice = getDBArray('faturalar').find(fatura => String(fatura.orderId) === String(order.id));
+        if (linkedInvoice) return `Bu iş emrine ${linkedInvoice.faturaNo || 'bir fatura'} bağlı. İş emrini iptal etmeden önce bağlı faturayı Faturalar bölümünden silin veya iptal edin.`;
+    }
+
+    // Every sheet the order still has to take; all of them are checked before anything is changed.
+    const stockParts = getOrderStockParts(order);
+    const pendingParts = movingToDelivered ? getPendingOrderStock(stockParts) : [];
+    for (const { part, usage } of pendingParts) {
+        const stok = db.stoklar.find(s => s.id == part.stokId);
+        if (stok) {
+            const deductQty = usage.quantity;
+            const deductField = usage.field;
+            if (stok.originCutId && (deductField !== 'miktar' || !Number.isInteger(deductQty))) return 'Kalan parçalar tam adetle kullanılır. Bölmek için Kesim / Kalan Parça işlemini kullanın.';
+            const availableQty = getAvailableStockQuantity(stok, deductField, order.id);
+            const physicalQty = Number(stok[deductField]) || 0;
+            const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
+            const unitLabel = usage.unit;
+            if (deductQty > availableQty) {
+                return `Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`;
+            }
+        }
+    }
+    return '';
+}
+
+// Moves an order to a status with its account and stock effects, without reading a form or saving.
+// Returns the effects, or null after telling the user why the order was left as it was.
+function applyOrderStatusChange(order, newStatus, { reflectToCari = false, tracking = null, date = '' } = {}) {
+    // alert() returns its message box, which must not pass for a list of effects.
+    const refuse = message => { alert(message); return null; };
+    const oldStatus = order.durum || 'Beklemede';
+    const tutar = roundMoney(order.total);
+    const isInternalOrder = order.customerId === 'internal';
+    const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
+    const cancellingOrder = newStatus === 'İptal';
+    const stockParts = getOrderStockParts(order);
+    const pendingParts = movingToDelivered ? getPendingOrderStock(stockParts) : [];
+    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return refuse('Önce Kesim Geçmişi bölümünden kesimi geri alın.');
+    const deductions = [];
+    for (const { part, usage } of pendingParts) {
+        const stok = db.stoklar.find(s => String(s.id) === String(part.stokId));
+        try { deductions.push({ part, stok, usage, secondary: validateStockUsage(stok, usage.field, usage.quantity, order.id) }); }
+        catch(error){return refuse(error.message);}
+    }
+    if(cancellingOrder&&stockParts.some(part=>part.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(part.stokId))))return refuse('Stok kaydı eksik; iptal işlemi uygulanmadı.');
+    let cariYansitilacak = null;
+    if (movingToDelivered && !order.bakiyeCariyeYansitildi && reflectToCari && !isInternalOrder) {
+        cariYansitilacak = findCariByReference(order.customerId, order.customerName);
+        if (!cariYansitilacak) return refuse(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri durumu değiştirilmedi.`);
+    }
+
+    let cariIptalEdilecek = null;
+    if (cancellingOrder && order.bakiyeCariyeYansitildi === true && !isInternalOrder) {
+        cariIptalEdilecek = findCariByReference(order.customerId, order.customerName);
+        if (!cariIptalEdilecek) return refuse(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri iptal edilmedi; cari etkisi geri alınamadı.`);
+    }
+
+    const impacts = [];
+    const trackingChanges = applyOrderTracking(order, tracking);
+    order.durum = newStatus;
+    if (newStatus === 'Hazır') order.hazirTarihi = date ? `${date} ${formatTRDateTime().split(' ')[1]}` : formatTRDateTime();
+    else if (newStatus === 'Beklemede') delete order.hazirTarihi;
+    if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
+    order.statusHistory.push({
+        status: newStatus,
+        date: `${date || formatTRDate()} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
+    });
+
+    if (movingToDelivered) {
+        applyOrderProfitability(order, {}, getProfitabilityStatus(order));
+        order.teslimTarihi = date || formatTRDate();
+        order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
+    }
+
+    if (cariYansitilacak) {
+        const hareket = addCariMovement(cariYansitilacak, {
+            tip: `İş Emri Borçlandırma (${order.orderNo})`, aciklama: `Durum: ${getOrderStatusLabel(newStatus)}`,
+            tutar, bakiyeDegisimi: tutar, orderId: order.id, orderNo: order.orderNo,
+            ...(date ? { tarih: `${date} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` } : {}),
+            isSuccess: false, isGelir: false
+        });
+        order.bakiyeCariyeYansitildi = true;
+        order.cariIslemId = hareket?.id || null;
+        order.cariYansimaTarihi = formatTRDateTime();
+        impacts.push({ label: 'Cari', value: tutar });
+    }
+
+    const stockImpactLabel = stock => stockParts.length > 1 ? `Stok ${getStockDisplayCode(stock)}` : 'Stok';
+    for (const { part, stok, usage, secondary } of deductions) {
+        const deductField = usage.field, deductQty = usage.quantity;
+        const oncekiStok = Number(stok[deductField]) || 0;
+        part.stockTrackingVersion=2;
+        if(secondary) {
+            const movementId=changeSheetStock(stok,secondary.field,-secondary.quantity,'İş Emri Teslim',order.orderNo);
+            if(secondary.field==='kg'){part.stokDusulenKg=secondary.quantity;part.stockKgMovementId=movementId;}
+            else{part.stokDusulenPlaka=secondary.quantity;part.stockPlateMovementId=movementId;}
+        }
+        stok[deductField] = roundMoney(oncekiStok - deductQty);
+        part.stokDusuldu = true;
+        part.stokDusulenMiktar = deductQty;
+        part.stokDusulenAlan = deductField;
+        addStokMovement(stok, {
+            tip: 'İş Emri Teslim', alan: deductField, miktar: -deductQty,
+            onceki: oncekiStok, sonraki: stok[deductField],
+            aciklama: `${order.orderNo || 'İş emri'} teslim edildi`, ref: order.orderNo || ''
+        });
+        impacts.push({ label: stockImpactLabel(stok), value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
+    }
+
+    if (cancellingOrder && order.bakiyeCariyeYansitildi === true && cariIptalEdilecek) {
+        addCariMovement(cariIptalEdilecek, {
+            tip: `İş Emri İptal (${order.orderNo})`, aciklama: 'İş emri iptal edildi, borç geri alındı',
+            tutar, bakiyeDegisimi: -tutar, orderId: order.id, orderNo: order.orderNo,
+            isSuccess: false, isGelir: false
+        });
+        order.bakiyeCariyeYansitildi = false;
+        order.cariIslemId = null;
+        impacts.push({ label: 'Cari', value: -tutar });
+    }
+
+    for (const part of cancellingOrder ? stockParts.filter(item => item.stokDusuldu === true) : []) {
+        const restoreStok = db.stoklar.find(s => s.id == part.stokId);
+        if (restoreStok) {
+            if (Number(part.stokDusulenKg) > 0) part.stockKgReversalId=changeSheetStock(restoreStok,'kg',part.stokDusulenKg,'İş Emri İptal',order.orderNo);
+            if (Number(part.stokDusulenPlaka) > 0) part.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',part.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
+            part.stokDusulenPlaka=0;
+            part.stokDusulenKg = 0;
+            const restoreField = part.stokDusulenAlan || getOrderStockField(part);
+            const oncekiStok = Number(restoreStok[restoreField]) || 0;
+            const restoreQty = part.stokDusulenMiktar || 0;
+            restoreStok[restoreField] = roundMoney(oncekiStok + restoreQty);
+            addStokMovement(restoreStok, {
+                tip: 'İş Emri İptal', alan: restoreField, miktar: restoreQty,
+                onceki: oncekiStok, sonraki: restoreStok[restoreField],
+                aciklama: `${order.orderNo || 'İş emri'} iptal edildi, stok geri alındı`, ref: order.orderNo || ''
+            });
+            impacts.push({ label: stockImpactLabel(restoreStok), value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
+        }
+        part.stokDusuldu = false;
+        part.stokDusulenMiktar = 0;
+        part.stokDusulenAlan = '';
+    }
+    if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
+
+    addAuditLog('Durum Değişti', 'İş Emri', order.id, `${[order.orderNo || '-', `${getOrderStatusLabel(oldStatus)} -> ${getOrderStatusLabel(newStatus)}`, ...trackingChanges].join(' / ')}`);
+    return impacts;
+}
+
 window.updateOrderStatus = function() {
     const id = parseInt(document.getElementById('input-order-id').value);
     const newStatus = document.getElementById('input-order-status').value;
@@ -1847,148 +2010,15 @@ window.updateOrderStatus = function() {
         showToast({ type: 'success', title: `${order.orderNo || 'İş emri'} güncellendi`, message: changes.join(' · ') });
         return;
     }
-    const allowedTransitions = ORDER_STATUS_TRANSITIONS[oldStatus] || [];
-    if (!allowedTransitions.includes(newStatus)) return alert(`"${getOrderStatusLabel(oldStatus)}" adımından "${getOrderStatusLabel(newStatus)}" adımına geçilemez.`);
-
-    const tutar = roundMoney(order.total);
+    const changeError = getOrderStatusChangeError(order, newStatus);
+    if (changeError) return alert(changeError);
     const isInternalOrder = order.customerId === 'internal';
     const movingToDelivered = newStatus === 'Teslim Edildi' && oldStatus !== 'Teslim Edildi';
-    const cancellingOrder = newStatus === 'İptal';
-
-    if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return alert('Bu işin kalan parçaları kayıtlı. Önce Kesim Geçmişi bölümünden kesimi geri alın.');
-    if (cancellingOrder) {
-        const linkedInvoice = getDBArray('faturalar').find(fatura => String(fatura.orderId) === String(order.id));
-        if (linkedInvoice) return alert(`Bu iş emrine ${linkedInvoice.faturaNo || 'bir fatura'} bağlı. İş emrini iptal etmeden önce bağlı faturayı Faturalar bölümünden silin veya iptal edin.`);
-    }
-
-    // Every sheet the order still has to take; all of them are checked before anything is changed.
-    const stockParts = getOrderStockParts(order);
-    const pendingParts = movingToDelivered ? stockParts.filter(part => !part.stokDusuldu).map(part => ({ part, usage: getOrderStockUsage(part) })).filter(entry => entry.usage) : [];
-    for (const { part, usage } of pendingParts) {
-        const stok = db.stoklar.find(s => s.id == part.stokId);
-        if (stok) {
-            const deductQty = usage.quantity;
-            const deductField = usage.field;
-            if (stok.originCutId && (deductField !== 'miktar' || !Number.isInteger(deductQty))) return alert('Kalan parçalar tam adetle kullanılır. Bölmek için Kesim / Kalan Parça işlemini kullanın.');
-            const availableQty = getAvailableStockQuantity(stok, deductField, order.id);
-            const physicalQty = Number(stok[deductField]) || 0;
-            const reservedForOthers = getReservedStockQuantity(stok.id, deductField, order.id);
-            const unitLabel = usage.unit;
-            if (deductQty > availableQty) {
-                return alert(`Stok yetersiz${stockParts.length > 1 ? ` (${getStockDisplayCode(stok)})` : ''}: Bu iş için ${deductQty} ${unitLabel} gerekiyor. Stokta ${physicalQty}, diğer işlere ayrılan ${reservedForOthers}, boşta ${availableQty} ${unitLabel}.`);
-            }
-        }
-    }
 
     const completeStatusUpdate = reflectToCari => {
         if (quickSaleSaving || sheetCutSaving || !getDBArray('isEmirleri').includes(order) || (order.durum || 'Beklemede') !== oldStatus) return alert('Kayıt değişti. İş emrini yeniden açın.');
-        if (cancellingOrder && getActiveSheetCutForOrder(order.id)) return alert('Önce Kesim Geçmişi bölümünden kesimi geri alın.');
-        const deductions = [];
-        for (const { part, usage } of pendingParts) {
-            const stok = db.stoklar.find(s => String(s.id) === String(part.stokId));
-            try { deductions.push({ part, stok, usage, secondary: validateStockUsage(stok, usage.field, usage.quantity, order.id) }); }
-            catch(error){return alert(error.message);}
-        }
-        if(cancellingOrder&&stockParts.some(part=>part.stokDusuldu&&!db.stoklar.some(s=>String(s.id)===String(part.stokId))))return alert('Stok kaydı eksik; iptal işlemi uygulanmadı.');
-        let cariYansitilacak = null;
-        if (movingToDelivered && !order.bakiyeCariyeYansitildi && reflectToCari && !isInternalOrder) {
-            cariYansitilacak = findCariByReference(order.customerId, order.customerName);
-            if (!cariYansitilacak) return alert(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri durumu değiştirilmedi.`);
-        }
-
-        let cariIptalEdilecek = null;
-        if (cancellingOrder && order.bakiyeCariyeYansitildi === true && !isInternalOrder) {
-            cariIptalEdilecek = findCariByReference(order.customerId, order.customerName);
-            if (!cariIptalEdilecek) return alert(`Cari bulunamadı: ${order.customerName || 'Bilinmeyen müşteri'}\n\nİş emri iptal edilmedi; cari etkisi geri alınamadı.`);
-        }
-
-        const impacts = [];
-        const trackingChanges = applyOrderTracking(order, tracking);
-        order.durum = newStatus;
-        if (newStatus === 'Hazır') order.hazirTarihi = formatTRDateTime();
-        else if (newStatus === 'Beklemede') delete order.hazirTarihi;
-        if (!order.statusHistory) order.statusHistory = [{ status: oldStatus, date: `${order.tarih} 00:00` }];
-        order.statusHistory.push({
-            status: newStatus,
-            date: `${formatTRDate()} ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`
-        });
-
-        if (movingToDelivered) {
-            applyOrderProfitability(order, {}, getProfitabilityStatus(order));
-            order.teslimTarihi = formatTRDate();
-            order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
-        }
-
-        if (cariYansitilacak) {
-            const hareket = addCariMovement(cariYansitilacak, {
-                tip: `İş Emri Borçlandırma (${order.orderNo})`, aciklama: `Durum: ${getOrderStatusLabel(newStatus)}`,
-                tutar, bakiyeDegisimi: tutar, orderId: order.id, orderNo: order.orderNo,
-                isSuccess: false, isGelir: false
-            });
-            order.bakiyeCariyeYansitildi = true;
-            order.cariIslemId = hareket?.id || null;
-            order.cariYansimaTarihi = formatTRDateTime();
-            impacts.push({ label: 'Cari', value: tutar });
-        }
-
-        const stockImpactLabel = stock => stockParts.length > 1 ? `Stok ${getStockDisplayCode(stock)}` : 'Stok';
-        for (const { part, stok, usage, secondary } of deductions) {
-            const deductField = usage.field, deductQty = usage.quantity;
-            const oncekiStok = Number(stok[deductField]) || 0;
-            part.stockTrackingVersion=2;
-            if(secondary) {
-                const movementId=changeSheetStock(stok,secondary.field,-secondary.quantity,'İş Emri Teslim',order.orderNo);
-                if(secondary.field==='kg'){part.stokDusulenKg=secondary.quantity;part.stockKgMovementId=movementId;}
-                else{part.stokDusulenPlaka=secondary.quantity;part.stockPlateMovementId=movementId;}
-            }
-            stok[deductField] = roundMoney(oncekiStok - deductQty);
-            part.stokDusuldu = true;
-            part.stokDusulenMiktar = deductQty;
-            part.stokDusulenAlan = deductField;
-            addStokMovement(stok, {
-                tip: 'İş Emri Teslim', alan: deductField, miktar: -deductQty,
-                onceki: oncekiStok, sonraki: stok[deductField],
-                aciklama: `${order.orderNo || 'İş emri'} teslim edildi`, ref: order.orderNo || ''
-            });
-            impacts.push({ label: stockImpactLabel(stok), value: -deductQty, unit: deductField === 'kg' ? 'KG' : 'adet' });
-        }
-
-        if (cancellingOrder && order.bakiyeCariyeYansitildi === true && cariIptalEdilecek) {
-            addCariMovement(cariIptalEdilecek, {
-                tip: `İş Emri İptal (${order.orderNo})`, aciklama: 'İş emri iptal edildi, borç geri alındı',
-                tutar, bakiyeDegisimi: -tutar, orderId: order.id, orderNo: order.orderNo,
-                isSuccess: false, isGelir: false
-            });
-            order.bakiyeCariyeYansitildi = false;
-            order.cariIslemId = null;
-            impacts.push({ label: 'Cari', value: -tutar });
-        }
-
-        for (const part of cancellingOrder ? stockParts.filter(item => item.stokDusuldu === true) : []) {
-            const restoreStok = db.stoklar.find(s => s.id == part.stokId);
-            if (restoreStok) {
-                if (Number(part.stokDusulenKg) > 0) part.stockKgReversalId=changeSheetStock(restoreStok,'kg',part.stokDusulenKg,'İş Emri İptal',order.orderNo);
-                if (Number(part.stokDusulenPlaka) > 0) part.stockPlateReversalId=changeSheetStock(restoreStok,'miktar',part.stokDusulenPlaka,'İş Emri İptal',order.orderNo);
-                part.stokDusulenPlaka=0;
-                part.stokDusulenKg = 0;
-                const restoreField = part.stokDusulenAlan || getOrderStockField(part);
-                const oncekiStok = Number(restoreStok[restoreField]) || 0;
-                const restoreQty = part.stokDusulenMiktar || 0;
-                restoreStok[restoreField] = roundMoney(oncekiStok + restoreQty);
-                addStokMovement(restoreStok, {
-                    tip: 'İş Emri İptal', alan: restoreField, miktar: restoreQty,
-                    onceki: oncekiStok, sonraki: restoreStok[restoreField],
-                    aciklama: `${order.orderNo || 'İş emri'} iptal edildi, stok geri alındı`, ref: order.orderNo || ''
-                });
-                impacts.push({ label: stockImpactLabel(restoreStok), value: restoreQty, unit: restoreField === 'kg' ? 'KG' : 'adet' });
-            }
-            part.stokDusuldu = false;
-            part.stokDusulenMiktar = 0;
-            part.stokDusulenAlan = '';
-        }
-        if (cancellingOrder) order.stokRezervasyonKapatmaTarihi = formatTRDateTime();
-
-        addAuditLog('Durum Değişti', 'İş Emri', order.id, `${[order.orderNo || '-', `${getOrderStatusLabel(oldStatus)} -> ${getOrderStatusLabel(newStatus)}`, ...trackingChanges].join(' / ')}`);
+        const impacts = applyOrderStatusChange(order, newStatus, { reflectToCari, tracking });
+        if (!impacts) return;
         saveDB();
         renderStoklar();
         closeModal('modal-order-status');

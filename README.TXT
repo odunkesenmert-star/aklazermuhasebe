@@ -466,3 +466,11 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - Sacın kilo maliyeti yazılırsa, maliyeti girilmemiş kilolu satırlar bu fiyattan hesaba katılır.
 - Alış faturaları kendiliğinden gider sayılmaz; oksijen, tamir gibi alışlar için Gider Say seçilir.
 - İşlerin makine ve işçilik maliyeti bu sayfada ayrıca düşülmez, çünkü giderlerin içindedir.
+
+1.23.0 — Program açıkken kayıt alma
+- Belgeler > AkLazerBelgeler > Gelen Kayitlar klasörüne bırakılan kayıt dosyaları (.json) sol alt köşede gösterilir. İşle denmeden hiçbir şey kaydedilmez.
+- Kart ne yazılacağını ve carinin önceki ve sonraki hesabını gösterir. İşlemeden önce yedek alınır; bir dosyadaki işlemlerin ya hepsi yazılır ya hiçbiri.
+- Açık pencereler ve yarım kalan formlar silinmez.
+- Yapılabilenler: cari açma, teklif, iş emri, kesildi, teslim, tahsilat, ödeme, gider. Silme yapılamaz.
+- Aynı kayıt iki kere işlenmez. Toplamı veya cari hesabı tutmayan kayıt, nedeni yazılarak geri çevrilir.
+- İşlenen dosyalar Islendi, reddedilenler Reddedildi klasörüne taşınır.

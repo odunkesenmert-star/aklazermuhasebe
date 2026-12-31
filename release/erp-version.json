@@ -1,6 +1,6 @@
 {
-  "version": "1.22.0",
-  "releaseDate": "2026-12-29",
-  "notes": "Aylık Kâr sayfası eklendi: dükkân bu ay kazandı mı, masrafı çıkarmak için daha ne kadar iş lazım. Her ay ödenen giderler bir kere yazılır, günü yaklaşınca Ana Sayfa hatırlatır. Ayrıntılar için README.TXT dosyasına bakın.",
+  "version": "1.23.0",
+  "releaseDate": "2026-12-31",
+  "notes": "Program açıkken dışarıdan kayıt alınabilir: gelen kayıt köşede gösterilir, İşle denince yedek alınıp yazılır. Yarım kalan formlar silinmez. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }

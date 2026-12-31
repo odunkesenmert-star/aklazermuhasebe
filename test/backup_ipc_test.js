@@ -43,5 +43,14 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'lazer-backup-ipc-'));
  assert.equal((await store([one])).success,true,'Saving again is harmless');assert.equal(await pick('bir'),one);assert.equal((await store([one])).success,true);assert.equal(fs.readdirSync(reportRoot).length,2,'The same report is kept once');
  assert.equal((await show(one,untrusted)).success,false);const opens=opened.length;assert.equal((await show(one)).success,true);assert.equal(opened.at(-1),path.join(reportRoot,one));
  for(const bad of ['../../ak-lazer-db.json','..\\x-aaaaaaaaaaaa.pdf',null,{}])assert.equal((await show(bad)).success,false);assert.equal(opened.length,opens+1);assert.equal((await store('x')).success,false);
+ // Incoming records: read from one folder only, moved aside and never deleted.
+ const inbox=path.join(root,'documents','AkLazerBelgeler','Gelen Kayitlar'),readIn=(event=trusted)=>handlers.get('gelen-kayit-oku')(event),closeIn=(name,result,event=trusted)=>handlers.get('gelen-kayit-kapat')(event,name,result);
+ assert.equal((await readIn()).files.length,0);assert(!fs.existsSync(inbox));fs.mkdirSync(path.join(inbox,'klasor.json'),{recursive:true});
+ fs.writeFileSync(path.join(inbox,'b.json'),'{"iki":2}');fs.writeFileSync(path.join(inbox,'a.json'),'{"bir":1}');fs.writeFileSync(path.join(inbox,'c.json.tmp'),'x');fs.writeFileSync(path.join(inbox,'d.txt'),'x');fs.writeFileSync(path.join(inbox,'e.json'),'x'.repeat(1024*1024+1));
+ const incoming=await readIn();assert.equal(JSON.stringify(incoming.files.map(file=>[file.name,file.data,!!file.error])),JSON.stringify([['a.json','{"bir":1}',false],['b.json','{"iki":2}',false],['e.json','',true]]));assert.equal(JSON.stringify(incoming).includes(root),false);
+ assert.equal((await readIn(untrusted)).success,false);assert.equal((await closeIn('a.json','islendi',untrusted)).success,false);
+ for(const [name,result] of [['../../../ak-lazer-db.json','islendi'],['..\\x.json','islendi'],['a.json','sil'],['a.json','constructor'],['yok.json','islendi'],[null,'islendi']])assert.equal((await closeIn(name,result)).success,false);
+ assert((await closeIn('a.json','islendi')).success);fs.writeFileSync(path.join(inbox,'a.json'),'yeni');assert((await closeIn('a.json','islendi')).success);assert((await closeIn('b.json','reddedildi')).success);
+ assert.equal(fs.readdirSync(path.join(inbox,'Islendi')).length,2,'An earlier file with the same name is kept');assert.equal(fs.readdirSync(path.join(inbox,'Reddedildi')).length,1);assert.equal((await readIn()).files.length,1);
  console.log('Backup IPC: same-instant saves, protected safety snapshots, bounded retention, trusted sender, safe file writes, manual recovery and corrupt backup checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>fs.rmSync(root,{recursive:true,force:true}));

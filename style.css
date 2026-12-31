@@ -7572,7 +7572,7 @@ input[type="checkbox"] { accent-color: #255dc1; width: 16px; height: 16px; curso
 .persistence-banner-text { flex: 1 1 auto; min-width: 0; }
 .persistence-banner-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .persistence-banner-actions .btn { white-space: nowrap; }
-body.print-preview-open .persistence-banner { display: none; }
+body.print-preview-open :is(.persistence-banner, .inbox-panel, .inbox-pill) { display: none; }
 
 /* Kalemli teklif ve bilgi fişi satırları */
 .quotation-layout.is-items { grid-template-columns: minmax(0, 1.9fr) minmax(330px, 1fr); gap: 24px; }
@@ -7789,3 +7789,90 @@ small { font-size: max(12px, .83em); }
 .finance-table tr.is-muted td { color: var(--text-muted); }
 #view-monthprofit .finance-table td small { display: block; }
 #monthprofit-fixed-tbody .finance-row-actions { flex-wrap: wrap; }
+
+/* Records that arrived while the program is open. Bottom left: save buttons of windows are at the bottom right. */
+.inbox-panel {
+    position: fixed;
+    left: 20px;
+    bottom: 20px;
+    z-index: 11200;
+    display: flex;
+    width: min(400px, calc(100vw - 40px));
+    max-height: min(560px, calc(100vh - 40px));
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--border-hover);
+    border-top: 4px solid var(--primary);
+    border-radius: 12px;
+    background: var(--bg-surface);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    color: var(--text-main);
+}
+
+.inbox-panel[hidden],
+.inbox-pill[hidden] {
+    display: none;
+}
+
+.inbox-panel.is-error {
+    border-top-color: var(--alert);
+}
+
+.inbox-panel header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.inbox-panel header h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 16px;
+}
+
+.inbox-panel ul {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.inbox-panel li {
+    display: grid;
+    gap: 3px;
+    overflow-wrap: anywhere;
+}
+
+.inbox-panel li span,
+#inbox-count {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.inbox-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.inbox-pill {
+    position: fixed;
+    left: 20px;
+    bottom: 20px;
+    z-index: 11200;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    color: #fff;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+@media print {
+    .inbox-panel, .inbox-pill { display: none !important; }
+}

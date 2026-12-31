@@ -659,14 +659,23 @@ function getQuoteAgreedTotal() {
 }
 
 function getItemsQuoteData() {
-    const customerId = document.getElementById('quote-customer').value;
-    const discountPercent = Number(document.getElementById('quote-discount').value || 0);
-    const taxRate = Number(document.getElementById('quote-tax-rate').value || 0);
-    const terms = readQuoteTermFields();
+    return buildItemsQuoteData({
+        customerId: document.getElementById('quote-customer').value,
+        discountPercent: Number(document.getElementById('quote-discount').value || 0),
+        taxRate: Number(document.getElementById('quote-tax-rate').value || 0),
+        terms: readQuoteTermFields(),
+        lines: readQuoteItems(),
+        agreedTotal: getQuoteAgreedTotal(),
+        description: document.getElementById('quote-description').value,
+        reservationOrderId: getQuoteReservationOrderId()
+    });
+}
+
+// Checks and prices a quote without touching the form. Returns null after telling the user what is wrong.
+function buildItemsQuoteData({ customerId, discountPercent, taxRate, terms, lines, agreedTotal = null, description = '', reservationOrderId = null }) {
     const common = checkQuoteCommonFields({ customerId, discountPercent, taxRate, ...terms });
     if (!common) return null;
 
-    const lines = readQuoteItems();
     if (!lines.length) { alert('En az bir satır ekleyin: listeden seçin ya da ürün adını yazın.'); return null; }
     const lineError = getQuoteItemsError(lines);
     if (lineError) { alert(lineError); return null; }
@@ -676,10 +685,9 @@ function getItemsQuoteData() {
         return stock?.sahibiTipi === 'musteri' && String(stock.cariId) !== String(customerId);
     });
     if (foreignStock) { alert(`"${foreignStock.name}" başka bir müşterinin emanet malzemesi. Satırı değiştirin.`); return null; }
-    const stockError = getStockPartsError(getQuoteItemsStockParts(quoteItems), getQuoteReservationOrderId());
+    const stockError = getStockPartsError(getQuoteItemsStockParts(quoteItems), reservationOrderId);
     if (stockError) { alert(stockError); return null; }
 
-    const agreedTotal = getQuoteAgreedTotal();
     if (agreedTotal !== null && !(agreedTotal > 0)) { alert('Anlaşılan tutar için sıfırdan büyük bir tutar yazın ya da alanı boş bırakın.'); return null; }
     const amounts = calculateItemAmounts(quoteItems, { discountPercent, taxRate, agreedTotal });
     if (amounts.subTotalBeforeDiscount <= 0) { alert('Teklif toplamı sıfırdan büyük olmalıdır. Miktar ve birim fiyatları kontrol edin.'); return null; }
@@ -695,7 +703,7 @@ function getItemsQuoteData() {
         islemTipi: 'kalemli',
         customerId,
         customerName: common.customerName,
-        description: plainText(document.getElementById('quote-description').value) || getQuoteItemsSummary(quoteItems),
+        description: plainText(description) || getQuoteItemsSummary(quoteItems),
         minutes: 0, rate: 0, kgAmount: 0, kgPrice: 0, stokId: '0', stokQty: 0,
         ...totals,
         taxRate,

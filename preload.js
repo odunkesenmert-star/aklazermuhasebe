@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     storeCypnestReports: (names) => ipcRenderer.invoke('cypnest-pdf-sakla', names),
     openCypnestReport: (name) => ipcRenderer.invoke('cypnest-pdf-ac', name),
     saveCypnestPlates: (payload) => ipcRenderer.invoke('cypnest-dxf-klasoru', payload),
+    readInbox: () => ipcRenderer.invoke('gelen-kayit-oku'),
+    closeInboxFile: (name, result) => ipcRenderer.invoke('gelen-kayit-kapat', name, result),
     openAttachment: (filePath) => ipcRenderer.invoke('belge-ac', filePath),
     getAppVersion: () => ipcRenderer.invoke('app-surumu'),
     checkForUpdates: () => ipcRenderer.invoke('guncelleme-kontrol'),
