@@ -316,7 +316,7 @@ setTimeout(() => {
 
     // Test 9: Legacy tahsilat records with time are still treated as income in dashboard summaries
     console.log("Test 9: Dashboard legacy tahsilat date parsing");
-    db.islemler = [{ id: 9001, tarih: '20.06.2026 13:57', firma: 'Legacy Cari', tip: 'Tahsilat', tutar: 12345, isSuccess: true }];
+    db.islemler = [{ id: 9001, tarih: `01.01.${new Date().getFullYear()} 13:57`, firma: 'Legacy Cari', tip: 'Tahsilat', tutar: 12345, isSuccess: true }];
     db.giderler = [];
     dom.window.eval('isStatsVisible = true; renderDashboard();');
     assert(dom.window.document.getElementById('chart-income-total').textContent.includes('12.345,00'), "Dashboard counts legacy tahsilat with date/time as income.");
