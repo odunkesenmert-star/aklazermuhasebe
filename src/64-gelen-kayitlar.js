@@ -20,6 +20,7 @@ const INBOX_FIELDS = Object.freeze({
     eski_borc: ['cari', 'yon', 'tutar', 'tarih', 'aciklama', 'oncekiBakiye'],
     odeme_sozu: ['cari', 'tarih', 'tutar', 'not'],
     telefon: ['cari', 'telefon'],
+    alis_kdv: ['firma', 'belgeNo', 'tarih', 'kdv', 'aciklama'],
     gider: ['kategori', 'tutar', 'kdvTipi', 'kdv', 'hesap', 'tarih', 'belgeNo', 'aciklama', 'cari']
 });
 
@@ -256,6 +257,11 @@ const INBOX_ACTIONS = Object.freeze({
         const cari = inboxCari(input.cari), problem = setDebtPromise(cari, { date: input.tarih, amount: input.tutar === undefined ? null : inboxAmount(input.tutar, 'Tutar'), note: input.not });
         if (problem) throw new Error(problem);
         return { title: `${cari.adi} · ${cari.odemeSozu.tarih} günü ödeyecek`, details: [`Söz verdiği tutar ${formatCurrency(cari.odemeSozu.tutar)}`, `Hesabı değişmez: ${inboxBalanceText(cari.bakiye)}`] };
+    },
+    // The VAT of a purchase only, for a debt that is already in the account.
+    alis_kdv(input) {
+        const saved = createVatRecord({ date: inboxDate(input.tarih), company: input.firma, number: input.belgeNo, amount: inboxAmount(input.kdv, 'KDV'), note: input.aciklama });
+        return { title: `Alış KDV'si · ${saved.firma} ${formatCurrency(saved.kdvTutari)}`, details: [`${getWorkMonthLabel(getWorkMonthKey(saved.tarih))}${saved.belgeNo ? ` · ${saved.belgeNo}` : ''}`, 'Cari ve kasa değişmez'] };
     },
     telefon(input) {
         const cari = inboxCari(input.cari), tel = plainText(input.telefon), old = cari.tel && cari.tel !== '-' ? cari.tel : '';

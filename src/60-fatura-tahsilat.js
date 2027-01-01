@@ -1126,6 +1126,7 @@ function renderCariPaymentOverview(id = activePaymentOverviewCariId) {
 }
 
 function renderFinanceFollowUp() {
+    if (document.getElementById('view-monthvat')?.classList.contains('active')) renderMonthVat();
     if (document.getElementById('view-collections')?.classList.contains('active')) { renderDebts(); renderCollections(); }
     if (document.getElementById('view-accountcheck')?.classList.contains('active')) renderAccountChecks();
     if (document.getElementById('modal-cari-ekstre')?.classList.contains('active')) renderCariPaymentOverview();

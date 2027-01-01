@@ -1,6 +1,6 @@
 {
   "name": "prolazer-erp",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "Profesyonel Lazer Kesim Muhasebe ve Yönetim Sistemi",
   "main": "main.js",
   "scripts": {
@@ -22,7 +22,7 @@
     "test:workspace": "node test/workspace_design_test.js",
     "test:print": "node test/print_documents_test.js && node test/account_correction_print_test.js && node test/cari_identity_statement_test.js && node test/print_design_test.js",
     "test:invoices": "node test/invoice_integrity_test.js",
-    "test:finance": "node test/finance_followup_test.js && node test/debt_followup_test.js && node test/backup_status_test.js && node test/backup_ipc_test.js",
+    "test:finance": "node test/finance_followup_test.js && node test/debt_followup_test.js && node test/month_vat_test.js && node test/backup_status_test.js && node test/backup_ipc_test.js",
     "test:safety": "node test/desktop_instance_test.js && node test/transaction_replay_test.js",
     "test:quick-sales": "node test/quick_sales_test.js && node test/quick_sale_cut_test.js",
     "test:sheet-cut": "node test/sheet_cut_test.js && node test/sheet_weight_test.js && node test/kg_cost_test.js && node test/stock_identity_test.js && node test/readable_codes_test.js && node test/stock_consistency_test.js && node test/stock_ledger_test.js",

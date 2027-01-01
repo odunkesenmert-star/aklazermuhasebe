@@ -51,6 +51,7 @@ const defaultDB = {
     bilgiFisleri: [],
     sarflar: [],
     sabitGiderler: [],
+    kdvKayitlari: [],
     giderler: [],
     faturalar: [],
     isEmirleri: [],
@@ -80,7 +81,7 @@ const defaultDB = {
     }
 };
 
-const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'bilgiFisleri', 'sarflar', 'sabitGiderler', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
+const DB_ARRAY_KEYS = ['sacKesimleri', 'hizliSatislar', 'cariler', 'stoklar', 'islemler', 'teklifler', 'bilgiFisleri', 'sarflar', 'sabitGiderler', 'kdvKayitlari', 'giderler', 'faturalar', 'isEmirleri', 'fireler', 'personeller', 'personelPuantajlari', 'cekSenetler', 'odemePlanlari', 'kasaHesaplari', 'kasaHareketleri', 'stokHareketleri', 'denetimKayitlari'];
 
 function createEmptyDatabase() {
     const fresh = JSON.parse(JSON.stringify(defaultDB));
@@ -94,6 +95,7 @@ const DB_NUMERIC_FIELDS = {
     bilgiFisleri: ['taxRate', 'subTotal', 'tax', 'total'],
     sarflar: ['adet', 'birimFiyat'],
     sabitGiderler: ['tutar', 'kdvOrani', 'gun'],
+    kdvKayitlari: ['kdvTutari'],
     hizliSatislar: ['tutar', 'kdvOrani', 'kdvTutari', 'matrah', 'stokMiktar'],
     cariler: ['bakiye', 'ledgerOpeningBalance'],
     stoklar: ['miktar', 'kg', 'en', 'boy', 'kesikEn', 'kesikBoy', 'maliyet', 'kritikSeviye'],
@@ -155,6 +157,7 @@ function normalizeDBRecord(key, item) {
     if (key === 'bilgiFisleri') Object.assign(record, normalizeInfoSlip(record));
     if (key === 'sarflar') Object.assign(record, normalizeConsumable(record));
     if (key === 'sabitGiderler') Object.assign(record, normalizeFixedExpense(record));
+    if (key === 'kdvKayitlari') Object.assign(record, normalizeVatRecord(record));
     if (key === 'teklifler' || key === 'isEmirleri') {
         // Imported quotes and orders: machine lines must be a list of line objects, special terms plain text.
         if (record.machineLines !== undefined) {
@@ -369,6 +372,7 @@ function validateAndNormalizeDB(rawData, requireRecords = false) {
     normalized.ayarlar.karlilik.malzemeKarOrani = Math.min(1000, Math.max(0, roundMoney(normalized.ayarlar.karlilik.malzemeKarOrani)));
     normalized.ayarlar.belge = getDocumentSettings(normalized.ayarlar);
     if (normalized.ayarlar.hazirKalemler !== undefined) normalized.ayarlar.hazirKalemler = Array.isArray(normalized.ayarlar.hazirKalemler) ? normalizeReadyItems(normalized.ayarlar.hazirKalemler) : undefined;
+    normalized.ayarlar.kdvDevirleri = normalizeVatCarries(normalized.ayarlar.kdvDevirleri);
     normalized.ayarlar.gelenKayitSormadan = normalized.ayarlar.gelenKayitSormadan === true;
     if (normalized.ayarlar.gizliKalemler !== undefined) normalized.ayarlar.gizliKalemler = Array.isArray(normalized.ayarlar.gizliKalemler) ? normalized.ayarlar.gizliKalemler.filter(key => typeof key === 'string').slice(-500) : [];
     initializeInvoiceDocuments(normalized);

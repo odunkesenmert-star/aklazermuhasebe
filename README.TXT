@@ -489,3 +489,9 @@ ANLAŞILIR KAYIT KODLARI (1.5.18)
 - 30 günden (müşterinin vadesi varsa vadesinden) eski borçlar da Ana Sayfa'da görünür. Hatırlatılan müşteri 7 gün tekrar çıkmaz.
 - "Hatırlat" cari hesap ekstresini açar; WhatsApp düğmesi PDF'i mesaj yazmadan hazırlar. PDF'i sohbete siz bırakırsınız.
 - Tahsilat Takibi sayfasındaki faturalar aynı sayfanın altında durur.
+
+1.26.0 — Aylık KDV
+- Raporlar > Aylık KDV: ayın satış KDV'si, alış KDV'si, önceki aydan devreden ve ödenecek tutar faturalardan, hızlı satışlardan ve giderlerden hesaplanır.
+- "Alış KDV'si ekle": borcu zaten yazılmış bir alışın yalnız KDV'sini yazar; cari, kasa ve stok değişmez. Aynı numaralı belge iki kere sayılmaz.
+- Muhasebecinin söylediği devreden KDV yazılırsa hesaplananın yerine o kullanılır.
+- KDV'li olup faturası girilmemiş işler ayrıca gösterilir, toplama katılmaz. Rakam bilgi içindir; beyannameyi muhasebeci hesaplar.

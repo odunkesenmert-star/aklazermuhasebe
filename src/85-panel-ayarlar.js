@@ -918,6 +918,7 @@ window.switchView = function(target) {
                     case 'accountcheck': renderAccountChecks(); break;
                     case 'worktime': renderWorkTime(); break;
                     case 'monthprofit': renderMonthProfit(); break;
+                    case 'monthvat': renderMonthVat(); break;
                     case 'consumables': renderConsumables(); break;
                 }
                 enhanceTableHeaderScopes(document.getElementById(`view-${target}`) || document);
@@ -1233,6 +1234,7 @@ function getWorkspaceSearchItems(query) {
         { title: 'Yeni cari ekle', detail: 'Müşteri veya tedarikçi kartı', kind: 'İşlem', icon: 'fa-user-plus', run: () => navigateToLinkedModule('accounts', () => openModal('modal-cari')) },
         { title: 'Yeni gider ekle', detail: 'İşletme gideri ve ödeme kaynağı', kind: 'İşlem', icon: 'fa-receipt', run: () => navigateToLinkedModule('expenses', () => openGiderModal()) },
         { title: 'Tekrar eden gider ekle', detail: 'Kira, elektrik, maaş gibi her ay ödenenler', kind: 'İşlem', icon: 'fa-rotate', run: () => navigateToLinkedModule('monthprofit', () => openFixedExpenseModal()) },
+        { title: 'Alış KDV\'si ekle', detail: 'Cari ve kasaya dokunmadan yalnız KDV', kind: 'İşlem', icon: 'fa-percent', run: () => navigateToLinkedModule('monthvat', () => openVatModal()) },
         { title: 'Yeni fatura ekle', detail: 'Kesilen veya alınan fatura', kind: 'İşlem', icon: 'fa-file-circle-plus', run: () => navigateToLinkedModule('invoices', () => openFaturaModal()) },
         { title: 'Ayarlar ve yedekleme', detail: 'Firma bilgileri, yedekler ve sürüm', kind: 'Menü', icon: 'fa-gear', run: () => openAyarlarModal() },
         { title: 'Ana Sayfa', detail: 'İşletme özeti ve öncelikler', kind: 'Menü', icon: 'fa-chart-pie', run: () => navigateTo('dashboard') },

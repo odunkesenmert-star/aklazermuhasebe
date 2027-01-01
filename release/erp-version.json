@@ -1,6 +1,6 @@
 {
-  "version": "1.25.0",
+  "version": "1.26.0",
   "releaseDate": "2027-01-01",
-  "notes": "Alacak Takibi: kimin ne kadar borcu var, kaç gündür bekliyor, ne zaman ödeyecek. Ayrıntılar için README.TXT dosyasına bakın.",
+  "notes": "Aylık KDV sayfası: satışın KDV'si, alışın KDV'si, devreden ve ödenecek tutar. Ayrıntılar için README.TXT dosyasına bakın.",
   "downloadPage": "https://github.com/odunkesenmert-star/aklazermuhasebe/releases/latest"
 }
